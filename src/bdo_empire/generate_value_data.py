@@ -42,7 +42,6 @@ def skill_bonus(skill_set: list, data: dict) -> dict:
     for sk in skill_set:
         skill_bonuses = data["worker_skills"].get(sk, {})
         bonus["wspd"] += skill_bonuses.get("wspd", 0)
-        bonus["wspd"] += skill_bonuses.get("wspd_farm", 0)
         bonus["mspd"] += skill_bonuses.get("mspd", 0)
         bonus["luck"] += skill_bonuses.get("luck", 0)
     return bonus
@@ -121,46 +120,68 @@ def profit(region: int, plantzone: int, dist: float, worker: dict, skill_set: li
     return priceDaily
 
 
+def learnable_skills(charkey: int, data: dict) -> list[int]:
+    """Skills a worker can ever have: those from groups it rolls plus its own default skill.
+
+    Mirrors workermanjs `learnableSkills` (skills rework, Dec 2026).
+    """
+    ws = data["worker_static"].get(charkey, {})
+    skill_groups = ws.get("skill_groups")
+    if not skill_groups:
+        return list(data["worker_skills"].keys())
+    default_skill = ws.get("default_skill", 0)
+    learnable = []
+    for key, skill in data["worker_skills"].items():
+        group = skill.get("group", -1)
+        if key == default_skill or (0 <= group < len(skill_groups) and skill_groups[group] > 0):
+            learnable.append(key)
+    return learnable
+
+
 def optimize_skills(region: int, plantzone: int, dist: float, worker: dict, data: dict):
     max_skills = 9
-    w_bonuses: dict[int, SkillsValue] = {0: {"skills": [], "profit": 0}}
-    w_actions = ["wspd"]
-    w_actions.append("wspd_farm")
+
+    # Named worker's default skill can't be changed and takes the first slot.
+    fixed_skills: list[int] = []
+    default_skill = data["worker_static"].get(worker["charkey"], {}).get("default_skill", 0)
+    if default_skill in data["worker_skills"]:
+        fixed_skills.append(default_skill)
+    free_slots = max_skills - len(fixed_skills)
+    candidates = [k for k in learnable_skills(worker["charkey"], data) if k not in fixed_skills]
+
+    w_bonuses: dict[int, SkillsValue] = {
+        0: {"skills": fixed_skills.copy(), "profit": profit(region, plantzone, dist, worker, fixed_skills, data)}
+    }
 
     w_skills = []
-    for key, skill in data["worker_skills"].items():
-        if any(act in skill for act in w_actions):
-            w_skills.append({
-                "key": key,
-                "amount": skill.get("wspd", 0) + skill.get("wspd_farm", 0),
-                "mspd": skill.get("mspd", 0),
-            })
+    for key in candidates:
+        skill = data["worker_skills"][key]
+        if "wspd" in skill:
+            w_skills.append({"key": key, "amount": skill["wspd"], "mspd": skill.get("mspd", 0)})
 
     w_skills.sort(key=lambda x: (x["amount"], x["mspd"]), reverse=True)
 
-    for i in range(1, max_skills + 1):
-        temp_skills = [w["key"] for w in w_skills[:i]]
+    for i in range(1, free_slots + 1):
+        temp_skills = fixed_skills + [w["key"] for w in w_skills[:i]]
         new_profit = profit(region, plantzone, dist, worker, temp_skills, data)
         w_bonuses[i] = {"skills": temp_skills, "profit": new_profit}
 
         if all(not data["worker_skills"][sk].get("mspd", 0) for sk in temp_skills):
             mod_skills = temp_skills.copy()
-            wm_skills = [ss for ss in w_skills if ss["mspd"] > 0]
-            if wm_skills:
+            wm_skills = [ss for ss in w_skills if ss["mspd"] > 0 and ss["key"] not in temp_skills]
+            if wm_skills and len(temp_skills) > len(fixed_skills):
                 mod_skills[-1] = wm_skills[0]["key"]
                 mod_profit = profit(region, plantzone, dist, worker, mod_skills, data)
                 if mod_profit > new_profit:
                     w_bonuses[i] = {"skills": mod_skills, "profit": mod_profit}
 
     ml_actions = ["mspd", "luck"]
-    ml_skills = {
-        key for key, skill in data["worker_skills"].items() if any(act in skill for act in ml_actions)
-    }
+    ml_skills = {key for key in candidates if any(act in data["worker_skills"][key] for act in ml_actions)}
 
-    step_results = [w_bonuses[max_skills]]
+    step_results = [w_bonuses[free_slots]]
     ml_best_skills: list[int] = []
-    for i in range(1, max_skills + 1):
-        base_skills: list[int] = w_bonuses[max_skills - i]["skills"]
+    for i in range(1, free_slots + 1):
+        base_skills: list[int] = w_bonuses[free_slots - i]["skills"]
         step_base_skills = base_skills + ml_best_skills
         step_candidates = []
 
