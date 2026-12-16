@@ -2,6 +2,7 @@
 
 import importlib.resources
 import json
+import sys
 from pathlib import Path
 from urllib import request
 from urllib.error import URLError
@@ -9,8 +10,30 @@ from urllib.error import URLError
 from loguru import logger
 from urllib3.exceptions import HTTPError
 
+PORTABLE_DATA_DIR = "bdo-empire-data"
+
+
+def _portable_data_path() -> Path:
+    """Data folder next to the frozen executable, seeded from the bundled copy on first run.
+
+    Keeps the portable build self-contained: everything it downloads or caches lives in
+    one folder beside the .exe, so deleting the .exe and that folder removes it all.
+    """
+    import shutil
+
+    target = Path(sys.executable).resolve().parent / PORTABLE_DATA_DIR
+    if not target.is_dir():
+        bundled = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / "bdo_empire" / "data"
+        if bundled.is_dir():
+            shutil.copytree(bundled, target)
+        else:
+            target.mkdir(parents=True)
+    return target
+
 
 def path() -> Path:
+    if getattr(sys, "frozen", False):
+        return _portable_data_path()
     with importlib.resources.as_file(importlib.resources.files().joinpath("data")) as path:
         return path
 
