@@ -103,7 +103,7 @@ def create_model(
     # Item goals: minimum expected daily quantity per item (e.g. {5960: 40} => 40 Trace of Nature/day).
     # Goals are soft: a shortfall variable per goal carries a penalty far larger than any empire
     # value so the solver meets every reachable goal first and spends the remaining CP on silver.
-    item_goals = {int(k): float(v) for k, v in (config.get("item_goals") or {}).items() if float(v) > 0}
+    item_goals = resolve_item_goals(G, config)
     goal_shortfall = {}
     for item, target in item_goals.items():
         produced = model.qsum(
@@ -281,9 +281,35 @@ def create_model(
     }
 
 
+def max_item_yields(G: PyDiGraph) -> dict[int, float]:
+    """Daily quantity of each item if every node that drops it had a worker (best town per node)."""
+    best: dict[int, float] = {}
+    for t in G.node_indices():
+        per_item: dict[int, float] = {}
+        for yields in G[t].get("yields", {}).values():
+            for item, qty in yields.items():
+                per_item[item] = max(per_item.get(item, 0.0), qty)
+        for item, qty in per_item.items():
+            best[item] = best.get(item, 0.0) + qty
+    return best
+
+
+def resolve_item_goals(G: PyDiGraph, config: dict) -> dict[int, float]:
+    """Daily targets: explicit "item_goals" plus "item_shares" (fraction of all nodes' output)."""
+    goals = {int(k): float(v) for k, v in (config.get("item_goals") or {}).items() if float(v) > 0}
+    shares = {int(k): float(v) for k, v in (config.get("item_shares") or {}).items() if float(v) > 0}
+    if shares:
+        best = max_item_yields(G)
+        for item, share in shares.items():
+            target = min(share, 1.0) * best.get(item, 0.0)
+            if target > 0:
+                goals[item] = max(goals.get(item, 0.0), target)
+    return goals
+
+
 def report_item_goals(G: PyDiGraph, model: Highs, vars: dict, config: dict) -> dict[int, float]:
     """Print expected daily quantity produced for each item goal by the solution."""
-    item_goals = {int(k): float(v) for k, v in (config.get("item_goals") or {}).items() if float(v) > 0}
+    item_goals = resolve_item_goals(G, config)
     if not item_goals:
         return {}
     produced = {item: 0.0 for item in item_goals}

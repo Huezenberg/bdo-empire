@@ -99,8 +99,14 @@ lodging_specifications = {
 def load_item_goals(file_path: str) -> dict[int, float]:
     """Read item goals: {"items": {item_key: daily_qty}} or a plain {item_key: daily_qty} mapping."""
     data = json.loads(Path(file_path).read_text(encoding="utf-8"))
-    items = data.get("items", data)
+    items = data.get("items", data if "shares" not in data else {})
     return {int(k): float(v) for k, v in items.items() if float(v) > 0}
+
+
+def load_item_shares(file_path: str) -> dict[int, float]:
+    """Read {"shares": {item_key: fraction}}: 1.0 = every node that drops the item, 0.5 = half of it."""
+    data = json.loads(Path(file_path).read_text(encoding="utf-8"))
+    return {int(k): min(float(v), 1.0) for k, v in (data.get("shares") or {}).items() if float(v) > 0}
 
 
 def try_parse_int(val, default=0):
@@ -326,6 +332,7 @@ class EmpireOptimizerApp(ctk.CTk):
             return
         try:
             load_item_goals(file_path)
+            load_item_shares(file_path)
             self.goals_state = WidgetState.Ready
             self.goals_status.configure(text=self.goals_state.name, text_color="green")
         except (OSError, ValueError, TypeError, AttributeError):
@@ -1011,6 +1018,7 @@ class EmpireOptimizerApp(ctk.CTk):
         config["budget"] = int(self.cp_entry.get())
         config["solver"] = solver_config
         config["item_goals"] = load_item_goals(self.goals_entry.get()) if self.goals_entry.get() else {}
+        config["item_shares"] = load_item_shares(self.goals_entry.get()) if self.goals_entry.get() else {}
 
         prices = json.loads(Path(self.prices_entry.get()).read_text(encoding="utf-8"))["effectivePrices"]
         farming_silver_per_day = json.loads(Path(self.prices_entry.get()).read_text(encoding="utf-8"))[
