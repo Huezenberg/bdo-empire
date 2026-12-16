@@ -67,6 +67,56 @@ Installed using pip: `python -m bdo_empire.main`
 
 Fill in the required fields, click **Optimize** and then wait.
 
+## Goal based planning (Item Goals)
+
+Instead of pure silver, the optimizer can first guarantee minimum daily
+quantities of chosen node items (e.g. Trace of Nature, timber, alchemy herbs)
+and then spend the remaining CP on silver. Select a goals file in the
+**Item Goals** field:
+
+```json
+{"items": {"5960": 40, "4601": 200}}
+```
+
+Keys are item keys, values are expected items per day. Goals are soft: if the CP
+budget can't reach a goal the solver gets as close as it can, and the console
+prints the expected quantity of every goal after the solve.
+
+**From crafting targets.** `craft_goals` expands crafted items (cooking,
+alchemy, processing recipes from bdocodex) and workshop trade crates down to the
+node items they need, and writes a file the Item Goals field accepts:
+
+```
+python -m bdo_empire.craft_goals targets.json goals.json
+```
+
+```json
+{
+  "targets": {"1399": 10, "9601": 10, "9609": 10},
+  "crates": {"9609": 5},
+  "buy": [9059]
+}
+```
+
+`targets` are crafted units per day (1399 Harmony Draught, 9601 Balenos Meal,
+9609 Valencia Meal), `crates` are workshop crate recipe keys per day and `buy`
+lists items never to expand. The output also lists the items to buy (vendor or
+market only), the crafting steps and the ingredients that accept substitutes.
+Recipes are downloaded once to the data folder; add `--refresh` after a patch.
+The first recipe kind in `KIND_PRIORITY` wins when an item has several
+recipes; force one with `"recipe_choice": {"item": "mrecipe-<id>"}`.
+
+**Trade crates ranking.**
+
+```
+python -m bdo_empire.trade_crates rank --level 91 --region sa --out ranking.json
+```
+
+Ranks every workshop crate by profit over selling its materials, at the best
+craft town and trade manager, using Workerman's pricing: distance bonus (capped
+at +150%), trade level bargain (0.5% per level, Guru 1 = 91) and transport fee.
+Workshop worker time and wagon CP are not included.
+
 
 [workerman]:https://shrddr.github.io/workerman
 [settings]:https://shrddr.github.io/workerman/settings

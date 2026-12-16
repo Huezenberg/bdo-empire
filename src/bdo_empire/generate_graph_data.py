@@ -80,6 +80,7 @@ def setup_terminals(solver_graph: PyDiGraph, data: dict[str, Any]) -> list[int]:
     base_empire_root_by_terminal = get_base_empire_root_by_terminal(data)
     town_to_region_map = {int(town): region for region, town in data["affiliated_town_region"].items()}
     terminal_indices = []
+    item_goals = data["config"].get("item_goals", {}) or {}
 
     for i in solver_graph.node_indices():
         node = solver_graph[i]
@@ -98,15 +99,19 @@ def setup_terminals(solver_graph: PyDiGraph, data: dict[str, Any]) -> list[int]:
             prizes[base_region_key] = data["plant_values"][waypoint_key].get(base_region_key, {"value": 0})
 
         values = {}
+        yields = {}
         # NOTE: Prize keys are affiliated town regions not waypoint keys, so translate!
         for warehouse_key, prize_data in prizes.items():
             value = int(prize_data["value"])
-            if value == 0 and warehouse_key != base_region_key:
+            goal_yields = {k: q for k, q in prize_data.get("yields", {}).items() if int(k) in item_goals}
+            if value == 0 and warehouse_key != base_region_key and not goal_yields:
                 continue
             root_key = data["affiliated_town_region"][warehouse_key]
             root_index = node_key_by_index.inv[root_key]
             values[root_index] = value
+            yields[root_index] = {int(k): q for k, q in prize_data.get("yields", {}).items()}
         node["prizes"] = values
+        node["yields"] = yields
         if not values:
             logger.warning(f"⚠️ No plantzone drop data for: {node['waypoint_key']}")
 

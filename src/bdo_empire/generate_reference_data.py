@@ -90,7 +90,8 @@ def set_data_plant_values(prices: dict, modifiers: dict, data: dict) -> None:
     sha_filename = "values_hash.txt"
     current_sha = ds.read_text(sha_filename) if ds.is_file(sha_filename) else None
 
-    encoded = json.dumps({"p": prices, "m": modifiers}).encode()
+    # "v" bumps when the node values file format changes (v2: per item daily yields).
+    encoded = json.dumps({"v": 2, "p": prices, "m": modifiers}).encode()
     latest_sha = hashlib.sha256(encoded).hexdigest()
 
     if latest_sha == current_sha:

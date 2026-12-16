@@ -106,6 +106,25 @@ def profitPzTownStats(
     return priceDaily
 
 
+def yieldsPzTownStats(
+    pzk: int, dist: float, wspd: float, mspd: float, luck: float, is_giant: bool, data: dict
+) -> dict[int, float]:
+    """Expected daily item quantities for a worker on a plantzone (mirrors profitPzTownStats)."""
+    drop = data["plantzone_drops"][pzk]
+    rgk = data["exploration"][pzk]["region_group_key"]
+    modifier = data["modifiers"].get(rgk, 0)
+    if modifier == "":
+        modifier = 0
+    cyclesDaily = calcCyclesDaily(drop["workload"], wspd, dist, mspd, modifier)
+    unlucky = drop["unlucky_gi"] if is_giant else drop["unlucky"]
+    yields: dict[int, float] = {}
+    for item, qty in unlucky.items():
+        yields[int(item)] = yields.get(int(item), 0) + qty * cyclesDaily
+    for item, qty in drop.get("lucky", {}).items():
+        yields[int(item)] = yields.get(int(item), 0) + (luck / 100) * qty * cyclesDaily
+    return {k: round(v, 4) for k, v in yields.items() if v > 0}
+
+
 def profit(region: int, plantzone: int, dist: float, worker: dict, skill_set: list, data: dict) -> float:
     stats = worker_stats(worker, skill_set, data)
     priceDaily = profitPzTownStats(
@@ -270,5 +289,11 @@ def optimize_worker(region, plantzone, dist, median_workers, data):
         "worker_data": median_workers[optimized_worker[0]].copy(),
     }
     result_data["worker_data"]["skills"] = [int(s) for s in optimized_worker[1]["skills"].copy()]
+
+    worker = median_workers[optimized_worker[0]]
+    stats = worker_stats(worker, optimized_worker[1]["skills"], data)
+    result_data["yields"] = yieldsPzTownStats(
+        plantzone, dist, stats["wspd"], stats["mspd"], stats["luck"], isGiant(worker["charkey"], data), data
+    )
 
     return (plantzone, region, result_data)
