@@ -1,2 +1,13 @@
 node_values_per_town.json
 values_hash.txt
+codex_recipes.json
+destinations.json
+house_craft_info.json
+house_craft_inputs.json
+house_craft_outputs.json
+houseinfo.json
+houseinforeceipe.json
+item_info.json
+loc.json
+origins.json
+regioninfo.json

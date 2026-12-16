@@ -96,6 +96,13 @@ lodging_specifications = {
 }
 
 
+def load_item_goals(file_path: str) -> dict[int, float]:
+    """Read item goals: {"items": {item_key: daily_qty}} or a plain {item_key: daily_qty} mapping."""
+    data = json.loads(Path(file_path).read_text(encoding="utf-8"))
+    items = data.get("items", data)
+    return {int(k): float(v) for k, v in items.items() if float(v) > 0}
+
+
 def try_parse_int(val, default=0):
     try:
         return int(val.strip())
@@ -126,14 +133,15 @@ class EmpireOptimizerApp(ctk.CTk):
         super().__init__()
 
         self.title(f"Empire Optimizer - {get_version()}")
-        # Each row is 40 pixels and padding is 10
-        self.geometry("720x400")
+        # Each row is 40 pixels and padding is 10 (10 rows + margins)
+        self.geometry("720x450")
 
         self.data_state = WidgetState.Required
         self.cp_state = WidgetState.Required
         self.prices_state = WidgetState.Required
         self.lodging_state = WidgetState.Optional
         self.modifiers_state = WidgetState.Optional
+        self.goals_state = WidgetState.Optional
         self.forced_taken_state = WidgetState.Optional
         self.outpath_state = WidgetState.Required
         self.optimize_state = WidgetState.Waiting
@@ -206,6 +214,23 @@ class EmpireOptimizerApp(ctk.CTk):
         self.modifiers_status.grid(row=row, column=3, padx=10, pady=10)
         ctktt(self.modifiers_label, message="Set to file exported from workerman's modifiers page.")
         ctktt(self.modifiers_entry, message="Set to file exported from workerman's modifiers page.")
+
+        row += 1
+        self.goals_label = ctk.CTkLabel(self, text="Item Goals")
+        self.goals_label.grid(row=row, column=0, padx=10, pady=10)
+        self.goals_entry = ctk.CTkEntry(self, width=300)
+        self.goals_entry.bind("<FocusOut>", lambda event: self.validate_goals(self.goals_entry.get()))
+        self.goals_entry.grid(row=row, column=1, padx=10, pady=10)
+        self.goals_button = ctk.CTkButton(self, text="Browse", command=self.browse_goals_file)
+        self.goals_button.grid(row=row, column=2, padx=10, pady=10)
+        self.goals_status = ctk.CTkLabel(self, text=self.goals_state.name)
+        self.goals_status.grid(row=row, column=3, padx=10, pady=10)
+        goals_tip = (
+            'Optional json file of minimum daily item quantities, e.g. {"items": {"5960": 40}}. '
+            "Goals are met first; remaining CP maximizes silver."
+        )
+        ctktt(self.goals_label, message=goals_tip)
+        ctktt(self.goals_entry, message=goals_tip)
 
         row += 1
         self.baseempire_label = ctk.CTkLabel(self, text="Base Empire")
@@ -284,6 +309,30 @@ class EmpireOptimizerApp(ctk.CTk):
             self.modifiers_entry.delete(0, ctk.END)
             self.modifiers_entry.insert(0, file_path)
             self.validate_modifiers(file_path)
+
+    def browse_goals_file(self):
+        file_path = filedialog.askopenfilename(filetypes=[("JSON Files", "*.json")])
+        if file_path:
+            self.goals_entry.delete(0, ctk.END)
+            self.goals_entry.insert(0, file_path)
+            self.validate_goals(file_path)
+
+    def validate_goals(self, file_path):
+        if not file_path.strip():
+            self.goals_state = WidgetState.Optional
+            self.goals_status.configure(text=self.goals_state.name, text_color=ctk.ThemeManager.theme["CTkLabel"]["text_color"])
+            self.goals_status.update()
+            self.update_optimize_button_state()
+            return
+        try:
+            load_item_goals(file_path)
+            self.goals_state = WidgetState.Ready
+            self.goals_status.configure(text=self.goals_state.name, text_color="green")
+        except (OSError, ValueError, TypeError, AttributeError):
+            self.goals_state = WidgetState.Error
+            self.goals_status.configure(text=self.goals_state.name, text_color="red")
+        self.goals_status.update()
+        self.update_optimize_button_state()
 
     def load_node_name_lookup(self):
         import bdo_empire.data_store as ds
@@ -897,6 +946,7 @@ class EmpireOptimizerApp(ctk.CTk):
         if (
             self.prices_state is WidgetState.Ready
             and self.modifiers_state is not WidgetState.Error
+            and self.goals_state is not WidgetState.Error
             and self.lodging_state is not WidgetState.Error
             and self.cp_state is WidgetState.Ready
             and self.outpath_state is WidgetState.Ready
@@ -960,6 +1010,7 @@ class EmpireOptimizerApp(ctk.CTk):
         config = optimize_config.copy()
         config["budget"] = int(self.cp_entry.get())
         config["solver"] = solver_config
+        config["item_goals"] = load_item_goals(self.goals_entry.get()) if self.goals_entry.get() else {}
 
         prices = json.loads(Path(self.prices_entry.get()).read_text(encoding="utf-8"))["effectivePrices"]
         farming_silver_per_day = json.loads(Path(self.prices_entry.get()).read_text(encoding="utf-8"))[

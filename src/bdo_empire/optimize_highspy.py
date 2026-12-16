@@ -8,6 +8,8 @@ from bdo_empire.api_common import ANCADO_INNER_HARBOR_KEY, extract_base_empire
 from bdo_empire.solver_highspy import SolverController, solve
 
 SUPER_ROOT = 99999
+# Objective penalty (in millions of silver/day) for missing an item goal entirely.
+GOAL_PENALTY = 1e5
 
 
 def create_model(
@@ -98,7 +100,24 @@ def create_model(
         x_t_r[(t, r)] * (prize / 1e6) for t in terminal_indices for r, prize in G[t]["prizes"].items()
     )
 
-    model.setObjective(prizes + farm_prizes, sense=ObjSense.kMaximize)
+    # Item goals: minimum expected daily quantity per item (e.g. {5960: 40} => 40 Trace of Nature/day).
+    # Goals are soft: a shortfall variable per goal carries a penalty far larger than any empire
+    # value so the solver meets every reachable goal first and spends the remaining CP on silver.
+    item_goals = {int(k): float(v) for k, v in (config.get("item_goals") or {}).items() if float(v) > 0}
+    goal_shortfall = {}
+    for item, target in item_goals.items():
+        produced = model.qsum(
+            x_t_r[(t, r)] * G[t]["yields"][r][item]
+            for t in terminal_indices
+            for r in G[t]["prizes"]
+            if item in G[t].get("yields", {}).get(r, {})
+        )
+        shortfall = model.addVariable(lb=0, ub=target, name=f"goal_shortfall_{item}")
+        goal_shortfall[item] = shortfall
+        model.addConstr(produced + shortfall >= target, name=f"goal_{item}")
+    goal_penalty = model.qsum(goal_shortfall[i] * (GOAL_PENALTY / item_goals[i]) for i in item_goals)
+
+    model.setObjective(prizes + farm_prizes - goal_penalty, sense=ObjSense.kMaximize)
 
     # Hard Budget Constraint
     budget = config["budget"]
@@ -252,7 +271,33 @@ def create_model(
     # If Ancado capacity 0 is not selected, then at least one connection path must be selected.
     model.addConstr(model.qsum(connect_vars) >= 1 - c_r[(0, ancado_node_id)])
 
-    return model, {"x": x, "x_t_r": x_t_r, "c_r": c_r, "f_r": f_r, "farm_r": farm_r}
+    return model, {
+        "x": x,
+        "x_t_r": x_t_r,
+        "c_r": c_r,
+        "f_r": f_r,
+        "farm_r": farm_r,
+        "goal_shortfall": goal_shortfall,
+    }
+
+
+def report_item_goals(G: PyDiGraph, model: Highs, vars: dict, config: dict) -> dict[int, float]:
+    """Print expected daily quantity produced for each item goal by the solution."""
+    item_goals = {int(k): float(v) for k, v in (config.get("item_goals") or {}).items() if float(v) > 0}
+    if not item_goals:
+        return {}
+    produced = {item: 0.0 for item in item_goals}
+    for (t, r), var in vars["x_t_r"].items():
+        if round(model.variableValue(var)) != 1:
+            continue
+        for item, qty in G[t].get("yields", {}).get(r, {}).items():
+            if item in produced:
+                produced[item] += qty
+    print("Item goals (expected per day):")
+    for item, target in item_goals.items():
+        status = "OK" if produced[item] >= target * 0.999 else "SHORT"
+        print(f"  {item:>7}: {produced[item]:10.1f} / {target:10.1f}  {status}")
+    return produced
 
 
 def optimize(
@@ -281,5 +326,6 @@ def optimize(
 
     print("Solving mip problem...")
     model = solve(model, data["config"], controller)
+    report_item_goals(G, model, vars, data["config"])
 
     return model, vars
