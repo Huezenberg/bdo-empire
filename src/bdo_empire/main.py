@@ -133,8 +133,8 @@ class EmpireOptimizerApp(ctk.CTk):
         super().__init__()
 
         self.title(f"Empire Optimizer - {get_version()}")
-        # Each row is 40 pixels and padding is 10
-        self.geometry("720x400")
+        # Each row is 40 pixels and padding is 10 (10 rows + margins)
+        self.geometry("720x450")
 
         self.data_state = WidgetState.Required
         self.cp_state = WidgetState.Required
@@ -219,6 +219,7 @@ class EmpireOptimizerApp(ctk.CTk):
         self.goals_label = ctk.CTkLabel(self, text="Item Goals")
         self.goals_label.grid(row=row, column=0, padx=10, pady=10)
         self.goals_entry = ctk.CTkEntry(self, width=300)
+        self.goals_entry.bind("<FocusOut>", lambda event: self.validate_goals(self.goals_entry.get()))
         self.goals_entry.grid(row=row, column=1, padx=10, pady=10)
         self.goals_button = ctk.CTkButton(self, text="Browse", command=self.browse_goals_file)
         self.goals_button.grid(row=row, column=2, padx=10, pady=10)
@@ -317,6 +318,12 @@ class EmpireOptimizerApp(ctk.CTk):
             self.validate_goals(file_path)
 
     def validate_goals(self, file_path):
+        if not file_path.strip():
+            self.goals_state = WidgetState.Optional
+            self.goals_status.configure(text=self.goals_state.name, text_color=ctk.ThemeManager.theme["CTkLabel"]["text_color"])
+            self.goals_status.update()
+            self.update_optimize_button_state()
+            return
         try:
             load_item_goals(file_path)
             self.goals_state = WidgetState.Ready
