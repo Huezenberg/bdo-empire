@@ -1,5 +1,5 @@
 # wizard.py
-"""Assistente de Metas: a guided, playful way to build the Item Goals file.
+"""Assistente de Metas: a guided, playful way to build the Item Goals file, hosted by Blight.
 
 Journey: boas-vindas -> 1 Mochila (what to make) -> 2 Ritmo (how many per day)
 -> 3 Caravana (trade crates) -> 4 Mapa do tesouro (review) -> 5 Pergaminho (save).
@@ -17,28 +17,15 @@ from tkinter import filedialog
 
 import customtkinter as ctk
 
-TITLE = "Assistente de Metas · BDO Empire"
+from bdo_empire import blight
+from bdo_empire.blight_art import render as render_blight
+
+TITLE = "Assistente de Metas do Blight · BDO Empire"
 STAGES = ["Mochila", "Ritmo", "Caravana", "Mapa", "Pergaminho"]
 GRADE_COLORS = ["#c8c8c8", "#7dd35f", "#4ea3ff", "#f2c94c", "#ff8a3d", "#e5484d"]
 ACCENT = "#d9a441"
 MAX_RESULTS = 60
 ICON = 44
-
-MASCOT = "Nina, a Mestra de Obras"
-TIPS = {
-    "welcome": "Olá, aventureiro! Eu sou a Nina. Vou te ajudar a montar o plano de nodes "
-    "sem dor de cabeça. São 5 paradas rápidas. Bora?",
-    "Mochila": "Encha a mochila com o que você quer produzir: comidas, elixires ou materiais "
-    "brutos. Clique num item para colocar ou tirar.",
-    "Ritmo": "Agora diga quanto por dia. Dica de quem já apanhou: um node rende centenas de "
-    "itens por dia, então metas minúsculas desperdiçam CP.",
-    "Caravana": "Quer lucrar com caixas de comércio? Eu calculo as melhores com o seu nível de "
-    "comércio e o bônus de distância. Pode pular se não quiser.",
-    "Mapa": "Abri as receitas até o fim. Estes são os materiais que os seus nodes precisam "
-    "trazer por dia, e o que vale mais a pena comprar.",
-    "Pergaminho": "Último passo! Salve o pergaminho e entregue o goals.json ao Optimizer no "
-    "campo Item Goals. Missão cumprida!",
-}
 
 REGIONS = ["sa", "na", "eu", "sea", "kr", "jp", "tw", "th", "mena", "ru"]
 
@@ -52,7 +39,11 @@ def trade_levels() -> list[tuple[str, int]]:
 
 
 def default_output_dir() -> Path:
-    base = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path.cwd()
+    base = (
+        Path(sys.executable).resolve().parent
+        if getattr(sys, "frozen", False)
+        else Path.cwd()
+    )
     return base / "planos"
 
 
@@ -73,13 +64,20 @@ class GoalsWizard(ctk.CTk):
         self.buy: set[int] = set()
         self.result: dict | None = None
         self.stage = -1
+        self.progress = blight.Progress()
+        self.mood = "normal"
+        self.blight_imgs = {}
+        self.toasts: list = []
+        self._rhythm_band: dict[int, str] = {}
 
         self.level_options = trade_levels()
         self.level_var = ctk.StringVar(value="Guru 1")
         self.region_var = ctk.StringVar(value="sa")
         self.category_var = ctk.StringVar(value="Sugestões")
         self.search_var = ctk.StringVar()
-        self.search_var.trace_add("write", lambda *_: self.after_idle(self.refresh_results))
+        self.search_var.trace_add(
+            "write", lambda *_: self.after_idle(self.refresh_results)
+        )
 
         self._queue: queue.Queue = queue.Queue()
         self.build_shell()
@@ -107,9 +105,17 @@ class GoalsWizard(ctk.CTk):
 
         header = ctk.CTkFrame(self, corner_radius=0)
         header.grid(row=0, column=0, sticky="ew")
-        ctk.CTkLabel(header, text="⚒  Assistente de Metas", font=ctk.CTkFont(size=22, weight="bold")).pack(
-            side="left", padx=16, pady=10
-        )
+        ctk.CTkLabel(
+            header,
+            text="🦝  Assistente do Blight",
+            font=ctk.CTkFont(size=22, weight="bold"),
+        ).pack(side="left", padx=16, pady=10)
+        xpbox = ctk.CTkFrame(header, fg_color="transparent")
+        xpbox.pack(side="left", padx=20)
+        self.xp_label = ctk.CTkLabel(xpbox, text="", font=ctk.CTkFont(size=12))
+        self.xp_label.pack(anchor="w")
+        self.xp_bar = ctk.CTkProgressBar(xpbox, width=220, progress_color=ACCENT)
+        self.xp_bar.pack(anchor="w")
         self.stepper = ctk.CTkFrame(header, fg_color="transparent")
         self.stepper.pack(side="right", padx=16)
         self.step_labels = []
@@ -120,9 +126,25 @@ class GoalsWizard(ctk.CTk):
 
         bubble = ctk.CTkFrame(self, fg_color=("#f4e6c8", "#3a3022"), corner_radius=12)
         bubble.grid(row=1, column=0, sticky="ew", padx=16, pady=(10, 4))
-        ctk.CTkLabel(bubble, text="🧝", font=ctk.CTkFont(size=30)).pack(side="left", padx=(12, 6), pady=6)
-        self.tip = ctk.CTkLabel(bubble, text="", justify="left", wraplength=960, anchor="w")
-        self.tip.pack(side="left", fill="x", expand=True, padx=6, pady=8)
+        self.mascot = ctk.CTkLabel(bubble, text="", width=96, height=96, cursor="hand2")
+        self.mascot.pack(side="left", padx=(10, 6), pady=(6, 6))
+        self.mascot.bind("<Button-1>", lambda _e: self.poke())
+        talk = ctk.CTkFrame(bubble, fg_color="transparent")
+        talk.pack(side="left", fill="x", expand=True, padx=6, pady=8)
+        ctk.CTkLabel(
+            talk,
+            text=f"{blight.NAME} diz:",
+            font=ctk.CTkFont(weight="bold"),
+            anchor="w",
+        ).pack(anchor="w")
+        self.tip = ctk.CTkLabel(
+            talk, text="", justify="left", wraplength=900, anchor="w"
+        )
+        self.tip.pack(anchor="w", fill="x")
+        self.set_mood("normal")
+        self.after(2500, self._blink)
+        self.after(90000, self._idle)
+        self.refresh_xp()
 
         self.body = ctk.CTkFrame(self, fg_color="transparent")
         self.body.grid(row=2, column=0, sticky="nsew", padx=16, pady=6)
@@ -131,13 +153,161 @@ class GoalsWizard(ctk.CTk):
         footer.grid(row=3, column=0, sticky="ew", padx=16, pady=(0, 12))
         self.status = ctk.CTkLabel(footer, text="", anchor="w")
         self.status.pack(side="left")
-        self.next_btn = ctk.CTkButton(footer, text="Próximo ▶", width=140, command=self.next_stage)
+        self.next_btn = ctk.CTkButton(
+            footer, text="Próximo ▶", width=140, command=self.next_stage
+        )
         self.next_btn.pack(side="right")
-        self.back_btn = ctk.CTkButton(footer, text="◀ Voltar", width=110, fg_color="gray30", command=self.prev_stage)
+        self.back_btn = ctk.CTkButton(
+            footer,
+            text="◀ Voltar",
+            width=110,
+            fg_color="gray30",
+            command=self.prev_stage,
+        )
         self.back_btn.pack(side="right", padx=8)
 
+    # ---------- Blight ----------
+    def blight_image(self, mood: str) -> ctk.CTkImage:
+        if mood not in self.blight_imgs:
+            img = render_blight(mood, 4)
+            self.blight_imgs[mood] = ctk.CTkImage(
+                light_image=img, dark_image=img, size=(96, 96)
+            )
+        return self.blight_imgs[mood]
+
+    def set_mood(self, mood: str):
+        self.mood = mood
+        self.mascot.configure(image=self.blight_image(mood))
+
+    def _blink(self):
+        import random
+
+        if self.mood in ("normal", "judge"):
+            self.mascot.configure(image=self.blight_image("blink"))
+            self.after(
+                140, lambda: self.mascot.configure(image=self.blight_image(self.mood))
+            )
+        self.after(random.randint(2000, 5000), self._blink)
+
+    def _idle(self):
+        if self.stage in (0, 1):
+            self.react("idle", "judge")
+        self.after(120000, self._idle)
+
+    def hop(self):
+        steps = [2, 0, 4, 8, 4, 0, 6]
+
+        def frame(i=0):
+            if i < len(steps):
+                self.mascot.pack_configure(pady=(6 + 6 - steps[i], 6 + steps[i]))
+                self.after(40, frame, i + 1)
+
+        frame()
+
+    def speak(self, text: str, mood: str = "normal"):
+        self.tip.configure(text=text)
+        self.set_mood(mood)
+        self.hop()
+
     def say(self, key: str, extra: str = ""):
-        self.tip.configure(text=f"{MASCOT}: {TIPS[key]}" + (f"\n{extra}" if extra else ""))
+        mood = {"welcome": "judge", "Mapa": "wow", "Pergaminho": "wink"}.get(
+            key, "normal"
+        )
+        self.speak(blight.line(key) + (f"\n{extra}" if extra else ""), mood)
+
+    def react(self, kind: str, mood: str = "happy"):
+        self.speak(blight.line(kind), mood)
+
+    def poke(self):
+        self.progress.pokes += 1
+        self.react("poke", "judge")
+        if self.progress.pokes >= 5:
+            self.show_toasts(self.progress.unlock("poke"))
+
+    def reward(
+        self, rule: str, once_key: str | None = None, achievement: str | None = None
+    ):
+        events = self.progress.gain(rule, once_key)
+        if achievement:
+            events += self.progress.unlock(achievement)
+        self.refresh_xp()
+        self.show_toasts(events)
+        if any(kind == "level" for kind, _ in events):
+            self.react("levelup", "wow")
+
+    def refresh_xp(self):
+        p = self.progress
+        self.xp_label.configure(
+            text=f"Nível {p.level + 1} · {p.title} · {p.xp} XP (faltam {100 - p.xp % 100})"
+        )
+        self.xp_bar.set((p.xp % 100) / 100)
+
+    def show_toasts(self, events: list):
+        for kind, text in events:
+            color = ACCENT if kind == "achievement" else "#2f6f3e"
+            toast = ctk.CTkLabel(
+                self,
+                text=f"  {text}  ",
+                fg_color=color,
+                text_color="black" if kind == "achievement" else "white",
+                corner_radius=10,
+                height=36,
+                font=ctk.CTkFont(weight="bold"),
+            )
+            self.toasts.append(toast)
+            self._place_toasts()
+            self.after(3500, self._drop_toast, toast)
+
+    def _place_toasts(self):
+        for i, t in enumerate(self.toasts):
+            t.place(relx=0.98, y=70 + i * 44, anchor="ne")
+            t.lift()
+
+    def _drop_toast(self, toast):
+        if toast in self.toasts:
+            self.toasts.remove(toast)
+            toast.destroy()
+            self._place_toasts()
+
+    def coin_rain(self, seconds: float = 1.8):
+        import random
+        import tkinter as tk
+
+        w, h = self.winfo_width(), self.winfo_height()
+        canvas = tk.Canvas(self, width=w, height=h, highlightthickness=0, bg="#1d1a14")
+        canvas.place(x=0, y=0)
+        canvas.create_text(
+            w // 2,
+            h // 2 - 20,
+            text="IMPÉRIO PLANEJADO!",
+            fill=ACCENT,
+            font=("Segoe UI", 34, "bold"),
+        )
+        canvas.create_text(
+            w // 2,
+            h // 2 + 24,
+            text="(o Blight já está cobrando a comissão)",
+            fill="#c8c8c8",
+            font=("Segoe UI", 14),
+        )
+        coins = []
+        for _ in range(50):
+            x, y, r = random.randint(0, w), random.randint(-h, 0), random.randint(7, 13)
+            oid = canvas.create_oval(
+                x - r, y - r, x + r, y + r, fill=ACCENT, outline="#8a6a20", width=2
+            )
+            coins.append((oid, random.uniform(9, 18)))
+        frames = int(seconds * 1000 / 30)
+
+        def step(n=0):
+            if n >= frames:
+                canvas.destroy()
+                return
+            for oid, v in coins:
+                canvas.move(oid, 0, v)
+            self.after(30, step, n + 1)
+
+        step()
 
     def clear_body(self):
         for w in self.body.winfo_children():
@@ -148,9 +318,15 @@ class GoalsWizard(ctk.CTk):
             if i < self.stage:
                 lbl.configure(fg_color="#2f6f3e", text=f" ✓ {STAGES[i]} ")
             elif i == self.stage:
-                lbl.configure(fg_color=ACCENT, text_color="black", text=f" {i + 1} {STAGES[i]} ")
+                lbl.configure(
+                    fg_color=ACCENT, text_color="black", text=f" {i + 1} {STAGES[i]} "
+                )
             else:
-                lbl.configure(fg_color="gray25", text_color=("black", "white"), text=f" {i + 1} {STAGES[i]} ")
+                lbl.configure(
+                    fg_color="gray25",
+                    text_color=("black", "white"),
+                    text=f" {i + 1} {STAGES[i]} ",
+                )
         self.back_btn.configure(state="normal" if self.stage >= 0 else "disabled")
 
     def set_status(self, text: str):
@@ -160,17 +336,27 @@ class GoalsWizard(ctk.CTk):
     def load_data(self):
         from bdo_empire.wizard_data import load_everything
 
-        self.post(self.set_status, "Abrindo o baú de itens (na primeira vez demora uns minutos)...")
+        self.post(
+            self.set_status,
+            "Abrindo o baú de itens (na primeira vez demora uns minutos)...",
+        )
         try:
             data = load_everything()
         except Exception as e:  # noqa: BLE001
-            self.post(self.set_status, f"Não consegui baixar os dados: {e}. Verifique a internet.")
+            self.post(
+                self.set_status,
+                f"Não consegui baixar os dados: {e}. Verifique a internet.",
+            )
             return
         self.data = data
         self.post(self.on_data_ready)
 
     def on_data_ready(self):
-        self.set_status(f"Baú aberto: {len(self.data['catalog']):,} itens conhecidos.".replace(",", "."))
+        self.set_status(
+            f"Baú aberto: {len(self.data['catalog']):,} itens conhecidos.".replace(
+                ",", "."
+            )
+        )
         if self.stage == 0:
             self.refresh_results()
         if self.stage == -1:
@@ -211,7 +397,9 @@ class GoalsWizard(ctk.CTk):
 
     def _icon_ready(self, item: int, img):
         if img is not None:
-            self.images[item] = ctk.CTkImage(light_image=img, dark_image=img, size=(ICON, ICON))
+            self.images[item] = ctk.CTkImage(
+                light_image=img, dark_image=img, size=(ICON, ICON)
+            )
         for widget in self.icon_waiters.pop(item, []):
             if img is not None and widget.winfo_exists():
                 widget.configure(image=self.images[item])
@@ -219,14 +407,27 @@ class GoalsWizard(ctk.CTk):
     # ---------- navigation ----------
     def goto(self, stage: int):
         self.stage = stage
+        self.reward("visit", once_key=f"visit-{stage}")
         self.clear_body()
         self.update_stepper()
-        [self.show_backpack, self.show_rhythm, self.show_caravan, self.show_map, self.show_scroll][stage]()
+        [
+            self.show_backpack,
+            self.show_rhythm,
+            self.show_caravan,
+            self.show_map,
+            self.show_scroll,
+        ][stage]()
 
     def next_stage(self):
         if self.stage == 0 and not self.backpack:
-            self.set_status("A mochila está vazia! Escolha pelo menos um item (ou pule para as caixas).")
-            if not messagebox_yes("Mochila vazia", "Seguir sem itens e ir direto para as caixas de comércio?"):
+            self.set_status(
+                "A mochila está vazia! Escolha pelo menos um item (ou pule para as caixas)."
+            )
+            self.react("empty", "judge")
+            if not messagebox_yes(
+                "Mochila vazia",
+                "Seguir sem itens e ir direto para as caixas de comércio?",
+            ):
                 return
         if self.stage == 2 and not self.backpack and not self.crates:
             self.set_status("Nada para planejar ainda: escolha itens ou caixas.")
@@ -250,7 +451,9 @@ class GoalsWizard(ctk.CTk):
         self.next_btn.configure(state="disabled")
         box = ctk.CTkFrame(self.body)
         box.pack(expand=True, fill="both", padx=40, pady=20)
-        ctk.CTkLabel(box, text="Sua jornada", font=ctk.CTkFont(size=26, weight="bold")).pack(pady=(30, 10))
+        ctk.CTkLabel(
+            box, text="Sua jornada", font=ctk.CTkFont(size=26, weight="bold")
+        ).pack(pady=(30, 10))
         steps = [
             ("🎒", "Mochila", "escolha o que quer produzir"),
             ("⏱", "Ritmo", "quantos por dia"),
@@ -261,10 +464,16 @@ class GoalsWizard(ctk.CTk):
         for icon, name, desc in steps:
             row = ctk.CTkFrame(box, fg_color="transparent")
             row.pack(anchor="w", padx=120, pady=4)
-            ctk.CTkLabel(row, text=icon, font=ctk.CTkFont(size=24), width=40).pack(side="left")
-            ctk.CTkLabel(row, text=name, font=ctk.CTkFont(size=16, weight="bold"), width=120, anchor="w").pack(
+            ctk.CTkLabel(row, text=icon, font=ctk.CTkFont(size=24), width=40).pack(
                 side="left"
             )
+            ctk.CTkLabel(
+                row,
+                text=name,
+                font=ctk.CTkFont(size=16, weight="bold"),
+                width=120,
+                anchor="w",
+            ).pack(side="left")
             ctk.CTkLabel(row, text=desc, anchor="w").pack(side="left")
         self.start_btn = ctk.CTkButton(
             box,
@@ -293,17 +502,25 @@ class GoalsWizard(ctk.CTk):
             bar,
             values=["Sugestões", "Culinária", "Alquimia", "Materiais"],
             variable=self.category_var,
-            command=lambda _v: self.refresh_results(),
+            command=lambda v: (
+                self.reward("category", once_key=f"cat-{v}"),
+                self.refresh_results(),
+            ),
         ).pack(side="left")
-        ctk.CTkEntry(bar, textvariable=self.search_var, placeholder_text="🔎 buscar pelo nome...", width=260).pack(
-            side="right"
-        )
+        ctk.CTkEntry(
+            bar,
+            textvariable=self.search_var,
+            placeholder_text="🔎 buscar pelo nome...",
+            width=260,
+        ).pack(side="right")
         self.results = ctk.CTkScrollableFrame(left)
         self.results.pack(fill="both", expand=True, padx=10, pady=(0, 10))
         for c in range(4):
             self.results.grid_columnconfigure(c, weight=1)
 
-        ctk.CTkLabel(right, text="🎒 Mochila", font=ctk.CTkFont(size=18, weight="bold")).pack(pady=(10, 4))
+        ctk.CTkLabel(
+            right, text="🎒 Mochila", font=ctk.CTkFont(size=18, weight="bold")
+        ).pack(pady=(10, 4))
         self.pack_list = ctk.CTkScrollableFrame(right, fg_color="transparent")
         self.pack_list.pack(fill="both", expand=True, padx=6, pady=6)
         self.refresh_results()
@@ -318,9 +535,15 @@ class GoalsWizard(ctk.CTk):
         query = self.search_var.get().strip().lower()
         if cat == "Sugestões" and not query:
             return list(SUGGESTIONS)
-        key = {"Culinária": "culinaria", "Alquimia": "alquimia", "Materiais": "materiais"}.get(cat)
-        pool = self.data["categories"][key] if key else sorted(
-            set().union(*self.data["categories"].values()), key=self.name
+        key = {
+            "Culinária": "culinaria",
+            "Alquimia": "alquimia",
+            "Materiais": "materiais",
+        }.get(cat)
+        pool = (
+            self.data["categories"][key]
+            if key
+            else sorted(set().union(*self.data["categories"].values()), key=self.name)
         )
         out = []
         for item in pool:
@@ -331,19 +554,26 @@ class GoalsWizard(ctk.CTk):
         return out
 
     def refresh_results(self):
-        if self.stage != 0 or not hasattr(self, "results") or not self.results.winfo_exists():
+        if (
+            self.stage != 0
+            or not hasattr(self, "results")
+            or not self.results.winfo_exists()
+        ):
             return
         for w in self.results.winfo_children():
             w.destroy()
         items = self.candidates()
         if not items:
-            ctk.CTkLabel(self.results, text="Nada encontrado. Tente outra palavra.").grid(row=0, column=0, pady=20)
+            ctk.CTkLabel(
+                self.results, text="Nada encontrado. Tente outra palavra."
+            ).grid(row=0, column=0, pady=20)
             return
         for idx, (item, hint) in enumerate(items):
             chosen = item in self.backpack
             card = ctk.CTkButton(
                 self.results,
-                text=wrap(self.name(item), 24) + (f"\n· {wrap(hint, 26)}" if hint else ""),
+                text=wrap(self.name(item), 24)
+                + (f"\n· {wrap(hint, 26)}" if hint else ""),
                 image=self.images.get(item),
                 compound="top",
                 width=200,
@@ -358,17 +588,30 @@ class GoalsWizard(ctk.CTk):
             card.grid(row=idx // 4, column=idx % 4, padx=6, pady=6, sticky="nsew")
             self.with_icon(item, card)
         if len(items) >= MAX_RESULTS:
-            ctk.CTkLabel(self.results, text=f"Mostrando os {MAX_RESULTS} primeiros. Refine a busca.").grid(
-                row=MAX_RESULTS // 4 + 1, column=0, columnspan=4, pady=8
-            )
+            ctk.CTkLabel(
+                self.results,
+                text=f"Mostrando os {MAX_RESULTS} primeiros. Refine a busca.",
+            ).grid(row=MAX_RESULTS // 4 + 1, column=0, columnspan=4, pady=8)
 
     def toggle(self, item: int):
         if item in self.backpack:
             del self.backpack[item]
             self.set_status(f"{self.name(item)} saiu da mochila.")
+            self.react("remove", "judge")
         else:
             self.backpack[item] = 10.0
-            self.set_status(f"✨ {self.name(item)} entrou na mochila! ({len(self.backpack)} itens)")
+            self.set_status(
+                f"✨ {self.name(item)} entrou na mochila! ({len(self.backpack)} itens)"
+            )
+            self.react("add", "happy")
+            ach = (
+                "first_item"
+                if len(self.backpack) == 1
+                else "five_items"
+                if len(self.backpack) == 5
+                else None
+            )
+            self.reward("add", once_key=f"add-{item}", achievement=ach)
         self.refresh_results()
         self.refresh_backpack()
 
@@ -376,7 +619,9 @@ class GoalsWizard(ctk.CTk):
         for w in self.pack_list.winfo_children():
             w.destroy()
         if not self.backpack:
-            ctk.CTkLabel(self.pack_list, text="Vazia por enquanto.\nClique nos itens ao lado.").pack(pady=20)
+            ctk.CTkLabel(
+                self.pack_list, text="Vazia por enquanto.\nClique nos itens ao lado."
+            ).pack(pady=20)
             return
         for item in self.backpack:
             row = ctk.CTkFrame(self.pack_list)
@@ -384,12 +629,16 @@ class GoalsWizard(ctk.CTk):
             icon = ctk.CTkLabel(row, text="", width=ICON)
             icon.pack(side="left", padx=4, pady=2)
             self.with_icon(item, icon)
-            ctk.CTkLabel(row, text=self.name(item), wraplength=170, justify="left", anchor="w").pack(
-                side="left", fill="x", expand=True
-            )
-            ctk.CTkButton(row, text="✕", width=28, fg_color="gray30", command=lambda i=item: self.toggle(i)).pack(
-                side="right", padx=4
-            )
+            ctk.CTkLabel(
+                row, text=self.name(item), wraplength=170, justify="left", anchor="w"
+            ).pack(side="left", fill="x", expand=True)
+            ctk.CTkButton(
+                row,
+                text="✕",
+                width=28,
+                fg_color="gray30",
+                command=lambda i=item: self.toggle(i),
+            ).pack(side="right", padx=4)
 
     # ---------- 2 rhythm ----------
     def show_rhythm(self):
@@ -397,7 +646,10 @@ class GoalsWizard(ctk.CTk):
         frame = ctk.CTkScrollableFrame(self.body)
         frame.pack(fill="both", expand=True)
         if not self.backpack:
-            ctk.CTkLabel(frame, text="Mochila vazia: nada para definir aqui. Siga para a Caravana.").pack(pady=30)
+            ctk.CTkLabel(
+                frame,
+                text="Mochila vazia: nada para definir aqui. Siga para a Caravana.",
+            ).pack(pady=30)
             return
         for item, qty in list(self.backpack.items()):
             row = ctk.CTkFrame(frame)
@@ -405,9 +657,13 @@ class GoalsWizard(ctk.CTk):
             icon = ctk.CTkLabel(row, text="", width=ICON)
             icon.pack(side="left", padx=8, pady=6)
             self.with_icon(item, icon)
-            ctk.CTkLabel(row, text=self.name(item), width=230, anchor="w", font=ctk.CTkFont(weight="bold")).pack(
-                side="left"
-            )
+            ctk.CTkLabel(
+                row,
+                text=self.name(item),
+                width=230,
+                anchor="w",
+                font=ctk.CTkFont(weight="bold"),
+            ).pack(side="left")
             value = ctk.StringVar(value=fmt(qty))
             label = ctk.CTkLabel(row, text="", width=120, anchor="w")
             slider = ctk.CTkSlider(row, from_=0, to=3, number_of_steps=300, width=240)
@@ -418,13 +674,16 @@ class GoalsWizard(ctk.CTk):
                 self.backpack[i] = q
                 var.set(fmt(q))
                 lbl.configure(text=mood(q))
+                self.rhythm_reaction(i, q)
 
             def on_entry(_e=None, i=item, var=value, sl=slider, lbl=label):
                 try:
                     q = max(0.0, float(var.get().replace(",", ".")))
                 except ValueError:
                     q = self.backpack[i]
+                    self.react("number", "judge")
                 self.backpack[i] = q
+                self.rhythm_reaction(i, q)
                 var.set(fmt(q))
                 sl.set(_to_slider(q))
                 lbl.configure(text=mood(q))
@@ -441,28 +700,57 @@ class GoalsWizard(ctk.CTk):
             buy = ctk.CTkCheckBox(
                 row,
                 text="vou comprar pronto",
-                command=lambda i=item: self.buy.symmetric_difference_update({i}),
+                command=lambda i=item: self.toggle_buy(i),
             )
             if item in self.buy:
                 buy.select()
             buy.pack(side="right", padx=8)
+
+    def rhythm_reaction(self, item: int, q: float):
+        band = "tiny" if 0 < q < 5 else "huge" if q >= 300 else "ok"
+        if self._rhythm_band.get(item, "ok") != band:
+            self._rhythm_band[item] = band
+            if band == "tiny":
+                self.react("tiny", "judge")
+            elif band == "huge":
+                self.react("huge", "wow")
+                self.reward("add", achievement="industry")
+
+    def toggle_buy(self, item: int):
+        self.buy.symmetric_difference_update({item})
+        if item in self.buy:
+            self.react("buy", "wink")
+            self.reward("buy", once_key=f"buy-{item}", achievement="buy")
 
     # ---------- 3 caravan ----------
     def show_caravan(self):
         self.say("Caravana")
         top = ctk.CTkFrame(self.body)
         top.pack(fill="x", pady=(0, 8))
-        ctk.CTkLabel(top, text="Seu nível de comércio:").pack(side="left", padx=(12, 6), pady=10)
+        ctk.CTkLabel(top, text="Seu nível de comércio:").pack(
+            side="left", padx=(12, 6), pady=10
+        )
         ctk.CTkComboBox(
-            top, values=[label for label, _ in self.level_options], variable=self.level_var, width=150
+            top,
+            values=[label for label, _ in self.level_options],
+            variable=self.level_var,
+            width=150,
         ).pack(side="left")
         ctk.CTkLabel(top, text="Mercado:").pack(side="left", padx=(16, 6))
-        ctk.CTkOptionMenu(top, values=REGIONS, variable=self.region_var, width=80).pack(side="left")
+        ctk.CTkOptionMenu(top, values=REGIONS, variable=self.region_var, width=80).pack(
+            side="left"
+        )
         self.rank_btn = ctk.CTkButton(
-            top, text="🐫 Calcular as melhores caixas", fg_color=ACCENT, text_color="black", command=self.rank
+            top,
+            text="🐫 Calcular as melhores caixas",
+            fg_color=ACCENT,
+            text_color="black",
+            command=self.rank,
         )
         self.rank_btn.pack(side="left", padx=16)
-        ctk.CTkLabel(top, text="(opcional: pode só clicar em Próximo)", text_color="gray60").pack(side="left")
+        ctk.CTkLabel(
+            top, text="(opcional: pode só clicar em Próximo)", text_color="gray60"
+        ).pack(side="left")
         self.crate_frame = ctk.CTkScrollableFrame(self.body)
         self.crate_frame.pack(fill="both", expand=True)
         if self.crate_rows:
@@ -492,10 +780,17 @@ class GoalsWizard(ctk.CTk):
 
             try:
                 wm = tc.load_workerman()
-                needed = sorted({i for r in tc.crate_recipes(wm) for i in wm["house_craft_inputs"][r]})
+                needed = sorted(
+                    {
+                        i
+                        for r in tc.crate_recipes(wm)
+                        for i in wm["house_craft_inputs"][r]
+                    }
+                )
                 rows = tc.rank_crates(wm, tc.fetch_market_prices(needed, region), level)
             except Exception as e:  # noqa: BLE001
                 self.post(self.set_status, f"Falhou ao calcular: {e}")
+                self.post(self.react, "error", "judge")
                 rows = None
             self.post(self.rank_done, rows)
 
@@ -508,27 +803,37 @@ class GoalsWizard(ctk.CTk):
         if rows is None:
             return
         self.crate_rows = [r for r in rows if r["profit"] > 0][:30]
-        self.set_status(f"{len(self.crate_rows)} caixas dão lucro com {self.level_var.get()}.")
+        self.set_status(
+            f"{len(self.crate_rows)} caixas dão lucro com {self.level_var.get()}."
+        )
+        self.react("rank", "judge")
+        self.reward("rank", once_key="rank", achievement="rank")
         self.render_crates()
 
     def render_crates(self):
         for w in self.crate_frame.winfo_children():
             w.destroy()
         if not self.crate_rows:
-            ctk.CTkLabel(self.crate_frame, text="Nenhuma caixa dá lucro com esses preços.").pack(pady=30)
+            ctk.CTkLabel(
+                self.crate_frame, text="Nenhuma caixa dá lucro com esses preços."
+            ).pack(pady=30)
             return
         for rank_no, row in enumerate(self.crate_rows, 1):
             item = int(row["crate"])
             card = ctk.CTkFrame(self.crate_frame)
             card.pack(fill="x", pady=4, padx=4)
             medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(rank_no, f"#{rank_no}")
-            ctk.CTkLabel(card, text=medal, width=40, font=ctk.CTkFont(size=18)).pack(side="left", padx=4)
+            ctk.CTkLabel(card, text=medal, width=40, font=ctk.CTkFont(size=18)).pack(
+                side="left", padx=4
+            )
             icon = ctk.CTkLabel(card, text="", width=ICON)
             icon.pack(side="left", padx=4, pady=4)
             self.with_icon(item, icon)
             info = ctk.CTkFrame(card, fg_color="transparent")
             info.pack(side="left", fill="x", expand=True, padx=6)
-            ctk.CTkLabel(info, text=self.name(item), font=ctk.CTkFont(weight="bold"), anchor="w").pack(anchor="w")
+            ctk.CTkLabel(
+                info, text=self.name(item), font=ctk.CTkFont(weight="bold"), anchor="w"
+            ).pack(anchor="w")
             ctk.CTkLabel(
                 info,
                 text=f"Fazer em {row['craft_in']} → entregar em {row['deliver_to']}  "
@@ -550,7 +855,13 @@ class GoalsWizard(ctk.CTk):
                     q = max(0.0, float(var.get().replace(",", ".")))
                 except ValueError:
                     q = 0.0
+                    self.react("number", "judge")
                 if q > 0:
+                    if rcp not in self.crates:
+                        self.react("crate", "wink")
+                        self.reward(
+                            "crate", once_key=f"crate-{rcp}", achievement="first_crate"
+                        )
                     self.crates[rcp] = q
                 else:
                     self.crates.pop(rcp, None)
@@ -575,7 +886,9 @@ class GoalsWizard(ctk.CTk):
         self.say("Mapa")
         self.map_frame = ctk.CTkScrollableFrame(self.body)
         self.map_frame.pack(fill="both", expand=True)
-        ctk.CTkLabel(self.map_frame, text="Desenhando o mapa do tesouro... 🗺").pack(pady=30)
+        ctk.CTkLabel(self.map_frame, text="Desenhando o mapa do tesouro... 🗺").pack(
+            pady=30
+        )
         self.next_btn.configure(state="disabled")
 
         def work():
@@ -596,13 +909,24 @@ class GoalsWizard(ctk.CTk):
         for w in self.map_frame.winfo_children():
             w.destroy()
         if "error" in result:
-            ctk.CTkLabel(self.map_frame, text=f"Algo deu errado: {result['error']}").pack(pady=20)
+            ctk.CTkLabel(
+                self.map_frame, text=f"Algo deu errado: {result['error']}"
+            ).pack(pady=20)
+            self.react("error", "judge")
             return
         self.result = result
         items, buy = result["items"], result["buy"]
-        self.say("Mapa", f"🏆 Conquista: {len(items)} materiais de node e {len(result['crafts'])} etapas de crafting!")
-        self.section(self.map_frame, "⛏ Seus nodes precisam trazer (por dia)", items, "#7dd35f")
-        self.section(self.map_frame, "🛒 Compre no NPC ou no mercado (por dia)", buy, "#4ea3ff")
+        self.say(
+            "Mapa",
+            f"Resumo da desgraça: {len(items)} materiais de node e {len(result['crafts'])} etapas de crafting.",
+        )
+        self.reward("map", once_key="map", achievement="map")
+        self.section(
+            self.map_frame, "⛏ Seus nodes precisam trazer (por dia)", items, "#7dd35f"
+        )
+        self.section(
+            self.map_frame, "🛒 Compre no NPC ou no mercado (por dia)", buy, "#4ea3ff"
+        )
         if result.get("substitutable"):
             names = ", ".join(self.name(i) for i in result["substitutable"][:12])
             ctk.CTkLabel(
@@ -614,9 +938,12 @@ class GoalsWizard(ctk.CTk):
             ).pack(anchor="w", padx=8, pady=10)
 
     def section(self, parent, title: str, entries: dict, color: str):
-        ctk.CTkLabel(parent, text=title, font=ctk.CTkFont(size=17, weight="bold"), text_color=color).pack(
-            anchor="w", padx=8, pady=(12, 4)
-        )
+        ctk.CTkLabel(
+            parent,
+            text=title,
+            font=ctk.CTkFont(size=17, weight="bold"),
+            text_color=color,
+        ).pack(anchor="w", padx=8, pady=(12, 4))
         if not entries:
             ctk.CTkLabel(parent, text="Nada aqui.").pack(anchor="w", padx=16)
             return
@@ -630,17 +957,21 @@ class GoalsWizard(ctk.CTk):
             icon = ctk.CTkLabel(cell, text="", width=ICON)
             icon.pack(side="left", padx=4, pady=4)
             self.with_icon(int(item), icon)
-            ctk.CTkLabel(cell, text=self.name(item), anchor="w", wraplength=200, justify="left").pack(
-                side="left", fill="x", expand=True
-            )
-            ctk.CTkLabel(cell, text=fmt(qty), font=ctk.CTkFont(weight="bold"), width=70).pack(side="right", padx=6)
+            ctk.CTkLabel(
+                cell, text=self.name(item), anchor="w", wraplength=200, justify="left"
+            ).pack(side="left", fill="x", expand=True)
+            ctk.CTkLabel(
+                cell, text=fmt(qty), font=ctk.CTkFont(weight="bold"), width=70
+            ).pack(side="right", padx=6)
 
     # ---------- 5 scroll ----------
     def show_scroll(self):
         self.say("Pergaminho")
         box = ctk.CTkFrame(self.body)
         box.pack(expand=True, fill="both", padx=40, pady=10)
-        ctk.CTkLabel(box, text="📜 Pergaminho de metas", font=ctk.CTkFont(size=24, weight="bold")).pack(pady=(24, 6))
+        ctk.CTkLabel(
+            box, text="📜 Pergaminho de metas", font=ctk.CTkFont(size=24, weight="bold")
+        ).pack(pady=(24, 6))
         n_items = len(self.result["items"]) if self.result else 0
         ctk.CTkLabel(
             box,
@@ -652,7 +983,9 @@ class GoalsWizard(ctk.CTk):
         ctk.CTkLabel(row, text="Salvar em:").pack(side="left", padx=6)
         self.out_var = ctk.StringVar(value=str(default_output_dir()))
         ctk.CTkEntry(row, textvariable=self.out_var, width=460).pack(side="left")
-        ctk.CTkButton(row, text="Escolher...", width=100, command=self.pick_dir).pack(side="left", padx=6)
+        ctk.CTkButton(row, text="Escolher...", width=100, command=self.pick_dir).pack(
+            side="left", padx=6
+        )
         ctk.CTkButton(
             box,
             text="💾 Salvar pergaminho",
@@ -664,7 +997,9 @@ class GoalsWizard(ctk.CTk):
         ).pack(pady=10)
         self.saved_label = ctk.CTkLabel(box, text="", justify="left")
         self.saved_label.pack(pady=6)
-        self.open_btn = ctk.CTkButton(box, text="🚀 Abrir o Empire Optimizer", command=self.open_optimizer)
+        self.open_btn = ctk.CTkButton(
+            box, text="🚀 Abrir o Empire Optimizer", command=self.open_optimizer
+        )
         self.next_btn.configure(state="disabled")
 
     def pick_dir(self):
@@ -679,12 +1014,20 @@ class GoalsWizard(ctk.CTk):
         out = Path(self.out_var.get())
         try:
             out.mkdir(parents=True, exist_ok=True)
-            (out / "metas.json").write_text(json.dumps(self.spec(), indent=2, ensure_ascii=False), encoding="utf-8")
-            names = {k: self.name(k) for k in list(self.result["items"]) + list(self.result["buy"])}
+            (out / "metas.json").write_text(
+                json.dumps(self.spec(), indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            names = {
+                k: self.name(k)
+                for k in list(self.result["items"]) + list(self.result["buy"])
+            }
             goals = dict(self.result, names=names)
-            (out / "goals.json").write_text(json.dumps(goals, indent=2, ensure_ascii=False), encoding="utf-8")
+            (out / "goals.json").write_text(
+                json.dumps(goals, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
         except OSError as e:
             self.set_status(f"Não consegui salvar: {e}")
+            self.react("error", "judge")
             return
         self.saved_label.configure(
             text=f"🎉 Missão cumprida! Salvei em {out}:\n"
@@ -692,6 +1035,9 @@ class GoalsWizard(ctk.CTk):
             f"• metas.json → suas escolhas, para editar depois"
         )
         self.set_status("Pergaminho salvo.")
+        self.react("save", "happy")
+        self.coin_rain()
+        self.reward("save", once_key="save", achievement="save")
         if optimizer_exe():
             self.open_btn.pack(pady=8)
 
