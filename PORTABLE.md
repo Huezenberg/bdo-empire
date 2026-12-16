@@ -4,6 +4,10 @@ Tudo fica dentro desta pasta. Não precisa instalar Python nem nada.
 
 ## Uso
 
+- **Assistente de Metas (comece por aqui):** dê dois cliques em `bdo-goals-wizard.exe`.
+  Ele guia você na escolha dos itens, quantidades e caixas de comércio e salva o
+  `goals.json` na pasta `planos`. Na primeira vez ele baixa nomes e ícones (alguns minutos).
+
 - **Otimizador (janela):** dê dois cliques em `bdo-empire.exe`.
 - **Metas de crafting:** abra o PowerShell nesta pasta e rode
   `.\bdo-empire.exe craft_goals metas.json goals.json`

@@ -202,13 +202,9 @@ def expand_targets(
     }
 
 
-def main(argv: list[str] | None = None) -> None:
-    argv = sys.argv[1:] if argv is None else argv
-    if len(argv) < 2:
-        print(__doc__)
-        sys.exit(1)
-    spec = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
-    data = load_recipes(refresh="--refresh" in argv)
+def build_goals(spec: dict, data: dict | None = None, refresh: bool = False) -> dict[str, Any]:
+    """Expand a targets spec ({"targets", "crates", "buy", "recipe_choice"}) into goals."""
+    data = data or load_recipes(refresh=refresh)
     targets = {int(k): float(v) for k, v in spec.get("targets", {}).items()}
     if spec.get("crates"):
         from bdo_empire.trade_crates import crate_material_targets, load_workerman
@@ -223,7 +219,19 @@ def main(argv: list[str] | None = None) -> None:
         recipe_choice=spec.get("recipe_choice", {}),
     )
     names = data["names"]
-    result["names"] = {k: names.get(k, "") for k in list(result["items"]) + list(result["buy"])}
+    result["names"] = {
+        k: names.get(k) or names.get(int(k)) or "" for k in list(result["items"]) + list(result["buy"])
+    }
+    return result
+
+
+def main(argv: list[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) < 2:
+        print(__doc__)
+        sys.exit(1)
+    spec = json.loads(Path(argv[0]).read_text(encoding="utf-8"))
+    result = build_goals(spec, refresh="--refresh" in argv)
     Path(argv[1]).write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"{len(result['items'])} node item goals, {len(result['buy'])} items to buy -> {argv[1]}")
 
