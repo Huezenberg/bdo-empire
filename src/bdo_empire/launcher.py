@@ -4,6 +4,7 @@
     bdo-empire.exe                         -> Empire Optimizer window
     bdo-empire.exe craft_goals metas.json goals.json [--refresh]
     bdo-empire.exe trade_crates rank --level 91 --region sa [--out ranking.json]
+    bdo-empire.exe wizard                  -> Assistente de Metas window
     bdo-empire.exe selftest                -> checks the build and exits
 """
 
@@ -42,6 +43,10 @@ def run() -> None:
         from bdo_empire.trade_crates import main
 
         main(sys.argv[2:])
+    elif command == "wizard":
+        from bdo_empire.wizard import main
+
+        main()
     elif command == "selftest":
         selftest()
     elif command in ("-h", "--help", "help"):

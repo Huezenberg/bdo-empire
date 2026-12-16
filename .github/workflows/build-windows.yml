@@ -39,6 +39,18 @@ jobs:
           --hidden-import bdo_empire.trade_crates
           src/bdo_empire/launcher.py
 
+      - name: Build goals wizard exe
+        run: >
+          uv run pyinstaller --noconfirm --onefile --windowed --name bdo-goals-wizard
+          --paths src
+          --add-data "src/bdo_empire/data;bdo_empire/data"
+          --collect-all customtkinter
+          --collect-submodules PIL
+          --hidden-import bdo_empire.craft_goals
+          --hidden-import bdo_empire.trade_crates
+          --hidden-import bdo_empire.wizard_data
+          src/bdo_empire/wizard.py
+
       - name: Self test
         shell: pwsh
         run: |
@@ -49,12 +61,16 @@ jobs:
           ./test/bdo-empire.exe trade_crates --help
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (-not (Test-Path test/bdo-empire-data/plantzone_drops.json)) { throw "data folder not created next to exe" }
+          Copy-Item dist/bdo-goals-wizard.exe test/
+          $p = Start-Process -FilePath test/bdo-goals-wizard.exe -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "wizard selftest failed: $($p.ExitCode)" }
 
       - name: Package
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force package | Out-Null
           Copy-Item dist/bdo-empire.exe package/
+          Copy-Item dist/bdo-goals-wizard.exe package/
           Copy-Item PORTABLE.md package/LEIA-ME.md
           Compress-Archive -Path package/* -DestinationPath bdo-empire-windows.zip
 
@@ -73,4 +89,4 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then TAG=latest; fi
           gh release delete "$TAG" --yes --cleanup-tag || true
           gh release create "$TAG" bdo-empire-windows.zip --target "$GITHUB_SHA" \
-            --title "Portable Windows build ($TAG)" --notes "Build of ${GITHUB_SHA}. Unzip, run bdo-empire.exe. See LEIA-ME.md."
+            --title "Portable Windows build ($TAG)" --notes "Build of ${GITHUB_SHA}. Unzip, run bdo-goals-wizard.exe to build goals, then bdo-empire.exe. See LEIA-ME.md."
