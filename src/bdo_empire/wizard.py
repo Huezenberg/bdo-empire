@@ -1,9 +1,9 @@
 # wizard.py
 """Assistente de Metas: a guided, playful way to build the Item Goals file, hosted by Blight.
 
-Journey: boas-vindas -> 1 Mochila (what to make) -> 2 Ritmo (how many per day)
--> 3 Caravana (trade crates) -> 4 Mapa do tesouro (review) -> 5 Pergaminho (save).
-Writes metas.json (the spec) and goals.json (what the optimizer's Item Goals reads).
+Journey: boas-vindas -> 1 Mochila (what to make) -> 2 Ritmo (share of all nodes, up to every node)
+-> 3 Caravana (trade crates to add) -> 4 Compras (optional shopping list) -> 5 Pergaminho (save).
+Writes metas.json (the choices) and goals.json ({"shares": {material: fraction}} for the optimizer).
 """
 
 import json
@@ -21,7 +21,7 @@ from bdo_empire import blight
 from bdo_empire.blight_art import render as render_blight
 
 TITLE = "Assistente de Metas do Blight · BDO Empire"
-STAGES = ["Mochila", "Ritmo", "Caravana", "Mapa", "Pergaminho"]
+STAGES = ["Mochila", "Ritmo", "Caravana", "Compras", "Pergaminho"]
 GRADE_COLORS = ["#c8c8c8", "#7dd35f", "#4ea3ff", "#f2c94c", "#ff8a3d", "#e5484d"]
 ACCENT = "#d9a441"
 MAX_RESULTS = 60
@@ -58,11 +58,20 @@ class GoalsWizard(ctk.CTk):
         self.data: dict | None = None
         self.images: dict[int, ctk.CTkImage] = {}
         self.icon_waiters: dict[int, list] = {}
-        self.backpack: dict[int, float] = {}  # item -> per day
-        self.crates: dict[str, float] = {}  # workshop recipe -> crates per day
+        self.backpack: dict[int, float] = {}  # item -> share of all nodes (0..1)
+        self.crates: dict[str, float] = {}  # workshop recipe -> share of all nodes
+        self.extra_shares: dict[
+            int, float
+        ] = {}  # node materials added from the shopping list
+        self.craft_qty: dict[
+            int, float
+        ] = {}  # item -> total units to craft (shopping list)
+        self.shopping: dict | None = None
+        self.wm: dict | None = None
+        self._materials: dict = {}
+        self._crate_mats: dict = {}
         self.crate_rows: list[dict] = []
         self.buy: set[int] = set()
-        self.result: dict | None = None
         self.stage = -1
         self.progress = blight.Progress()
         self.mood = "normal"
@@ -77,6 +86,14 @@ class GoalsWizard(ctk.CTk):
         self.search_var = ctk.StringVar()
         self.search_var.trace_add(
             "write", lambda *_: self.after_idle(self.refresh_results)
+        )
+        self.crate_search = ctk.StringVar()
+        self.crate_search.trace_add(
+            "write", lambda *_: self.after_idle(self.render_crates)
+        )
+        self.craft_search = ctk.StringVar()
+        self.craft_search.trace_add(
+            "write", lambda *_: self.after_idle(self.refresh_craft_hits)
         )
 
         self._queue: queue.Queue = queue.Queue()
@@ -126,7 +143,9 @@ class GoalsWizard(ctk.CTk):
 
         bubble = ctk.CTkFrame(self, fg_color=("#f4e6c8", "#3a3022"), corner_radius=12)
         bubble.grid(row=1, column=0, sticky="ew", padx=16, pady=(10, 4))
-        self.mascot = ctk.CTkLabel(bubble, text="", width=96, height=96, cursor="hand2")
+        self.mascot = ctk.CTkLabel(
+            bubble, text="", width=100, height=112, cursor="hand2"
+        )
         self.mascot.pack(side="left", padx=(10, 6), pady=(6, 6))
         self.mascot.bind("<Button-1>", lambda _e: self.poke())
         talk = ctk.CTkFrame(bubble, fg_color="transparent")
@@ -169,9 +188,9 @@ class GoalsWizard(ctk.CTk):
     # ---------- Blight ----------
     def blight_image(self, mood: str) -> ctk.CTkImage:
         if mood not in self.blight_imgs:
-            img = render_blight(mood, 4)
+            img = render_blight(mood, 224)
             self.blight_imgs[mood] = ctk.CTkImage(
-                light_image=img, dark_image=img, size=(96, 96)
+                light_image=img, dark_image=img, size=(100, 112)
             )
         return self.blight_imgs[mood]
 
@@ -210,7 +229,7 @@ class GoalsWizard(ctk.CTk):
         self.hop()
 
     def say(self, key: str, extra: str = ""):
-        mood = {"welcome": "judge", "Mapa": "wow", "Pergaminho": "wink"}.get(
+        mood = {"welcome": "judge", "Compras": "judge", "Pergaminho": "wink"}.get(
             key, "normal"
         )
         self.speak(blight.line(key) + (f"\n{extra}" if extra else ""), mood)
@@ -414,7 +433,7 @@ class GoalsWizard(ctk.CTk):
             self.show_backpack,
             self.show_rhythm,
             self.show_caravan,
-            self.show_map,
+            self.show_shopping,
             self.show_scroll,
         ][stage]()
 
@@ -456,9 +475,13 @@ class GoalsWizard(ctk.CTk):
         ).pack(pady=(30, 10))
         steps = [
             ("🎒", "Mochila", "escolha o que quer produzir"),
-            ("⏱", "Ritmo", "quantos por dia"),
-            ("🐫", "Caravana", "caixas de comércio que dão lucro"),
-            ("🗺", "Mapa", "os materiais que os nodes precisam trazer"),
+            ("⏱", "Ritmo", "quanto dos nodes você quer, de pouco até todos"),
+            ("🐫", "Caravana", "as caixas de comércio mais rentáveis para o seu nível"),
+            (
+                "🧾",
+                "Compras",
+                "opcional: lista de compras e custo de uma leva de crafting",
+            ),
             ("📜", "Pergaminho", "salvar o arquivo para o Optimizer"),
         ]
         for icon, name, desc in steps:
@@ -599,7 +622,7 @@ class GoalsWizard(ctk.CTk):
             self.set_status(f"{self.name(item)} saiu da mochila.")
             self.react("remove", "judge")
         else:
-            self.backpack[item] = 10.0
+            self.backpack[item] = 0.5
             self.set_status(
                 f"✨ {self.name(item)} entrou na mochila! ({len(self.backpack)} itens)"
             )
@@ -641,6 +664,53 @@ class GoalsWizard(ctk.CTk):
             ).pack(side="right", padx=4)
 
     # ---------- 2 rhythm ----------
+    def materials_of(self, item: int) -> list[int]:
+        """Node materials needed to make one `item` (the item itself when a node drops it)."""
+        from bdo_empire.craft_goals import expand_targets
+
+        key = (item, frozenset(self.buy))
+        if key not in self._materials:
+            drops = set(self.data["node_counts"])
+            if item in drops:
+                self._materials[key] = [item]
+                return [item]
+            res = expand_targets(
+                {item: 1}, self.data["recipes"]["recipes"], drops, buy=self.buy
+            )
+            self._materials[key] = [int(i) for i in res["items"]]
+        return self._materials[key]
+
+    def crate_materials(self, rcp: str) -> list[int]:
+        from bdo_empire.craft_goals import expand_targets
+        from bdo_empire.trade_crates import crate_material_targets
+
+        if rcp not in self._crate_mats and self.wm is not None:
+            targets = crate_material_targets(self.wm, {rcp: 1})
+            res = expand_targets(
+                targets, self.data["recipes"]["recipes"], set(self.data["node_counts"])
+            )
+            self._crate_mats[rcp] = [int(i) for i in res["items"]]
+        return self._crate_mats.get(rcp, [])
+
+    def goal_shares(self) -> dict[str, float]:
+        shares: dict[int, float] = {}
+
+        def put(mat: int, share: float):
+            shares[mat] = max(shares.get(mat, 0.0), share)
+
+        for item, share in self.backpack.items():
+            if share > 0 and item not in self.buy:
+                for mat in self.materials_of(item):
+                    put(mat, share)
+        for rcp, share in self.crates.items():
+            for mat in self.crate_materials(rcp):
+                put(mat, share)
+        for mat, share in self.extra_shares.items():
+            put(mat, share)
+        return {
+            str(k): round(v, 2) for k, v in sorted(shares.items(), key=lambda x: -x[1])
+        }
+
     def show_rhythm(self):
         self.say("Ritmo")
         frame = ctk.CTkScrollableFrame(self.body)
@@ -651,52 +721,51 @@ class GoalsWizard(ctk.CTk):
                 text="Mochila vazia: nada para definir aqui. Siga para a Caravana.",
             ).pack(pady=30)
             return
-        for item, qty in list(self.backpack.items()):
+        ctk.CTkLabel(
+            frame,
+            text="Arraste a barra: no máximo, o Optimizer tenta pegar TODOS os nodes que dão os materiais desse item. "
+            "No meio, metade deles. Ele cuida do resto.",
+            text_color="gray70",
+            wraplength=1000,
+            justify="left",
+        ).pack(anchor="w", padx=8, pady=(4, 8))
+        counts = self.data["node_counts"]
+        for item, share in list(self.backpack.items()):
             row = ctk.CTkFrame(frame)
             row.pack(fill="x", pady=5, padx=4)
             icon = ctk.CTkLabel(row, text="", width=ICON)
             icon.pack(side="left", padx=8, pady=6)
             self.with_icon(item, icon)
+            info = ctk.CTkFrame(row, fg_color="transparent")
+            info.pack(side="left", fill="x", expand=True)
             ctk.CTkLabel(
-                row,
-                text=self.name(item),
-                width=230,
+                info, text=self.name(item), anchor="w", font=ctk.CTkFont(weight="bold")
+            ).pack(anchor="w")
+            mats = self.materials_of(item)
+            n_nodes = sum(counts.get(m, 0) for m in mats)
+            names = ", ".join(f"{self.name(m)} ({counts.get(m, 0)})" for m in mats[:4])
+            more = f" e mais {len(mats) - 4}" if len(mats) > 4 else ""
+            ctk.CTkLabel(
+                info,
+                text=f"{len(mats)} materiais de node, {n_nodes} nodes no mapa: {names}{more}"
+                if mats
+                else "Nenhum node dá esse item ou os materiais dele (só NPC ou mercado).",
                 anchor="w",
-                font=ctk.CTkFont(weight="bold"),
-            ).pack(side="left")
-            value = ctk.StringVar(value=fmt(qty))
-            label = ctk.CTkLabel(row, text="", width=120, anchor="w")
-            slider = ctk.CTkSlider(row, from_=0, to=3, number_of_steps=300, width=240)
-            slider.set(_to_slider(qty))
+                justify="left",
+                wraplength=520,
+                text_color="gray70",
+            ).pack(anchor="w")
+            label = ctk.CTkLabel(row, text=share_label(share), width=200, anchor="w")
+            slider = ctk.CTkSlider(row, from_=0, to=100, number_of_steps=20, width=220)
+            slider.set(share * 100)
 
-            def on_slide(v, i=item, var=value, lbl=label):
-                q = _from_slider(v)
-                self.backpack[i] = q
-                var.set(fmt(q))
-                lbl.configure(text=mood(q))
-                self.rhythm_reaction(i, q)
-
-            def on_entry(_e=None, i=item, var=value, sl=slider, lbl=label):
-                try:
-                    q = max(0.0, float(var.get().replace(",", ".")))
-                except ValueError:
-                    q = self.backpack[i]
-                    self.react("number", "judge")
-                self.backpack[i] = q
-                self.rhythm_reaction(i, q)
-                var.set(fmt(q))
-                sl.set(_to_slider(q))
-                lbl.configure(text=mood(q))
+            def on_slide(v, i=item, lbl=label):
+                s = round(v) / 100
+                self.backpack[i] = s
+                lbl.configure(text=share_label(s))
+                self.rhythm_reaction(i, s)
 
             slider.configure(command=on_slide)
-            slider.pack(side="left", padx=10)
-            entry = ctk.CTkEntry(row, textvariable=value, width=80)
-            entry.pack(side="left")
-            entry.bind("<FocusOut>", on_entry)
-            entry.bind("<Return>", on_entry)
-            ctk.CTkLabel(row, text="por dia").pack(side="left", padx=6)
-            label.pack(side="left", padx=6)
-            label.configure(text=mood(qty))
             buy = ctk.CTkCheckBox(
                 row,
                 text="vou comprar pronto",
@@ -705,9 +774,19 @@ class GoalsWizard(ctk.CTk):
             if item in self.buy:
                 buy.select()
             buy.pack(side="right", padx=8)
+            label.pack(side="right", padx=6)
+            slider.pack(side="right", padx=6)
 
-    def rhythm_reaction(self, item: int, q: float):
-        band = "tiny" if 0 < q < 5 else "huge" if q >= 300 else "ok"
+    def rhythm_reaction(self, item: int, s: float):
+        band = (
+            "tiny"
+            if 0 < s <= 0.15
+            else "huge"
+            if s >= 1.0
+            else "zero"
+            if s == 0
+            else "ok"
+        )
         if self._rhythm_band.get(item, "ok") != band:
             self._rhythm_band[item] = band
             if band == "tiny":
@@ -715,6 +794,8 @@ class GoalsWizard(ctk.CTk):
             elif band == "huge":
                 self.react("huge", "wow")
                 self.reward("add", achievement="industry")
+            elif band == "zero":
+                self.react("remove", "judge")
 
     def toggle_buy(self, item: int):
         self.buy.symmetric_difference_update({item})
@@ -734,23 +815,31 @@ class GoalsWizard(ctk.CTk):
             top,
             values=[label for label, _ in self.level_options],
             variable=self.level_var,
-            width=150,
+            width=130,
         ).pack(side="left")
-        ctk.CTkLabel(top, text="Mercado:").pack(side="left", padx=(16, 6))
-        ctk.CTkOptionMenu(top, values=REGIONS, variable=self.region_var, width=80).pack(
+        ctk.CTkLabel(top, text="Mercado:").pack(side="left", padx=(12, 6))
+        ctk.CTkOptionMenu(top, values=REGIONS, variable=self.region_var, width=70).pack(
             side="left"
         )
         self.rank_btn = ctk.CTkButton(
             top,
-            text="🐫 Calcular as melhores caixas",
+            text="🐫 Mostrar as caixas mais rentáveis",
             fg_color=ACCENT,
             text_color="black",
             command=self.rank,
         )
-        self.rank_btn.pack(side="left", padx=16)
+        self.rank_btn.pack(side="left", padx=12)
+        ctk.CTkEntry(
+            top,
+            textvariable=self.crate_search,
+            placeholder_text="🔎 buscar caixa...",
+            width=200,
+        ).pack(side="right", padx=10)
         ctk.CTkLabel(
-            top, text="(opcional: pode só clicar em Próximo)", text_color="gray60"
-        ).pack(side="left")
+            self.body,
+            text="Opcional. Marque as caixas que quer fazer: os materiais delas entram nas metas dos nodes.",
+            text_color="gray70",
+        ).pack(anchor="w", padx=8)
         self.crate_frame = ctk.CTkScrollableFrame(self.body)
         self.crate_frame.pack(fill="both", expand=True)
         if self.crate_rows:
@@ -758,7 +847,7 @@ class GoalsWizard(ctk.CTk):
         else:
             ctk.CTkLabel(
                 self.crate_frame,
-                text="Clique em calcular para ver o ranking. Leva uns segundos na primeira vez.",
+                text="Escolha seu nível e clique no botão. Leva uns segundos na primeira vez.",
             ).pack(pady=30)
 
     def level_number(self) -> int:
@@ -774,9 +863,12 @@ class GoalsWizard(ctk.CTk):
     def rank(self):
         self.rank_btn.configure(state="disabled", text="Calculando... 🐪💨")
         level, region = self.level_number(), self.region_var.get()
+        recipes = self.data["recipes"]["recipes"]
+        drops = set(self.data["node_counts"])
 
         def work():
             from bdo_empire import trade_crates as tc
+            from bdo_empire.craft_goals import expand_targets
 
             try:
                 wm = tc.load_workerman()
@@ -787,43 +879,76 @@ class GoalsWizard(ctk.CTk):
                         for i in wm["house_craft_inputs"][r]
                     }
                 )
-                rows = tc.rank_crates(wm, tc.fetch_market_prices(needed, region), level)
+                rows = [
+                    r
+                    for r in tc.rank_crates(
+                        wm, tc.fetch_market_prices(needed, region), level
+                    )
+                    if r["profit"] > 0
+                ]
+                for r in rows:
+                    exp = expand_targets(
+                        tc.crate_material_targets(wm, {r["recipe"]: 1}), recipes, drops
+                    )
+                    r["n_nodes"], r["n_steps"], r["n_buy"] = (
+                        len(exp["items"]),
+                        len(exp["crafts"]),
+                        len(exp["buy"]),
+                    )
+                assign_ease(rows)
             except Exception as e:  # noqa: BLE001
                 self.post(self.set_status, f"Falhou ao calcular: {e}")
                 self.post(self.react, "error", "judge")
-                rows = None
-            self.post(self.rank_done, rows)
+                wm, rows = None, None
+            self.post(self.rank_done, wm, rows)
 
         threading.Thread(target=work, daemon=True).start()
 
-    def rank_done(self, rows):
+    def rank_done(self, wm, rows):
         if self.stage != 2:
             return
         self.rank_btn.configure(state="normal", text="🐫 Recalcular")
         if rows is None:
             return
-        self.crate_rows = [r for r in rows if r["profit"] > 0][:30]
-        self.set_status(
-            f"{len(self.crate_rows)} caixas dão lucro com {self.level_var.get()}."
-        )
+        self.wm = wm
+        self.crate_rows = rows
+        self.set_status(f"{len(rows)} caixas dão lucro com {self.level_var.get()}.")
         self.react("rank", "judge")
         self.reward("rank", once_key="rank", achievement="rank")
         self.render_crates()
 
     def render_crates(self):
+        if (
+            self.stage != 2
+            or not hasattr(self, "crate_frame")
+            or not self.crate_frame.winfo_exists()
+        ):
+            return
         for w in self.crate_frame.winfo_children():
             w.destroy()
-        if not self.crate_rows:
-            ctk.CTkLabel(
-                self.crate_frame, text="Nenhuma caixa dá lucro com esses preços."
-            ).pack(pady=30)
+        query = self.crate_search.get().strip().lower()
+        rows = [
+            (n, r)
+            for n, r in enumerate(self.crate_rows, 1)
+            if not query
+            or query in self.name(int(r["crate"])).lower()
+            or query in r["name"].lower()
+        ]
+        if not rows:
+            ctk.CTkLabel(self.crate_frame, text="Nenhuma caixa encontrada.").pack(
+                pady=30
+            )
             return
-        for rank_no, row in enumerate(self.crate_rows, 1):
+        for rank_no, row in rows[:MAX_RESULTS]:
             item = int(row["crate"])
-            card = ctk.CTkFrame(self.crate_frame)
+            card = ctk.CTkFrame(
+                self.crate_frame,
+                border_width=2 if row["recipe"] in self.crates else 0,
+                border_color=ACCENT,
+            )
             card.pack(fill="x", pady=4, padx=4)
             medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(rank_no, f"#{rank_no}")
-            ctk.CTkLabel(card, text=medal, width=40, font=ctk.CTkFont(size=18)).pack(
+            ctk.CTkLabel(card, text=medal, width=44, font=ctk.CTkFont(size=16)).pack(
                 side="left", padx=4
             )
             icon = ctk.CTkLabel(card, text="", width=ICON)
@@ -836,147 +961,334 @@ class GoalsWizard(ctk.CTk):
             ).pack(anchor="w")
             ctk.CTkLabel(
                 info,
-                text=f"Fazer em {row['craft_in']} → entregar em {row['deliver_to']}  "
-                f"(+{row['distance_bonus'] * 100:.0f}% de distância)",
+                text=f"🏭 Fazer em {row['craft_in']}   🚚 Entregar em {row['deliver_to']} "
+                f"(+{row['distance_bonus'] * 100:.0f}% pela distância)",
                 anchor="w",
-                text_color="gray70",
+                text_color="gray75",
+            ).pack(anchor="w")
+            label, color = EASE[row.get("ease", 1)]
+            ctk.CTkLabel(
+                info,
+                text=f"{label}: {row.get('n_nodes', 0)} materiais de node, {row.get('n_steps', 0)} etapas de "
+                f"processamento, {row.get('n_buy', 0)} do NPC/mercado",
+                anchor="w",
+                text_color=color,
             ).pack(anchor="w")
             ctk.CTkLabel(
                 card,
-                text=f"💰 {silver(row['profit'])} por caixa",
+                text=f"💰 {silver(row['profit'])}\npor caixa",
                 text_color="#7dd35f",
                 font=ctk.CTkFont(weight="bold"),
-                width=170,
+                width=130,
             ).pack(side="left")
-            value = ctk.StringVar(value=fmt(self.crates.get(row["recipe"], 0)))
+            switch = ctk.CTkSwitch(
+                card,
+                text="Nas metas",
+                command=lambda r=row["recipe"]: self.toggle_crate(r),
+            )
+            if row["recipe"] in self.crates:
+                switch.select()
+            switch.pack(side="left", padx=12)
+        if len(rows) > MAX_RESULTS:
+            ctk.CTkLabel(
+                self.crate_frame,
+                text=f"Mostrando {MAX_RESULTS} de {len(rows)}. Use a busca.",
+            ).pack(pady=8)
 
-            def on_change(_e=None, rcp=row["recipe"], var=value):
+    def toggle_crate(self, rcp: str):
+        if rcp in self.crates:
+            del self.crates[rcp]
+            self.react("remove", "judge")
+        else:
+            self.crates[rcp] = 0.5
+            self.react("crate", "wink")
+            self.reward("crate", once_key=f"crate-{rcp}", achievement="first_crate")
+        self.set_status(f"🐫 {len(self.crates)} tipos de caixa nas metas.")
+        self.render_crates()
+
+    # ---------- 4 shopping list ----------
+    def show_shopping(self):
+        self.say("Compras")
+        top = ctk.CTkFrame(self.body)
+        top.pack(fill="x", pady=(0, 6))
+        ctk.CTkLabel(
+            top,
+            text="Opcional: diga quantos vai craftar no total e eu monto a lista de compras com o custo.",
+            anchor="w",
+        ).pack(side="left", padx=12, pady=8)
+        ctk.CTkButton(
+            top,
+            text="🧾 Gerar lista de compras",
+            fg_color=ACCENT,
+            text_color="black",
+            command=self.make_shopping,
+        ).pack(side="right", padx=10)
+
+        pick = ctk.CTkFrame(self.body)
+        pick.pack(fill="x", pady=(0, 6))
+        self.craft_list = ctk.CTkFrame(pick, fg_color="transparent")
+        self.craft_list.pack(fill="x", padx=8, pady=4)
+        add = ctk.CTkFrame(pick, fg_color="transparent")
+        add.pack(fill="x", padx=8, pady=(0, 6))
+        ctk.CTkEntry(
+            add,
+            textvariable=self.craft_search,
+            placeholder_text="🔎 adicionar outra receita...",
+            width=260,
+        ).pack(side="left")
+        self.craft_hits = ctk.CTkFrame(add, fg_color="transparent")
+        self.craft_hits.pack(side="left", padx=6)
+        for item in self.backpack:
+            if self.data["recipes"]["recipes"].get(str(item)):
+                self.craft_qty.setdefault(item, 0)
+        self.render_craft_list()
+
+        self.shop_frame = ctk.CTkScrollableFrame(self.body)
+        self.shop_frame.pack(fill="both", expand=True)
+        if self.shopping:
+            self.render_shopping()
+        else:
+            ctk.CTkLabel(
+                self.shop_frame,
+                text="Pode pular: clique em Próximo se não quiser a lista.",
+            ).pack(pady=20)
+
+    def render_craft_list(self):
+        for w in self.craft_list.winfo_children():
+            w.destroy()
+        if not self.craft_qty:
+            ctk.CTkLabel(
+                self.craft_list,
+                text="Nenhuma receita na lista. Busque abaixo.",
+                text_color="gray70",
+            ).pack(anchor="w")
+        for idx, (item, qty) in enumerate(self.craft_qty.items()):
+            cell = ctk.CTkFrame(self.craft_list)
+            cell.grid(row=idx // 3, column=idx % 3, padx=4, pady=3, sticky="ew")
+            icon = ctk.CTkLabel(cell, text="", width=ICON)
+            icon.pack(side="left", padx=4)
+            self.with_icon(item, icon)
+            ctk.CTkLabel(
+                cell,
+                text=self.name(item),
+                width=170,
+                anchor="w",
+                wraplength=170,
+                justify="left",
+            ).pack(side="left")
+            var = ctk.StringVar(value=fmt(qty) if qty else "")
+
+            def on_change(_e=None, i=item, v=var):
+                text = v.get().strip().replace(".", "").replace(",", ".")
                 try:
-                    q = max(0.0, float(var.get().replace(",", ".")))
+                    self.craft_qty[i] = max(0.0, float(text)) if text else 0.0
                 except ValueError:
-                    q = 0.0
                     self.react("number", "judge")
-                if q > 0:
-                    if rcp not in self.crates:
-                        self.react("crate", "wink")
-                        self.reward(
-                            "crate", once_key=f"crate-{rcp}", achievement="first_crate"
-                        )
-                    self.crates[rcp] = q
-                else:
-                    self.crates.pop(rcp, None)
-                var.set(fmt(q))
-                self.set_status(f"🐫 {len(self.crates)} tipos de caixa na caravana.")
+                    v.set("")
+                    self.craft_qty[i] = 0.0
 
-            entry = ctk.CTkEntry(card, textvariable=value, width=70)
-            entry.pack(side="left", padx=6)
+            entry = ctk.CTkEntry(
+                cell, textvariable=var, width=80, placeholder_text="qtd"
+            )
+            entry.pack(side="left", padx=4)
             entry.bind("<FocusOut>", on_change)
-            entry.bind("<Return>", on_change)
-            ctk.CTkLabel(card, text="caixas/dia").pack(side="left", padx=(0, 10))
+            entry.bind("<KeyRelease>", on_change)
 
-    # ---------- 4 map ----------
-    def spec(self) -> dict:
-        return {
-            "targets": {str(k): v for k, v in self.backpack.items() if v > 0},
-            "crates": {str(k): v for k, v in self.crates.items() if v > 0},
-            "buy": sorted(self.buy),
-        }
+    def refresh_craft_hits(self):
+        if not hasattr(self, "craft_hits") or not self.craft_hits.winfo_exists():
+            return
+        for w in self.craft_hits.winfo_children():
+            w.destroy()
+        query = self.craft_search.get().strip().lower()
+        if len(query) < 3:
+            return
+        recipes = self.data["recipes"]["recipes"]
+        hits = [int(k) for k in recipes if query in self.name(int(k)).lower()][:5]
+        for item in hits:
+            ctk.CTkButton(
+                self.craft_hits,
+                text=f"+ {short(self.name(item), 30)}",
+                width=10,
+                fg_color="gray25",
+                command=lambda i=item: (
+                    self.craft_qty.setdefault(i, 0),
+                    self.craft_search.set(""),
+                    self.render_craft_list(),
+                ),
+            ).pack(side="left", padx=2)
 
-    def show_map(self):
-        self.say("Mapa")
-        self.map_frame = ctk.CTkScrollableFrame(self.body)
-        self.map_frame.pack(fill="both", expand=True)
-        ctk.CTkLabel(self.map_frame, text="Desenhando o mapa do tesouro... 🗺").pack(
-            pady=30
+    def make_shopping(self):
+        self.focus_set()
+        crafts = {i: q for i, q in self.craft_qty.items() if q > 0}
+        if not crafts:
+            self.set_status("Diga quantos vai craftar em pelo menos uma receita.")
+            self.react("empty", "judge")
+            return
+        for w in self.shop_frame.winfo_children():
+            w.destroy()
+        msg = ctk.CTkLabel(
+            self.shop_frame, text="Consultando preços de NPC e do mercado... 🧮"
         )
-        self.next_btn.configure(state="disabled")
+        msg.pack(pady=20)
+        shares, region, recipes, buy = (
+            self.goal_shares(),
+            self.region_var.get(),
+            self.data["recipes"]["recipes"],
+            set(self.buy),
+        )
+
+        def progress(n, total):
+            self.post(
+                lambda: (
+                    msg.winfo_exists()
+                    and msg.configure(
+                        text=f"Consultando preços de NPC... {n}/{total} 🧮"
+                    )
+                )
+            )
 
         def work():
-            from bdo_empire.craft_goals import build_goals
+            from bdo_empire.shopping import build_shopping
 
             try:
-                result = build_goals(self.spec(), data=self.data["recipes"])
+                result = build_shopping(
+                    crafts, recipes, shares, buy=buy, region=region, progress=progress
+                )
             except Exception as e:  # noqa: BLE001
                 result = {"error": str(e)}
-            self.post(self.map_done, result)
+            self.post(self.shopping_done, result)
 
         threading.Thread(target=work, daemon=True).start()
 
-    def map_done(self, result):
-        if self.stage != 3:
-            return
-        self.next_btn.configure(state="normal")
-        for w in self.map_frame.winfo_children():
-            w.destroy()
+    def shopping_done(self, result):
         if "error" in result:
-            ctk.CTkLabel(
-                self.map_frame, text=f"Algo deu errado: {result['error']}"
-            ).pack(pady=20)
+            self.set_status(f"Não consegui montar a lista: {result['error']}")
             self.react("error", "judge")
             return
-        self.result = result
-        items, buy = result["items"], result["buy"]
-        self.say(
-            "Mapa",
-            f"Resumo da desgraça: {len(items)} materiais de node e {len(result['crafts'])} etapas de crafting.",
-        )
+        self.shopping = result
+        self.shopping_for = {i: q for i, q in self.craft_qty.items() if q > 0}
         self.reward("map", once_key="map", achievement="map")
-        self.section(
-            self.map_frame, "⛏ Seus nodes precisam trazer (por dia)", items, "#7dd35f"
+        missing = sum(1 for n in result["nodes"] if not n["covered"])
+        self.speak(
+            blight.line("shopping")
+            + f"\nTotal: {silver(result['total'])} de prata."
+            + (
+                f" E {missing} materiais de node estão fora das suas metas."
+                if missing
+                else ""
+            ),
+            "judge",
         )
-        self.section(
-            self.map_frame, "🛒 Compre no NPC ou no mercado (por dia)", buy, "#4ea3ff"
-        )
-        if result.get("substitutable"):
-            names = ", ".join(self.name(i) for i in result["substitutable"][:12])
-            ctk.CTkLabel(
-                self.map_frame,
-                text=f"🔁 Aceitam substitutos no jogo: {names}",
-                wraplength=1000,
-                justify="left",
-                text_color="gray70",
-            ).pack(anchor="w", padx=8, pady=10)
+        if self.stage == 3:
+            self.render_shopping()
 
-    def section(self, parent, title: str, entries: dict, color: str):
+    def render_shopping(self):
+        for w in self.shop_frame.winfo_children():
+            w.destroy()
+        res = self.shopping
         ctk.CTkLabel(
-            parent,
-            text=title,
+            self.shop_frame,
+            text=f"🛒 Lista de compras · total {silver(res['total'])} prata",
             font=ctk.CTkFont(size=17, weight="bold"),
-            text_color=color,
-        ).pack(anchor="w", padx=8, pady=(12, 4))
-        if not entries:
-            ctk.CTkLabel(parent, text="Nada aqui.").pack(anchor="w", padx=16)
-            return
-        grid = ctk.CTkFrame(parent, fg_color="transparent")
+            text_color="#4ea3ff",
+        ).pack(anchor="w", padx=8, pady=(8, 4))
+        table = ctk.CTkFrame(self.shop_frame, fg_color="transparent")
+        table.pack(fill="x", padx=8)
+        heads = ["", "Item", "Quantidade", "Onde", "Preço un.", "Subtotal"]
+        widths = [ICON, 300, 110, 110, 110, 140]
+        for c, (h, w) in enumerate(zip(heads, widths)):
+            ctk.CTkLabel(
+                table, text=h, width=w, anchor="w", font=ctk.CTkFont(weight="bold")
+            ).grid(row=0, column=c, sticky="w")
+        where = {"npc": "NPC", "market": "Mercado", "unknown": "?"}
+        for r, line in enumerate(res["buy"], 1):
+            icon = ctk.CTkLabel(table, text="", width=ICON)
+            icon.grid(row=r, column=0, pady=2)
+            self.with_icon(line["item"], icon)
+            vals = [
+                self.name(line["item"]),
+                silver(line["qty"]),
+                where[line["source"]],
+                silver(line["unit"]) if line["unit"] else "-",
+                silver(line["cost"]) if line["unit"] else "-",
+            ]
+            for c, v in enumerate(vals, 1):
+                ctk.CTkLabel(table, text=v, width=widths[c], anchor="w").grid(
+                    row=r, column=c, sticky="w"
+                )
+
+        ctk.CTkLabel(
+            self.shop_frame,
+            text="⛏ Materiais que vêm dos nodes",
+            font=ctk.CTkFont(size=17, weight="bold"),
+            text_color="#7dd35f",
+        ).pack(anchor="w", padx=8, pady=(14, 4))
+        missing = [n for n in res["nodes"] if not n["covered"]]
+        if missing:
+            ctk.CTkButton(
+                self.shop_frame,
+                text=f"➕ Colocar os {len(missing)} que faltam nas metas (metade dos nodes)",
+                fg_color="#2f6f3e",
+                command=self.add_missing,
+            ).pack(anchor="w", padx=8, pady=4)
+        grid = ctk.CTkFrame(self.shop_frame, fg_color="transparent")
         grid.pack(fill="x", padx=8)
         for c in range(3):
             grid.grid_columnconfigure(c, weight=1)
-        for idx, (item, qty) in enumerate(entries.items()):
+        for idx, n in enumerate(res["nodes"]):
             cell = ctk.CTkFrame(grid)
-            cell.grid(row=idx // 3, column=idx % 3, padx=4, pady=4, sticky="ew")
+            cell.grid(row=idx // 3, column=idx % 3, padx=4, pady=3, sticky="ew")
             icon = ctk.CTkLabel(cell, text="", width=ICON)
-            icon.pack(side="left", padx=4, pady=4)
-            self.with_icon(int(item), icon)
+            icon.pack(side="left", padx=4, pady=2)
+            self.with_icon(n["item"], icon)
             ctk.CTkLabel(
-                cell, text=self.name(item), anchor="w", wraplength=200, justify="left"
+                cell,
+                text=f"{self.name(n['item'])}\n{silver(n['qty'])} no total",
+                anchor="w",
+                justify="left",
+                wraplength=190,
             ).pack(side="left", fill="x", expand=True)
             ctk.CTkLabel(
-                cell, text=fmt(qty), font=ctk.CTkFont(weight="bold"), width=70
+                cell,
+                text="✓ nas metas" if n["covered"] else "✗ fora das metas",
+                text_color="#7dd35f" if n["covered"] else "#e5484d",
             ).pack(side="right", padx=6)
 
+    def add_missing(self):
+        for n in self.shopping["nodes"]:
+            if not n["covered"]:
+                self.extra_shares[n["item"]] = 0.5
+                n["covered"] = True
+        self.react("add", "happy")
+        self.render_shopping()
+
     # ---------- 5 scroll ----------
+    def spec(self) -> dict:
+        return {
+            "backpack": {str(k): v for k, v in self.backpack.items()},
+            "crates": {str(k): v for k, v in self.crates.items()},
+            "buy": sorted(self.buy),
+            "extra": {str(k): v for k, v in self.extra_shares.items()},
+            "crafts": {str(k): v for k, v in self.craft_qty.items() if v > 0},
+        }
+
     def show_scroll(self):
         self.say("Pergaminho")
+        shares = self.goal_shares()
         box = ctk.CTkFrame(self.body)
         box.pack(expand=True, fill="both", padx=40, pady=10)
         ctk.CTkLabel(
             box, text="📜 Pergaminho de metas", font=ctk.CTkFont(size=24, weight="bold")
         ).pack(pady=(24, 6))
-        n_items = len(self.result["items"]) if self.result else 0
         ctk.CTkLabel(
             box,
-            text=f"{len(self.backpack)} itens na mochila · {len(self.crates)} caixas na caravana · "
-            f"{n_items} materiais para os nodes",
+            text=f"{len(self.backpack)} itens na mochila · {len(self.crates)} caixas · "
+            f"{len(shares)} materiais de node nas metas"
+            + (
+                f" · lista de compras de {silver(self.shopping['total'])} prata"
+                if self.shopping
+                else ""
+            ),
         ).pack(pady=4)
         row = ctk.CTkFrame(box, fg_color="transparent")
         row.pack(pady=16)
@@ -1008,8 +1320,10 @@ class GoalsWizard(ctk.CTk):
             self.out_var.set(path)
 
     def save(self):
-        if not self.result:
-            self.set_status("Volte ao Mapa para gerar o resultado antes de salvar.")
+        shares = self.goal_shares()
+        if not shares:
+            self.set_status("Nada nas metas ainda: escolha itens ou caixas.")
+            self.react("empty", "judge")
             return
         out = Path(self.out_var.get())
         try:
@@ -1017,14 +1331,18 @@ class GoalsWizard(ctk.CTk):
             (out / "metas.json").write_text(
                 json.dumps(self.spec(), indent=2, ensure_ascii=False), encoding="utf-8"
             )
-            names = {
-                k: self.name(k)
-                for k in list(self.result["items"]) + list(self.result["buy"])
+            goals = {
+                "items": {},
+                "shares": shares,
+                "names": {k: self.name(k) for k in shares},
             }
-            goals = dict(self.result, names=names)
             (out / "goals.json").write_text(
                 json.dumps(goals, indent=2, ensure_ascii=False), encoding="utf-8"
             )
+            if self.shopping:
+                write_shopping_csv(
+                    out / "lista_de_compras.csv", self.shopping, self.name
+                )
         except OSError as e:
             self.set_status(f"Não consegui salvar: {e}")
             self.react("error", "judge")
@@ -1033,6 +1351,7 @@ class GoalsWizard(ctk.CTk):
             text=f"🎉 Missão cumprida! Salvei em {out}:\n"
             f"• goals.json → escolha este no campo Item Goals do Optimizer\n"
             f"• metas.json → suas escolhas, para editar depois"
+            + ("\n• lista_de_compras.csv → abre no Excel" if self.shopping else "")
         )
         self.set_status("Pergaminho salvo.")
         self.react("save", "happy")
@@ -1060,15 +1379,68 @@ def messagebox_yes(title: str, text: str) -> bool:
     return messagebox.askyesno(title, text)
 
 
-def _to_slider(q: float) -> float:
-    import math
+def share_label(s: float) -> str:
+    pct = f"{s * 100:.0f}% dos nodes"
+    if s <= 0:
+        return "😴 nada"
+    if s <= 0.25:
+        return f"🐢 {pct}"
+    if s <= 0.5:
+        return f"🚶 {pct}"
+    if s < 1:
+        return f"🏃 {pct}"
+    return "🔥 todos os nodes possíveis"
 
-    return math.log10(max(q, 0) + 1)
+
+EASE = {
+    0: ("🟢 Fácil", "#7dd35f"),
+    1: ("🟡 Médio", "#f2c94c"),
+    2: ("🔴 Trabalhoso", "#ff8a3d"),
+}
 
 
-def _from_slider(v: float) -> float:
-    q = 10**v - 1
-    return float(round(q)) if q >= 10 else round(q, 1)
+def assign_ease(rows: list[dict]) -> None:
+    """Easy / medium / laborious by thirds of all crates (processing steps weigh the most)."""
+    if not rows:
+        return
+
+    def score(r):
+        return r["n_steps"] + 0.5 * r["n_nodes"] + 0.3 * r["n_buy"]
+
+    scores = sorted(score(r) for r in rows)
+    low, high = scores[len(scores) // 3], scores[2 * len(scores) // 3]
+    for r in rows:
+        r["ease"] = 0 if score(r) <= low else 1 if score(r) <= high else 2
+
+
+def short(text: str, n: int) -> str:
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def write_shopping_csv(path: Path, shopping: dict, name) -> None:
+    import csv
+
+    where = {"npc": "NPC", "market": "Mercado", "unknown": "?"}
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(["Item", "Quantidade", "Onde", "Preço unitário", "Subtotal"])
+        for line in shopping["buy"]:
+            w.writerow(
+                [
+                    name(line["item"]),
+                    round(line["qty"]),
+                    where[line["source"]],
+                    line["unit"] or "",
+                    line["cost"],
+                ]
+            )
+        w.writerow(["TOTAL", "", "", "", shopping["total"]])
+        w.writerow([])
+        w.writerow(["Material de node", "Quantidade", "Nas metas"])
+        for n in shopping["nodes"]:
+            w.writerow(
+                [name(n["item"]), round(n["qty"]), "sim" if n["covered"] else "não"]
+            )
 
 
 def wrap(text: str, width: int) -> str:
@@ -1086,18 +1458,6 @@ def silver(v: float) -> str:
     return f"{v:,.0f}".replace(",", ".")
 
 
-def mood(q: float) -> str:
-    if q <= 0:
-        return "😴 nada"
-    if q < 5:
-        return "🐢 tranquilo"
-    if q < 50:
-        return "🚶 ritmo bom"
-    if q < 300:
-        return "🏃 puxado"
-    return "🔥 modo indústria"
-
-
 def selftest() -> int:
     """Checks the frozen build without opening a window (exit code 0 = ok)."""
     from PIL import features
@@ -1108,6 +1468,10 @@ def selftest() -> int:
     assert features.check("webp"), "Pillow without webp support"
     assert ds.is_file("plantzone_drops.json"), "bundled data missing"
     assert trade_levels()[-1] == ("Guru 80", 170)
+    from bdo_empire import shopping  # noqa: F401
+    from bdo_empire.blight_art import render
+
+    assert render("normal", 112).size[1] == 112
     return 0
 
 

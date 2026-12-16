@@ -141,6 +141,19 @@ def node_items() -> set[int]:
     return items
 
 
+def node_counts() -> dict[int, int]:
+    """How many worker nodes drop each item."""
+    drops = ds.read_json("plantzone_drops.json")
+    counts: dict[int, int] = defaultdict(int)
+    for d in drops.values():
+        items = set()
+        for key in ("unlucky", "lucky", "unlucky_gi"):
+            items.update(int(i) for i in d.get(key, {}))
+        for i in items:
+            counts[i] += 1
+    return dict(counts)
+
+
 def choose_recipe(item: int, recipes: dict, recipe_choice: dict) -> dict | None:
     options = recipes.get(str(item)) or recipes.get(item)
     if not options:

@@ -80,7 +80,8 @@ def setup_terminals(solver_graph: PyDiGraph, data: dict[str, Any]) -> list[int]:
     base_empire_root_by_terminal = get_base_empire_root_by_terminal(data)
     town_to_region_map = {int(town): region for region, town in data["affiliated_town_region"].items()}
     terminal_indices = []
-    item_goals = data["config"].get("item_goals", {}) or {}
+    item_goals = {int(k) for k in (data["config"].get("item_goals") or {})}
+    item_goals |= {int(k) for k in (data["config"].get("item_shares") or {})}
 
     for i in solver_graph.node_indices():
         node = solver_graph[i]

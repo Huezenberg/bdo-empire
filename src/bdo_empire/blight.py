@@ -25,20 +25,20 @@ STAGE_LINES = {
     ],
     "Ritmo": [
         (
-            "Quanto por dia? Lembrando que um node rende centenas. Pedir 2 por dia é tipo "
-            "contratar um exército para regar uma planta. Mas a vida é sua."
+            "Quanto do mapa você quer? Barra no máximo é TODOS os nodes. Ganância é bonita "
+            "até a conta de CP chegar. Mas a vida é sua."
         ),
     ],
     "Caravana": [
         (
-            "Caixas de comércio. Eu calculo o lucro com o seu nível de comércio, você só "
-            "precisa não morrer no caminho. Pode pular, claro. Desistir combina com você."
+            "Caixas de comércio. Diz seu nível que eu ranqueio por lucro, digo onde fazer e "
+            "onde entregar. Você só precisa não morrer no caminho. Pode pular. Desistir combina com você."
         ),
     ],
-    "Mapa": [
+    "Compras": [
         (
-            "Abri todas as receitas até o osso. Isso é o que seus nodes precisam arrastar "
-            "até você todo dia. Os trabalhadores mandaram dizer que tá tudo bem. Não tá."
+            "Lista de compras. Diz quantos vai craftar que eu somo o estrago na sua carteira. "
+            "É opcional, igual a sua responsabilidade financeira."
         ),
     ],
     "Pergaminho": [
@@ -50,6 +50,11 @@ STAGE_LINES = {
 }
 
 REACTIONS = {
+    "shopping": [
+        "Fiz a conta. Sugiro sentar antes de ler.",
+        "Aqui está o rombo. Os NPCs mandaram um beijo.",
+        "Pronto. Se precisar vender um rim, eu conheço um cara em Velia.",
+    ],
     "add": [
         "Ótima escolha. Pelo menos uma hoje.",
         "Mais um item. A mochila agradece. As costas dos trabalhadores, nem tanto.",
@@ -62,12 +67,12 @@ REACTIONS = {
         "Mudou de ideia? Que surpresa. Nenhuma.",
     ],
     "tiny": [
-        "Sério? Isso aí um node faz antes do café. Mas tudo bem, quem sou eu.",
-        "Meta pequena desse jeito é desperdício de CP. Mas é o seu CP, né.",
+        "Só isso? Um trabalhador bêbado faz mais sem querer. Mas tudo bem, quem sou eu.",
+        "Meta pequena desse jeito é quase um hobby. Mas é o seu CP, né.",
     ],
     "huge": [
-        "Modo indústria. Os trabalhadores já estão escrevendo o testamento.",
-        "Que ambição. Espero que o seu CP acompanhe o seu ego.",
+        "TODOS os nodes. Os trabalhadores já estão escrevendo o testamento.",
+        "Tudo? Que ambição. Espero que o seu CP acompanhe o seu ego.",
     ],
     "buy": [
         "Comprar pronto. Atalho de quem tem prata sobrando. Ou preguiça. Não julgo. Julgo sim.",
@@ -134,9 +139,9 @@ ACHIEVEMENTS = {
     "first_crate": ("Caravana suicida", "Primeira caixa de comércio na estrada."),
     "rank": ("Olho de mercador", "Calculou o lucro das caixas."),
     "buy": ("Atalho de rico", "Marcou um item para comprar pronto."),
-    "industry": ("Modo indústria", "Pediu 300 ou mais de algo por dia."),
+    "industry": ("Ganância total", "Pediu todos os nodes de alguma coisa."),
     "poke": ("Cutucador profissional", "Clicou no Blight 5 vezes. Ele anotou."),
-    "map": ("Cartógrafo", "Viu o mapa completo dos materiais."),
+    "map": ("Contador de luto", "Gerou a lista de compras e sobreviveu ao total."),
     "save": ("Império planejado", "Salvou o pergaminho. Milagres acontecem."),
 }
 

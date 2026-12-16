@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib import request
 
 import bdo_empire.data_store as ds
-from bdo_empire.craft_goals import load_recipes, node_items
+from bdo_empire.craft_goals import load_recipes, node_counts, node_items
 
 CODEX = "https://bdocodex.com"
 CATALOG_FILE = "catalog_pt.json"
@@ -113,4 +113,4 @@ def load_everything(refresh: bool = False) -> dict:
     categories["materiais"] = sorted(i for i in node_items() if str(i) in catalog)
     for items in categories.values():
         items.sort(key=lambda i: catalog[str(i)]["name"])
-    return {"catalog": catalog, "recipes": recipes, "categories": categories}
+    return {"catalog": catalog, "recipes": recipes, "categories": categories, "node_counts": node_counts()}
