@@ -1,0 +1,76 @@
+name: Build portable Windows exe
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: |
+          uv sync --frozen
+          uv pip install pyinstaller
+
+      - name: Build exe
+        run: >
+          uv run pyinstaller --noconfirm --onefile --name bdo-empire
+          --paths src
+          --add-data "src/bdo_empire/data;bdo_empire/data"
+          --collect-all customtkinter
+          --collect-all CTkToolTip
+          --collect-all highspy
+          --collect-all rustworkx
+          --hidden-import bdo_empire.main
+          --hidden-import bdo_empire.craft_goals
+          --hidden-import bdo_empire.trade_crates
+          src/bdo_empire/launcher.py
+
+      - name: Self test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force test | Out-Null
+          Copy-Item dist/bdo-empire.exe test/
+          ./test/bdo-empire.exe selftest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./test/bdo-empire.exe trade_crates --help
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (-not (Test-Path test/bdo-empire-data/plantzone_drops.json)) { throw "data folder not created next to exe" }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item dist/bdo-empire.exe package/
+          Copy-Item PORTABLE.md package/LEIA-ME.md
+          Compress-Archive -Path package/* -DestinationPath bdo-empire-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bdo-empire-windows
+          path: bdo-empire-windows.zip
+
+      - name: Publish latest build
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then TAG=latest; fi
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" bdo-empire-windows.zip --target "$GITHUB_SHA" \
+            --title "Portable Windows build ($TAG)" --notes "Build of ${GITHUB_SHA}. Unzip, run bdo-empire.exe. See LEIA-ME.md."
