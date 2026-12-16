@@ -73,10 +73,14 @@ def request_content(url: str) -> str | None:
     return None
 
 
+WORKERMAN_REPO = "Huezenberg/workermanjs"
+WORKERMAN_BRANCH = "main"
+
+
 def download_json(filename: str) -> bool:
     logger.info(f"  fetching content for {filename}")
 
-    base_url = "https://raw.githubusercontent.com/shrddr/workermanjs/refs/heads/main/data"
+    base_url = f"https://raw.githubusercontent.com/{WORKERMAN_REPO}/refs/heads/{WORKERMAN_BRANCH}/data"
     if filename in ["plantzone_drops.json", "skills.json"]:
         url = f"{base_url}/manual/{filename}"
     else:
@@ -107,7 +111,7 @@ def download_json(filename: str) -> bool:
 
 
 def download_sha() -> str:
-    url = "https://api.github.com/repos/shrddr/workermanjs/branches/main"
+    url = f"https://api.github.com/repos/{WORKERMAN_REPO}/branches/{WORKERMAN_BRANCH}"
     content = request_content(url)
     if content is None:
         logger.warning("  Failed to fetch commit hash... continuing.")

@@ -18,7 +18,7 @@ from bdo_empire.generate_value_data import generate_value_data
 def update_workerman_data() -> None:
     """Checks workerman repository for changes to manually updated files."""
     sha_filename = "workerman_hash.txt"
-    filenames = ["plantzone_drops.json", "skills.json"]
+    filenames = ["plantzone_drops.json", "skills.json", "worker_static.json"]
 
     current_sha = ds.read_text(sha_filename) if ds.is_file(sha_filename) else None
     if current_sha is None:
