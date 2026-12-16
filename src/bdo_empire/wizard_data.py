@@ -12,15 +12,21 @@ from pathlib import Path
 from urllib import request
 
 import bdo_empire.data_store as ds
-from bdo_empire.craft_goals import load_recipes, node_counts, node_items
+from bdo_empire.craft_goals import expand_targets, load_recipes, node_counts, node_items
 
 CODEX = "https://bdocodex.com"
 CATALOG_FILE = "catalog_pt.json"
 ICONS_DIR = "icons"
 
+# Finished consumables only: a recipe kind, the icon folders bdocodex uses for them,
+# and at least one ingredient (at any depth) that worker nodes can bring.
 CATEGORY_KINDS = {
-    "culinaria": {"Cooking", "Simple Cooking"},
+    "culinaria": {"Cooking"},
     "alquimia": {"Alchemy", "Simple Alchemy"},
+}
+CATEGORY_ICON_DIRS = {
+    "culinaria": {"03_etc/07_productmaterial", "03_etc/08_potion", "03_etc"},
+    "alquimia": {"03_etc/08_potion"},
 }
 
 # Popular picks shown before any search, with a one-line hint each.
@@ -53,7 +59,9 @@ def fetch_bytes(url: str, timeout: float = 60) -> bytes:
 
 
 def _clean(name: str) -> str:
-    return name.replace("&#39;", "'").replace("&amp;", "&").replace("&quot;", '"').strip()
+    return (
+        name.replace("&#39;", "'").replace("&amp;", "&").replace("&quot;", '"').strip()
+    )
 
 
 def parse_items(rows: list) -> dict[str, dict]:
@@ -76,9 +84,13 @@ def load_catalog(refresh: bool = False) -> dict[str, dict]:
     """{item key: {"name": pt name, "icon": codex icon path, "grade": 0..5}}."""
     if not refresh and ds.is_file(CATALOG_FILE):
         return json.loads(ds.read_text(CATALOG_FILE))
-    raw = json.loads(fetch_bytes(f"{CODEX}/query.php?a=items&l=pt", timeout=300))["aaData"]
+    raw = json.loads(fetch_bytes(f"{CODEX}/query.php?a=items&l=pt", timeout=300))[
+        "aaData"
+    ]
     catalog = parse_items(raw)
-    ds.path().joinpath(CATALOG_FILE).write_text(json.dumps(catalog, ensure_ascii=False), encoding="utf-8")
+    ds.path().joinpath(CATALOG_FILE).write_text(
+        json.dumps(catalog, ensure_ascii=False), encoding="utf-8"
+    )
     return catalog
 
 
@@ -105,12 +117,27 @@ def load_everything(refresh: bool = False) -> dict:
     catalog = load_catalog(refresh)
     recipes = load_recipes(refresh)
     categories: dict[str, list[int]] = {k: [] for k in CATEGORY_KINDS}
+    drops = node_items()
     for product, options in recipes["recipes"].items():
+        if str(product) not in catalog:
+            continue
         kinds = {o["kind"] for o in options}
+        folder = "/".join(catalog[str(product)]["icon"].split("/")[3:-1])
         for cat, wanted in CATEGORY_KINDS.items():
-            if kinds & wanted and str(product) in catalog:
+            if (
+                kinds & wanted
+                and folder in CATEGORY_ICON_DIRS[cat]
+                and expand_targets({int(product): 1}, recipes["recipes"], drops)[
+                    "items"
+                ]
+            ):
                 categories[cat].append(int(product))
-    categories["materiais"] = sorted(i for i in node_items() if str(i) in catalog)
+    categories["materiais"] = sorted(i for i in drops if str(i) in catalog)
     for items in categories.values():
         items.sort(key=lambda i: catalog[str(i)]["name"])
-    return {"catalog": catalog, "recipes": recipes, "categories": categories, "node_counts": node_counts()}
+    return {
+        "catalog": catalog,
+        "recipes": recipes,
+        "categories": categories,
+        "node_counts": node_counts(),
+    }

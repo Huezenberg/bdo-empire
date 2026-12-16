@@ -62,7 +62,8 @@ def build_shopping(
         buy=buy,
     )
     to_buy = [int(i) for i in result["buy"]]
-    info = npc_prices(to_buy, progress)
+    node_mats = [int(i) for i in result["items"]]
+    info = npc_prices(to_buy + node_mats, progress)
     market_needed = [str(i) for i in to_buy if not info[str(i)]["npc"]]
     market = {}
     if market_needed:
@@ -93,10 +94,19 @@ def build_shopping(
                 "cost": round(cost),
             }
         )
-    nodes = [
-        {"item": int(item), "qty": qty, "covered": str(item) in shares}
-        for item, qty in result["items"].items()
-    ]
+    nodes = []
+    for item, qty in result["items"].items():
+        entry = info[str(item)]
+        npc = entry["price"] if entry["npc"] and entry["price"] else None
+        nodes.append(
+            {
+                "item": int(item),
+                "qty": qty,
+                "covered": str(item) in shares,
+                "npc_price": npc,
+            }
+        )
+    nodes.sort(key=lambda n: (n["covered"], -n["qty"]))
     return {
         "buy": lines,
         "nodes": nodes,

@@ -879,13 +879,7 @@ class GoalsWizard(ctk.CTk):
                         for i in wm["house_craft_inputs"][r]
                     }
                 )
-                rows = [
-                    r
-                    for r in tc.rank_crates(
-                        wm, tc.fetch_market_prices(needed, region), level
-                    )
-                    if r["profit"] > 0
-                ]
+                rows = tc.rank_crates(wm, tc.fetch_market_prices(needed, region), level)
                 for r in rows:
                     exp = expand_targets(
                         tc.crate_material_targets(wm, {r["recipe"]: 1}), recipes, drops
@@ -912,7 +906,11 @@ class GoalsWizard(ctk.CTk):
             return
         self.wm = wm
         self.crate_rows = rows
-        self.set_status(f"{len(rows)} caixas dão lucro com {self.level_var.get()}.")
+        n_profit = sum(1 for r in rows if r["profit"] > 0)
+        self.set_status(
+            f"{n_profit} caixas dão lucro com {self.level_var.get()} "
+            f"(a busca mostra também as {len(rows) - n_profit} que dão prejuízo)."
+        )
         self.react("rank", "judge")
         self.reward("rank", once_key="rank", achievement="rank")
         self.render_crates()
@@ -930,10 +928,16 @@ class GoalsWizard(ctk.CTk):
         rows = [
             (n, r)
             for n, r in enumerate(self.crate_rows, 1)
-            if not query
-            or query in self.name(int(r["crate"])).lower()
-            or query in r["name"].lower()
+            if (not query and r["profit"] > 0)
+            or (
+                query
+                and (
+                    query in self.name(int(r["crate"])).lower()
+                    or query in r["name"].lower()
+                )
+            )
         ]
+        self.crate_cards = {}
         if not rows:
             ctk.CTkLabel(self.crate_frame, text="Nenhuma caixa encontrada.").pack(
                 pady=30
@@ -941,21 +945,19 @@ class GoalsWizard(ctk.CTk):
             return
         for rank_no, row in rows[:MAX_RESULTS]:
             item = int(row["crate"])
-            card = ctk.CTkFrame(
-                self.crate_frame,
-                border_width=2 if row["recipe"] in self.crates else 0,
-                border_color=ACCENT,
-            )
+            card = ctk.CTkFrame(self.crate_frame, border_width=2)
+            card.configure(border_color=self.card_border(row["recipe"], card))
             card.pack(fill="x", pady=4, padx=4)
+            self.crate_cards[row["recipe"]] = card
             medal = {1: "🥇", 2: "🥈", 3: "🥉"}.get(rank_no, f"#{rank_no}")
             ctk.CTkLabel(card, text=medal, width=44, font=ctk.CTkFont(size=16)).pack(
-                side="left", padx=4
+                side="left", padx=(10, 4), pady=8
             )
             icon = ctk.CTkLabel(card, text="", width=ICON)
-            icon.pack(side="left", padx=4, pady=4)
+            icon.pack(side="left", padx=4, pady=8)
             self.with_icon(item, icon)
             info = ctk.CTkFrame(card, fg_color="transparent")
-            info.pack(side="left", fill="x", expand=True, padx=6)
+            info.pack(side="left", fill="x", expand=True, padx=6, pady=8)
             ctk.CTkLabel(
                 info, text=self.name(item), font=ctk.CTkFont(weight="bold"), anchor="w"
             ).pack(anchor="w")
@@ -974,13 +976,16 @@ class GoalsWizard(ctk.CTk):
                 anchor="w",
                 text_color=color,
             ).pack(anchor="w")
+            profit = row["profit"]
             ctk.CTkLabel(
                 card,
-                text=f"💰 {silver(row['profit'])}\npor caixa",
-                text_color="#7dd35f",
+                text=f"💰 {silver(profit)}\npor caixa"
+                if profit > 0
+                else f"📉 {silver(profit)}\nprejuízo",
+                text_color="#7dd35f" if profit > 0 else "#e5484d",
                 font=ctk.CTkFont(weight="bold"),
                 width=130,
-            ).pack(side="left")
+            ).pack(side="left", pady=6)
             switch = ctk.CTkSwitch(
                 card,
                 text="Nas metas",
@@ -988,7 +993,7 @@ class GoalsWizard(ctk.CTk):
             )
             if row["recipe"] in self.crates:
                 switch.select()
-            switch.pack(side="left", padx=12)
+            switch.pack(side="left", padx=(12, 14), pady=8)
         if len(rows) > MAX_RESULTS:
             ctk.CTkLabel(
                 self.crate_frame,
@@ -1004,7 +1009,12 @@ class GoalsWizard(ctk.CTk):
             self.react("crate", "wink")
             self.reward("crate", once_key=f"crate-{rcp}", achievement="first_crate")
         self.set_status(f"🐫 {len(self.crates)} tipos de caixa nas metas.")
-        self.render_crates()
+        card = getattr(self, "crate_cards", {}).get(rcp)
+        if card is not None and card.winfo_exists():
+            card.configure(border_color=self.card_border(rcp, card))
+
+    def card_border(self, rcp: str, card) -> str | tuple:
+        return ACCENT if rcp in self.crates else card.cget("fg_color")
 
     # ---------- 4 shopping list ----------
     def show_shopping(self):
@@ -1102,8 +1112,12 @@ class GoalsWizard(ctk.CTk):
         query = self.craft_search.get().strip().lower()
         if len(query) < 3:
             return
-        recipes = self.data["recipes"]["recipes"]
-        hits = [int(k) for k in recipes if query in self.name(int(k)).lower()][:5]
+        cats = self.data["categories"]
+        hits = [
+            i
+            for i in cats["culinaria"] + cats["alquimia"]
+            if query in self.name(i).lower()
+        ][:5]
         for item in hits:
             ctk.CTkButton(
                 self.craft_hits,
@@ -1231,28 +1245,64 @@ class GoalsWizard(ctk.CTk):
                 fg_color="#2f6f3e",
                 command=self.add_missing,
             ).pack(anchor="w", padx=8, pady=4)
-        grid = ctk.CTkFrame(self.shop_frame, fg_color="transparent")
-        grid.pack(fill="x", padx=8)
-        for c in range(3):
-            grid.grid_columnconfigure(c, weight=1)
-        for idx, n in enumerate(res["nodes"]):
-            cell = ctk.CTkFrame(grid)
-            cell.grid(row=idx // 3, column=idx % 3, padx=4, pady=3, sticky="ew")
-            icon = ctk.CTkLabel(cell, text="", width=ICON)
-            icon.pack(side="left", padx=4, pady=2)
+        ctk.CTkLabel(
+            self.shop_frame,
+            text="Os que estão fora das metas aparecem primeiro. 🏪 indica que dá para comprar no NPC "
+            "(às vezes compensa mais do que gastar um node).",
+            text_color="gray70",
+        ).pack(anchor="w", padx=8)
+        nodes = ctk.CTkFrame(self.shop_frame, fg_color="transparent")
+        nodes.pack(fill="x", padx=8)
+        heads = ["", "Material", "Total", "NPC", "Metas", ""]
+        widths = [ICON, 300, 110, 150, 140, 150]
+        for c, (h, w) in enumerate(zip(heads, widths)):
+            ctk.CTkLabel(
+                nodes, text=h, width=w, anchor="w", font=ctk.CTkFont(weight="bold")
+            ).grid(row=0, column=c, sticky="w")
+        for r, n in enumerate(res["nodes"], 1):
+            icon = ctk.CTkLabel(nodes, text="", width=ICON)
+            icon.grid(row=r, column=0, pady=2)
             self.with_icon(n["item"], icon)
-            ctk.CTkLabel(
-                cell,
-                text=f"{self.name(n['item'])}\n{silver(n['qty'])} no total",
-                anchor="w",
-                justify="left",
-                wraplength=190,
-            ).pack(side="left", fill="x", expand=True)
-            ctk.CTkLabel(
-                cell,
-                text="✓ nas metas" if n["covered"] else "✗ fora das metas",
-                text_color="#7dd35f" if n["covered"] else "#e5484d",
-            ).pack(side="right", padx=6)
+            vals = [
+                (self.name(n["item"]), None),
+                (silver(n["qty"]), None),
+                (
+                    f"🏪 sim, {silver(n['npc_price'])} un."
+                    if n.get("npc_price")
+                    else "não",
+                    None,
+                ),
+                (
+                    "✓ nas metas" if n["covered"] else "✗ fora das metas",
+                    "#7dd35f" if n["covered"] else "#e5484d",
+                ),
+            ]
+            for c, (v, color) in enumerate(vals, 1):
+                ctk.CTkLabel(
+                    nodes,
+                    text=v,
+                    width=widths[c],
+                    anchor="w",
+                    **({"text_color": color} if color else {}),
+                ).grid(row=r, column=c, sticky="w")
+            if not n["covered"]:
+                ctk.CTkButton(
+                    nodes,
+                    text="➕ Pôr nas metas",
+                    width=130,
+                    height=26,
+                    fg_color="#2f6f3e",
+                    command=lambda i=n["item"]: self.add_one(i),
+                ).grid(row=r, column=5, sticky="w", padx=4)
+
+    def add_one(self, item: int):
+        self.extra_shares[item] = 0.5
+        for n in self.shopping["nodes"]:
+            if n["item"] == item:
+                n["covered"] = True
+        self.react("add", "happy")
+        self.reward("add", once_key=f"extra-{item}")
+        self.render_shopping()
 
     def add_missing(self):
         for n in self.shopping["nodes"]:
