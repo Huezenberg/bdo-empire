@@ -162,6 +162,15 @@ def plate(parent, **kw) -> ctk.CTkFrame:
 
 class GoalsWizard(ctk.CTk):
     def __init__(self):
+        if sys.platform == "win32":
+            # own taskbar identity (set before the window exists), so Windows shows
+            # our icon instead of grouping the window under a generic one
+            try:
+                import ctypes
+
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Huezenberg.BDOEmpire.Wizard")
+            except Exception:  # noqa: BLE001, S110
+                pass
         deco.load_fonts()
         deco.apply_theme()
         super().__init__()
@@ -244,9 +253,9 @@ class GoalsWizard(ctk.CTk):
 
             if sys.platform == "win32":
                 path = Path(tempfile.gettempdir()) / "bdo-empire-logo.ico"
-                if not path.exists():
-                    logo.save_ico(path)
-                self.iconbitmap(str(path))  # also stops customtkinter's default icon
+                logo.save_ico(path)
+                # default= also covers dialogs; calling it stops customtkinter's blue icon
+                self.iconbitmap(str(path), default=str(path))
             else:
                 from PIL import ImageTk
 
