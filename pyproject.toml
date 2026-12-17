@@ -39,7 +39,7 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-"bdo_empire" = ["data/**/*"]
+"bdo_empire" = ["data/**/*", "assets/**/*"]
 
 [tool.ty.environment]
 extra-paths = ["./src/bdo_empire"]
