@@ -113,8 +113,27 @@ class GoalsWizard(ctk.CTk):
                 fn, args = self._queue.get_nowait()
             except queue.Empty:
                 break
-            fn(*args)
+            try:
+                fn(*args)
+            except Exception:  # noqa: BLE001
+                self.report_callback_exception(*sys.exc_info())
         self.after(50, self._drain)
+
+    def report_callback_exception(self, exc, val, tb):
+        """Errors in a windowed exe are invisible: log them and say so on screen."""
+        import traceback
+
+        text = "".join(traceback.format_exception(exc, val, tb))
+        try:
+            with open(error_log_path(), "a", encoding="utf-8") as f:
+                f.write(text + "\n")
+        except OSError:
+            pass
+        try:
+            self.set_status(f"Erro: {val} (detalhes em {error_log_path().name})")
+            self.react("error", "judge")
+        except Exception:  # noqa: BLE001, S110
+            pass
 
     # ---------- shell ----------
     def build_shell(self):
@@ -830,12 +849,11 @@ class GoalsWizard(ctk.CTk):
             command=self.rank,
         )
         self.rank_btn.pack(side="left", padx=12)
-        ctk.CTkEntry(
-            top,
-            textvariable=self.crate_search,
-            placeholder_text="🔎 buscar caixa...",
-            width=200,
-        ).pack(side="right", padx=10)
+        search = ctk.CTkEntry(top, textvariable=self.crate_search, width=200)
+        search.pack(side="right", padx=(4, 10))
+        search.bind("<Return>", lambda _e: self.render_crates())
+        search.bind("<KeyRelease>", lambda _e: self.after_idle(self.render_crates))
+        ctk.CTkLabel(top, text="🔎 Buscar caixa:").pack(side="right")
         ctk.CTkLabel(
             self.body,
             text="Opcional. Marque as caixas que quer fazer: os materiais delas entram nas metas dos nodes.",
@@ -1539,10 +1557,25 @@ def selftest() -> int:
     from bdo_empire.blight_art import render
 
     assert render("normal", 112).size[1] == 112
+    assert fold("Valência Calpheon") == "valencia calpheon"
     return 0
 
 
+def error_log_path() -> Path:
+    base = (
+        Path(sys.executable).resolve().parent
+        if getattr(sys, "frozen", False)
+        else Path.cwd()
+    )
+    return base / "assistente-erros.log"
+
+
 def main():
+    # A windowed exe has no console: give print() somewhere to go.
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w")  # noqa: SIM115
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w")  # noqa: SIM115
     if "--selftest" in sys.argv:
         sys.exit(selftest())
     if os.name == "nt":
