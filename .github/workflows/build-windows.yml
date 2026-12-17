@@ -45,6 +45,7 @@ jobs:
           --paths src
           --add-data "src/bdo_empire/data;bdo_empire/data"
           --collect-all customtkinter
+          --add-data "src/bdo_empire/assets;bdo_empire/assets"
           --collect-submodules PIL
           --hidden-import bdo_empire.craft_goals
           --hidden-import bdo_empire.trade_crates
