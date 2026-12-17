@@ -2,6 +2,15 @@
 
 Tudo fica dentro desta pasta. Não precisa instalar Python nem nada.
 
+## Instalador (para passar aos amigos)
+
+Na página de versões do GitHub, baixe `bdo-empire-instalador.exe` e abra.
+Ele instala só para o seu usuário (sem pedir administrador), cria atalhos no
+Menu Iniciar e, se quiser, na Área de Trabalho, e aparece em "Adicionar ou remover
+programas" para desinstalar. O instalador não tem assinatura digital, então o
+Windows pode mostrar "O Windows protegeu o computador": clique em
+**Mais informações** e depois em **Executar assim mesmo**.
+
 ## Uso
 
 - **Assistente de Metas (comece por aqui):** dê dois cliques em `bdo-goals-wizard.exe`.

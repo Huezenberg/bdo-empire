@@ -25,9 +25,15 @@ jobs:
           uv sync --frozen
           uv pip install pyinstaller
 
+      - name: Make icon
+        run: uv run python installer/make_icon.py installer/blight.ico
+        env:
+          PYTHONPATH: src
+
       - name: Build exe
         run: >
           uv run pyinstaller --noconfirm --onefile --name bdo-empire
+          --icon installer/blight.ico
           --paths src
           --add-data "src/bdo_empire/data;bdo_empire/data"
           --collect-all customtkinter
@@ -42,6 +48,7 @@ jobs:
       - name: Build goals wizard exe
         run: >
           uv run pyinstaller --noconfirm --onefile --windowed --name bdo-goals-wizard
+          --icon installer/blight.ico
           --paths src
           --add-data "src/bdo_empire/data;bdo_empire/data"
           --collect-all customtkinter
@@ -75,10 +82,37 @@ jobs:
           Copy-Item PORTABLE.md package/LEIA-ME.md
           Compress-Archive -Path package/* -DestinationPath bdo-empire-windows.zip
 
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          $version = "1.0.${{ github.run_number }}"
+          & $iscc "/DAppVersion=$version" installer/bdo-empire.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Test installer (silent install, selftests, uninstall)
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\bdo-install"
+          $p = Start-Process -FilePath output/bdo-empire-instalador.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer failed: $($p.ExitCode)" }
+          & "$dir\bdo-empire.exe" selftest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $p = Start-Process -FilePath "$dir\bdo-goals-wizard.exe" -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installed wizard selftest failed: $($p.ExitCode)" }
+          $p = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }
+
       - uses: actions/upload-artifact@v4
         with:
           name: bdo-empire-windows
-          path: bdo-empire-windows.zip
+          path: |
+            bdo-empire-windows.zip
+            output/bdo-empire-instalador.exe
 
       - name: Publish latest build
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
@@ -89,5 +123,5 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then TAG=latest; fi
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" bdo-empire-windows.zip --target "$GITHUB_SHA" \
-            --title "Portable Windows build ($TAG)" --notes "Build of ${GITHUB_SHA}. Unzip, run bdo-goals-wizard.exe to build goals, then bdo-empire.exe. See LEIA-ME.md."
+          gh release create "$TAG" output/bdo-empire-instalador.exe bdo-empire-windows.zip --target "$GITHUB_SHA" \
+            --title "Portable Windows build ($TAG)" --notes "Build of ${GITHUB_SHA}. Para instalar: baixe bdo-empire-instalador.exe e abra (sem precisar de administrador). Versão portátil: bdo-empire-windows.zip."
