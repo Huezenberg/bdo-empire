@@ -455,6 +455,16 @@ def _icon_draw(name: str, d: ImageDraw.ImageDraw, u: float, col, sw: int):
         L((8, 3), (12, 10), (16, 3))
         C(12, 15, 6)
         D(12, 15, 2.5)
+    elif name == "ampulheta":
+        L((6, 3), (18, 3))
+        L((6, 21), (18, 21))
+        L((7, 3), (7, 6), (12, 12), (7, 18), (7, 21))
+        L((17, 3), (17, 6), (12, 12), (17, 18), (17, 21))
+        L((9.5, 19), (14.5, 19))
+    elif name == "alerta":
+        L((12, 3), (22, 20), (2, 20), (12, 3))
+        L((12, 9), (12, 14))
+        D(12, 17, 1.2)
 
 
 @cache
@@ -473,4 +483,4 @@ def ctk_image(img: Image.Image, size: tuple[int, int] | None = None):
     return ctk.CTkImage(light_image=img, dark_image=img, size=size or img.size)
 
 
-ROMAN = ["I", "II", "III", "IV", "V", "VI"]
+ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"]

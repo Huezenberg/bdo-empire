@@ -1,5 +1,5 @@
 # blight.py
-"""Blight, the raccoon: lines, reactions, XP and achievements for the goals wizard.
+"""Blight, the raccoon: lines and reactions for the guided journey.
 
 Tone: acid, dark humour, passive-aggressive. He helps, but he wants you to know
 it is a favour.
@@ -13,7 +13,7 @@ STAGE_LINES = {
     "welcome": [
         (
             "Ah, você de novo. Eu sou o Blight. Vou te ajudar a planejar seus nodes, já que "
-            "planejar sozinho claramente não é o seu forte. São 5 paradas. Tenta acompanhar."
+            "planejar sozinho claramente não é o seu forte. São 7 paradas, do que produzir até o império montado no Workerman. Tenta acompanhar."
         ),
     ],
     "Mochila": [
@@ -41,10 +41,22 @@ STAGE_LINES = {
             "É opcional, igual a sua responsabilidade financeira."
         ),
     ],
-    "Pergaminho": [
+    "Império": [
         (
-            "Último passo. Salve o pergaminho e entregue o goals.json ao Optimizer no campo "
-            "Item Goals. Se der errado, a culpa foi sua. Se der certo, foi minha."
+            "Agora o seu tamanho real: quanto CP você tem, em que servidor vende e se paga o "
+            "Pacote de Valor. Mentir aqui só engana a planilha. E você."
+        ),
+    ],
+    "Otimizar": [
+        (
+            "Hora da matemática pesada. Clique em iniciar e NÃO feche o programa. Eu fico "
+            "fazendo as contas que você teria errado à mão."
+        ),
+    ],
+    "Resultado": [
+        (
+            "Pronto, seu império. Abra no Workerman para ver no mapa. De nada, por mais "
+            "uma vez."
         ),
     ],
 }
@@ -96,9 +108,14 @@ REACTIONS = {
     "save": [
         "Salvo. Agora você tem um plano. Executar é outra história, mas um passo de cada vez.",
     ],
-    "levelup": [
-        "Subiu de nível. Os trabalhadores continuam sem aumento.",
-        "Novo nível! Ainda não é o meu, mas tá chegando perto. Não tá.",
+    "optimize_start": [
+        "Começando. Vai demorar. Não feche nada, não clique em nada, respire fundo.",
+    ],
+    "optimize_done": [
+        "Terminei. Seu império existe, pelo menos no papel.",
+    ],
+    "busy": [
+        "Calma. Ainda estou trabalhando. Fechar agora joga tudo fora.",
     ],
     "poke": [
         "Para de me cutucar.",
@@ -112,76 +129,6 @@ REACTIONS = {
     ],
 }
 
-TITLES = [
-    "Aprendiz de Lixeira",
-    "Catador de Galhos",
-    "Mercador de Esquina",
-    "Contrabandista Amador",
-    "Magnata de Cerveja",
-    "Barão do Império",
-    "Lenda de Calpheon",
-]
-
-XP_RULES = {
-    "visit": 10,
-    "category": 5,
-    "add": 20,
-    "crate": 25,
-    "rank": 15,
-    "buy": 5,
-    "map": 15,
-    "save": 50,
-}
-
-ACHIEVEMENTS = {
-    "first_item": ("Primeira vítima", "Colocou o primeiro item na mochila."),
-    "five_items": ("Acumulador", "Cinco itens. Sua mochila já tem CPF."),
-    "first_crate": ("Caravana suicida", "Primeira caixa de comércio na estrada."),
-    "rank": ("Olho de mercador", "Calculou o lucro das caixas."),
-    "buy": ("Atalho de rico", "Marcou um item para comprar pronto."),
-    "industry": ("Ganância total", "Pediu todos os nodes de alguma coisa."),
-    "poke": ("Cutucador profissional", "Clicou no Blight 5 vezes. Ele anotou."),
-    "map": ("Contador de luto", "Gerou a lista de compras e sobreviveu ao total."),
-    "save": ("Império planejado", "Salvou o pergaminho. Milagres acontecem."),
-}
-
 
 def line(kind: str) -> str:
     return random.choice(STAGE_LINES.get(kind) or REACTIONS.get(kind) or [""])
-
-
-class Progress:
-    """XP, level and achievements, with events to show (toasts)."""
-
-    def __init__(self):
-        self.xp = 0
-        self.unlocked: set[str] = set()
-        self.seen: set[str] = set()
-        self.pokes = 0
-
-    @property
-    def level(self) -> int:
-        return self.xp // 100
-
-    @property
-    def title(self) -> str:
-        return TITLES[min(self.level, len(TITLES) - 1)]
-
-    def gain(self, rule: str, once_key: str | None = None) -> list[tuple[str, str]]:
-        """Add XP for a rule; returns toasts [(kind, text)] for level ups."""
-        if once_key is not None:
-            if once_key in self.seen:
-                return []
-            self.seen.add(once_key)
-        before = self.level
-        self.xp += XP_RULES.get(rule, 0)
-        if self.level > before:
-            return [("level", f"▲ Nível {self.level + 1}: {self.title}")]
-        return []
-
-    def unlock(self, key: str) -> list[tuple[str, str]]:
-        if key in self.unlocked or key not in ACHIEVEMENTS:
-            return []
-        self.unlocked.add(key)
-        name, desc = ACHIEVEMENTS[key]
-        return [("achievement", f"★ {name}: {desc}")]

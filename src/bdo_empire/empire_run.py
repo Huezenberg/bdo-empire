@@ -1,0 +1,258 @@
+# empire_run.py
+"""The optimizer pipeline without a window, for the guided journey.
+
+    prices = fetch_prices("sa", 0.845, report)        # market + vendor prices, like workerman
+    result = run(budget=300, shares=..., prices=prices, controller=..., report=...)
+
+`report(step, text)` receives progress for the UI; `step` is one of STEPS.
+"""
+
+import json
+import time
+import urllib.request
+from collections.abc import Callable
+from math import inf
+
+from bdo_empire import data_store as ds
+from bdo_empire.api_common import FARMING_WORKER_SILVER_PER_DAY_KEY
+
+STEPS = ("prices", "values", "graph", "solve", "export")
+
+ARSHA_REGION = {"sea": "sea", "th": "th", "mena": "mena"}
+WORKERMAN_REGION = {
+    "sa": "SA",
+    "na": "NA",
+    "eu": "EU",
+    "ru": "RU",
+    "kr": "KR",
+    "jp": "JP",
+    "tw": "TW",
+    "mena": "MENA",
+    "sea": "ASIA",
+    "th": "ASIA",
+}
+TAX_OPTIONS = [  # label, market tax kept (same table as workerman's settings)
+    ("Sem Pacote de Valor, fama < 1000", 0.65),
+    ("Sem Pacote de Valor, fama 1000+", 0.65325),
+    ("Sem Pacote de Valor, fama 4000+", 0.6565),
+    ("Sem Pacote de Valor, fama 7000+", 0.65975),
+    ("Com Pacote de Valor, fama < 1000", 0.845),
+    ("Com Pacote de Valor, fama 1000+", 0.84825),
+    ("Com Pacote de Valor, fama 4000+", 0.8515),
+    ("Com Pacote de Valor, fama 7000+", 0.85475),
+    ("Com Pacote de Valor, fama 7000+ e anel do mercador", 0.88725),
+    ("Não vou vender nada (guardar tudo)", 1.0),
+]
+TIME_OPTIONS = [  # label, solver time limit in seconds
+    ("Rápido: até 5 minutos", 300),
+    ("Recomendado: até 15 minutos", 900),
+    ("Caprichado: até 30 minutos", 1800),
+    ("Máximo: até 60 minutos", 3600),
+]
+
+Report = Callable[[str, str], None]
+
+
+def drop_items() -> list[str]:
+    pz = ds.read_json("plantzone_drops.json")
+    keys = ("unlucky", "lucky", "unlucky_gi", "lucky_gi")
+    return sorted(
+        {str(i) for d in pz.values() for k in keys for i in (d.get(k) or {})}, key=int
+    )
+
+
+def _arsha(region: str, ids: list[str]) -> dict[str, int]:
+    query = "&".join(f"id={i}" for i in ids)
+    url = f"https://api.arsha.io/v2/{ARSHA_REGION.get(region, region)}/item?{query}&lang=en"
+    req = urllib.request.Request(url, headers={"User-Agent": "bdo-empire"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.load(r)
+    out = {}
+    for e in data if isinstance(data, list) else [data]:
+        if isinstance(e, dict) and e.get("basePrice", 0) > 0:
+            out[str(e["id"])] = int(e["basePrice"])
+    return out
+
+
+def fetch_prices(
+    region: str, tax: float, report: Report | None = None, max_age_h: float = 1.0
+) -> dict:
+    """Effective prices for every node drop: market x tax, vendor price, or computed sacks.
+
+    Mirrors workerman's prices getter. Market prices are cached per region for an hour,
+    and the last cache is used when the market can't be reached.
+    """
+    report = report or (lambda *_: None)
+    vendor = {str(k): v for k, v in ds.read_json("vendor_prices.json").items()}
+    calculated = {
+        str(k): {str(c): q for c, q in comp.items()}
+        for k, comp in ds.read_json("calculated_prices.json").items()
+    }
+    info = (
+        {str(k): v for k, v in ds.read_json("item_info.json").items()}
+        if ds.is_file("item_info.json")
+        else {}
+    )
+    items = drop_items()
+    need = sorted(
+        {*items, *(c for comp in calculated.values() for c in comp)}
+        - set(vendor)
+        - set(calculated),
+        key=int,
+    )
+
+    cache_file = ds.path() / f"market_prices_{region}.json"
+    cache = {}
+    if cache_file.is_file():
+        try:
+            cache = json.loads(cache_file.read_text(encoding="utf-8"))
+        except ValueError:
+            cache = {}
+    market: dict[str, int] = cache.get("prices", {})
+    fresh = time.time() - cache.get("time", 0) < max_age_h * 3600
+    if not fresh:
+        from concurrent.futures import ThreadPoolExecutor
+
+        market = {}
+        batches = [need[k : k + 10] for k in range(0, len(need), 10)]
+        done = 0
+
+        def get(batch):
+            try:
+                return _arsha(region, batch)
+            except Exception:  # noqa: BLE001 - retried one by one below
+                return {}
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for part in pool.map(get, batches):
+                market.update(part)
+                done += 1
+                report(
+                    "prices",
+                    f"Consultando o mercado: {min(done * 10, len(need))} de {len(need)} itens",
+                )
+        missing = [i for i in need if i not in market]
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for part in pool.map(get, [[i] for i in missing]):
+                market.update(part)
+        if len(market) < len(need) * 0.5:
+            old = cache.get("prices", {})
+            if not old:
+                raise RuntimeError(
+                    "não consegui falar com o mercado (api.arsha.io). Verifique a internet."
+                )
+            report(
+                "prices", "O mercado não respondeu: usando os últimos preços salvos."
+            )
+            market = old
+        else:
+            cache_file.write_text(
+                json.dumps({"time": time.time(), "prices": market}), encoding="utf-8"
+            )
+
+    prices: dict[str, float] = {}
+    for i in {*items, *(c for comp in calculated.values() for c in comp)}:
+        if i in vendor:
+            prices[i] = vendor[i]
+        elif i in market:
+            prices[i] = market[i] * tax
+        else:
+            prices[i] = (
+                info.get(i, {}).get("vendorPrice", 0)
+                if isinstance(info.get(i), dict)
+                else 0
+            )
+    for i, comp in calculated.items():
+        prices[i] = sum(prices.get(c, 0) * q for c, q in comp.items())
+    report(
+        "prices",
+        f"Preços prontos: {sum(1 for i in items if i in market)} itens com preço de mercado.",
+    )
+    return {i: prices.get(i, 0) for i in items} | {i: prices[i] for i in calculated}
+
+
+def run(
+    budget: int,
+    shares: dict,
+    prices: dict,
+    controller,
+    report: Report | None = None,
+    time_limit: float = 900,
+    lodging: dict | None = None,
+    on_improve: Callable[[float], None] | None = None,
+) -> dict:
+    """Optimize the empire. Returns workerman json, value per day and the goals report."""
+    from bdo_empire import main as M
+    from bdo_empire.generate_graph_data import generate_graph_data
+    from bdo_empire.generate_reference_data import generate_reference_data
+    from bdo_empire.generate_workerman_data import generate_workerman_data
+    from bdo_empire.optimize_highspy import (
+        max_item_yields,
+        optimize,
+        resolve_item_goals,
+    )
+
+    report = report or (lambda *_: None)
+    config = M.optimize_config.copy()
+    config["budget"] = int(budget)
+    solver = dict(M.solver_config)
+    solver["time_limit"] = float(time_limit)
+    solver["mip_improvement_timeout"] = inf
+    solver["log_to_console"] = False
+    config["solver"] = solver
+    config["item_goals"] = {}
+    config["item_shares"] = {int(k): float(v) for k, v in shares.items()}
+    lodging = lodging or M.lodging_specifications
+    p = dict(prices)
+    p.setdefault(FARMING_WORKER_SILVER_PER_DAY_KEY, 0)
+
+    report(
+        "values",
+        "Calculando quanto cada node rende em cada cidade (a parte mais pesada)...",
+    )
+    data = generate_reference_data(config, p, {}, lodging, [])
+    data["base_empire"] = None
+    report("graph", "Montando o mapa de nodes, cidades e caminhos...")
+    data = generate_graph_data(data)
+
+    if on_improve:  # set after value generation: callables can't go to the worker pool
+        data["config"]["on_improve"] = on_improve
+    report("solve", "Procurando a melhor combinação de nodes...")
+    t0 = time.time()
+    model, variables = optimize(data, controller)
+    status = model.getModelStatus()
+    info = model.getInfo()
+    if info.primal_solution_status == 0:
+        raise RuntimeError(
+            "o otimizador não encontrou nenhuma solução válida. Tente mais CP ou menos metas."
+        )
+
+    report("export", "Gerando o império para o Workerman...")
+    wm = generate_workerman_data((model, variables), lodging, data)
+
+    G = data["solver_graph"]
+    targets = resolve_item_goals(G, config)
+    best = max_item_yields(G)
+    got: dict[int, float] = {}
+    silver_day = 0.0
+    for (t, r), var in variables["x_t_r"].items():
+        if round(model.variableValue(var)) == 1:
+            silver_day += G[t].get("prizes", {}).get(r, 0.0)
+            for item, q in G[t].get("yields", {}).get(r, {}).items():
+                got[int(item)] = got.get(int(item), 0) + q
+    goals = [
+        {"item": k, "target": v, "got": got.get(k, 0.0), "max": best.get(k, 0.0)}
+        for k, v in sorted(targets.items(), key=lambda kv: -kv[1])
+    ]
+    return {
+        "workerman": wm,
+        "value": silver_day,
+        "objective": info.objective_function_value,
+        "gap": info.mip_gap,
+        "status": model.modelStatusToString(status),
+        "seconds": time.time() - t0,
+        "goals": goals,
+        "nodes": sum(
+            1 for w in wm.get("userWorkers", []) if isinstance(w.get("job"), dict)
+        ),
+    }

@@ -3,6 +3,7 @@
 import importlib.resources
 import json
 import sys
+from functools import cache
 from pathlib import Path
 from urllib import request
 from urllib.error import URLError
@@ -13,6 +14,7 @@ from urllib3.exceptions import HTTPError
 PORTABLE_DATA_DIR = "bdo-empire-data"
 
 
+@cache
 def _portable_data_path() -> Path:
     """Data folder next to the frozen executable, seeded from the bundled copy on first run.
 
@@ -22,12 +24,19 @@ def _portable_data_path() -> Path:
     import shutil
 
     target = Path(sys.executable).resolve().parent / PORTABLE_DATA_DIR
+    bundled = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / "bdo_empire" / "data"
     if not target.is_dir():
-        bundled = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / "bdo_empire" / "data"
         if bundled.is_dir():
             shutil.copytree(bundled, target)
         else:
             target.mkdir(parents=True)
+    elif bundled.is_dir():
+        # a newer version may bundle files the existing folder lacks
+        for src in bundled.rglob("*"):
+            dst = target / src.relative_to(bundled)
+            if src.is_file() and not dst.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
     return target
 
 
