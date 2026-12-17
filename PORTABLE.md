@@ -1,35 +1,38 @@
-# bdo-empire portátil (Windows)
+# BDO Empire (Windows)
 
-Tudo fica dentro desta pasta. Não precisa instalar Python nem nada.
+Um programa só, com tudo dentro: Python, o otimizador, os dados do jogo e o Workerman.
+Não precisa instalar mais nada.
 
-## Instalador (para passar aos amigos)
+## Instalar
 
-Na página de versões do GitHub, baixe `bdo-empire-instalador.exe` e abra.
-Ele instala só para o seu usuário (sem pedir administrador), cria atalhos no
-Menu Iniciar e, se quiser, na Área de Trabalho, e aparece em "Adicionar ou remover
-programas" para desinstalar. O instalador não tem assinatura digital, então o
-Windows pode mostrar "O Windows protegeu o computador": clique em
-**Mais informações** e depois em **Executar assim mesmo**.
+Baixe `bdo-empire-instalador.exe` na página de versões do GitHub e abra. Ele sugere
+instalar em `C:\Program Files\BDO Empire`, cria atalhos no Menu Iniciar e, se quiser,
+na Área de Trabalho, e aparece em "Apps instalados" para desinstalar.
 
-## Uso
+O instalador não tem assinatura digital, então o Windows pode mostrar
+"O Windows protegeu o computador": clique em **Mais informações** e depois em
+**Executar assim mesmo**.
 
-- **Assistente de Metas (comece por aqui):** dê dois cliques em `bdo-goals-wizard.exe`.
-  Ele guia você na escolha dos itens, quantidades e caixas de comércio e salva o
-  `goals.json` na pasta `planos`. Na primeira vez ele baixa nomes e ícones (alguns minutos).
+## A jornada
 
-- **Otimizador (janela):** dê dois cliques em `bdo-empire.exe`.
-- **Metas de crafting:** abra o PowerShell nesta pasta e rode
-  `.\bdo-empire.exe craft_goals metas.json goals.json`
-- **Ranking de caixas:** `.\bdo-empire.exe trade_crates rank --level 91 --region sa --out ranking.json`
-- **Verificar a instalação:** `.\bdo-empire.exe selftest`
+Abra **BDO Empire** e siga as 7 etapas:
+
+1. **Mochila**: o que você quer produzir.
+2. **Ritmo**: quanto dos nodes de cada material, de pouco até todos.
+3. **Caravana**: caixas de comércio mais rentáveis para o seu nível.
+4. **Compras** (opcional): lista de compras e custo do crafting.
+5. **Império**: seus CP, servidor, imposto do mercado e tempo de cálculo.
+6. **Otimizar**: o cálculo pesado. Pode levar vários minutos.
+7. **Resultado**: o império pronto, com botão para abrir no Workerman já carregado.
+
+Sempre que o programa estiver baixando ou calculando, aparece uma faixa laranja
+**AGUARDE · NÃO FECHE O PROGRAMA** com um relógio. Espere ela sumir.
+
+O Workerman abre no seu navegador e funciona enquanto o BDO Empire estiver aberto.
 
 ## Onde ficam os arquivos
 
-Na primeira execução é criada a pasta `bdo-empire-data` ao lado do .exe.
-Os dados do jogo, as receitas baixadas e os caches ficam nela.
+- `planos`: metas (`goals.json`), império (`optimized_empire.json`), lista de compras e logs.
+- `bdo-empire-data`: dados do jogo, preços e caches baixados.
 
-## Remover
-
-Apague esta pasta inteira (o .exe e `bdo-empire-data`). Nada é gravado no registro
-nem em outras pastas. O Windows só usa uma pasta temporária enquanto o programa
-está aberto e a apaga ao fechar.
+Ao desinstalar, a pasta `planos` é mantida.

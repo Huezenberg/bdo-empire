@@ -1,10 +1,10 @@
 # launcher.py
 """Entry point of the portable Windows build (one .exe for every tool).
 
-    bdo-empire.exe                         -> Empire Optimizer window
+    BDO Empire.exe                         -> guided journey (goals -> optimizer -> Workerman)
+    BDO Empire.exe otimizador              -> the original Empire Optimizer window
     bdo-empire.exe craft_goals metas.json goals.json [--refresh]
     bdo-empire.exe trade_crates rank --level 91 --region sa [--out ranking.json]
-    bdo-empire.exe wizard                  -> Assistente de Metas window
     bdo-empire.exe selftest                -> checks the build and exits
 """
 
@@ -34,6 +34,13 @@ def selftest() -> None:
 def run() -> None:
     # Required for the multiprocessing pool (node value generation) in a frozen Windows exe.
     multiprocessing.freeze_support()
+    import os
+
+    # windowed build: no console, so print() would fail on None streams
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command == "craft_goals":
         from bdo_empire.craft_goals import main
@@ -43,16 +50,19 @@ def run() -> None:
         from bdo_empire.trade_crates import main
 
         main(sys.argv[2:])
-    elif command == "wizard":
-        from bdo_empire.wizard import main
+    elif command == "otimizador":
+        from bdo_empire.main import main
 
         main()
     elif command == "selftest":
         selftest()
+        from bdo_empire.wizard import selftest as wizard_selftest
+
+        sys.exit(wizard_selftest())
     elif command in ("-h", "--help", "help"):
         print(__doc__)
     else:
-        from bdo_empire.main import main
+        from bdo_empire.wizard import main
 
         main()
 

@@ -1,4 +1,4 @@
-name: Build portable Windows exe
+name: Build Windows app and installer
 
 on:
   push:
@@ -10,11 +10,43 @@ on:
 permissions:
   contents: write
 
+env:
+  # prebuilt wasm node router used by Workerman (public domain), pinned
+  NODEROUTER_ZIP: https://raw.githubusercontent.com/Thell/bdo-noderouter/d562a96b57d12916bcd56b267920d3bb9f75339d/pkg.zip
+
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Huezenberg/workermanjs
+          ref: main
+          path: workermanjs
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build Workerman site
+        shell: pwsh
+        run: |
+          Invoke-WebRequest $env:NODEROUTER_ZIP -OutFile noderouter.zip
+          Expand-Archive noderouter.zip -DestinationPath workermanjs/src -Force
+          if (-not (Test-Path workermanjs/src/pkg/noderouter.js)) { throw "noderouter pkg missing" }
+          Push-Location workermanjs
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Pop-Location
+          $site = "src/bdo_empire/workerman"
+          New-Item -ItemType Directory -Force $site | Out-Null
+          Copy-Item -Recurse workermanjs/dist/* $site/
+          Copy-Item -Recurse workermanjs/data $site/data
+          if (-not (Test-Path "$site/index.html")) { throw "site build missing" }
 
       - uses: astral-sh/setup-uv@v6
         with:
@@ -30,58 +62,43 @@ jobs:
         env:
           PYTHONPATH: src
 
-      - name: Build exe
+      - name: Build app (one folder, Python and everything inside)
         run: >
-          uv run pyinstaller --noconfirm --onefile --name bdo-empire
+          uv run pyinstaller --noconfirm --onedir --windowed --name "BDO Empire"
           --icon installer/logo.ico
           --paths src
           --add-data "src/bdo_empire/data;bdo_empire/data"
+          --add-data "src/bdo_empire/assets;bdo_empire/assets"
+          --add-data "src/bdo_empire/workerman;bdo_empire/workerman"
           --collect-all customtkinter
           --collect-all CTkToolTip
           --collect-all highspy
           --collect-all rustworkx
-          --hidden-import bdo_empire.main
-          --hidden-import bdo_empire.craft_goals
-          --hidden-import bdo_empire.trade_crates
-          src/bdo_empire/launcher.py
-
-      - name: Build goals wizard exe
-        run: >
-          uv run pyinstaller --noconfirm --onefile --windowed --name bdo-goals-wizard
-          --icon installer/logo.ico
-          --paths src
-          --add-data "src/bdo_empire/data;bdo_empire/data"
-          --collect-all customtkinter
-          --add-data "src/bdo_empire/assets;bdo_empire/assets"
           --collect-submodules PIL
+          --hidden-import bdo_empire.main
+          --hidden-import bdo_empire.wizard
+          --hidden-import bdo_empire.wizard_data
+          --hidden-import bdo_empire.empire_run
+          --hidden-import bdo_empire.workerman_server
           --hidden-import bdo_empire.craft_goals
           --hidden-import bdo_empire.trade_crates
-          --hidden-import bdo_empire.wizard_data
+          --hidden-import bdo_empire.shopping
           --hidden-import bdo_empire.logo
-          src/bdo_empire/wizard.py
+          src/bdo_empire/launcher.py
 
       - name: Self test
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force test | Out-Null
-          Copy-Item dist/bdo-empire.exe test/
-          ./test/bdo-empire.exe selftest
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          ./test/bdo-empire.exe trade_crates --help
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          if (-not (Test-Path test/bdo-empire-data/plantzone_drops.json)) { throw "data folder not created next to exe" }
-          Copy-Item dist/bdo-goals-wizard.exe test/
-          $p = Start-Process -FilePath test/bdo-goals-wizard.exe -ArgumentList "--selftest" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "wizard selftest failed: $($p.ExitCode)" }
+          $p = Start-Process -FilePath "dist/BDO Empire/BDO Empire.exe" -ArgumentList "selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "selftest failed: $($p.ExitCode)" }
+          if (-not (Test-Path "dist/BDO Empire/bdo-empire-data/plantzone_drops.json")) { throw "data folder not created next to exe" }
+          Remove-Item -Recurse -Force "dist/BDO Empire/bdo-empire-data"
 
-      - name: Package
+      - name: Package portable zip
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force package | Out-Null
-          Copy-Item dist/bdo-empire.exe package/
-          Copy-Item dist/bdo-goals-wizard.exe package/
-          Copy-Item PORTABLE.md package/LEIA-ME.md
-          Compress-Archive -Path package/* -DestinationPath bdo-empire-windows.zip
+          Copy-Item PORTABLE.md "dist/BDO Empire/LEIA-ME.md"
+          Compress-Archive -Path "dist/BDO Empire" -DestinationPath bdo-empire-windows.zip
 
       - name: Build installer
         shell: pwsh
@@ -91,20 +108,19 @@ jobs:
             choco install innosetup -y --no-progress
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-          $version = "1.0.${{ github.run_number }}"
+          $version = "2.0.${{ github.run_number }}"
           & $iscc "/DAppVersion=$version" installer/bdo-empire.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
-      - name: Test installer (silent install, selftests, uninstall)
+      - name: Test installer (silent install to Program Files, selftest, uninstall)
         shell: pwsh
         run: |
-          $dir = "$env:RUNNER_TEMP\bdo-install"
-          $p = Start-Process -FilePath output/bdo-empire-instalador.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=$dir" -Wait -PassThru
+          $p = Start-Process -FilePath output/bdo-empire-instalador.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer failed: $($p.ExitCode)" }
-          & "$dir\bdo-empire.exe" selftest
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          $p = Start-Process -FilePath "$dir\bdo-goals-wizard.exe" -ArgumentList "--selftest" -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "installed wizard selftest failed: $($p.ExitCode)" }
+          $dir = "$env:ProgramFiles\BDO Empire"
+          if (-not (Test-Path "$dir\BDO Empire.exe")) { throw "not installed in Program Files" }
+          $p = Start-Process -FilePath "$dir\BDO Empire.exe" -ArgumentList "selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installed selftest failed: $($p.ExitCode)" }
           $p = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }
 
@@ -125,4 +141,4 @@ jobs:
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then TAG=latest; fi
           gh release delete "$TAG" --yes --cleanup-tag || true
           gh release create "$TAG" output/bdo-empire-instalador.exe bdo-empire-windows.zip --target "$GITHUB_SHA" \
-            --title "Portable Windows build ($TAG)" --notes "Build of ${GITHUB_SHA}. Para instalar: baixe bdo-empire-instalador.exe e abra (sem precisar de administrador). Versão portátil: bdo-empire-windows.zip."
+            --title "BDO Empire ($TAG)" --notes "Build of ${GITHUB_SHA}. Para instalar: baixe bdo-empire-instalador.exe e abra. Versão portátil: bdo-empire-windows.zip (descompacte e abra BDO Empire.exe)."

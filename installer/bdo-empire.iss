@@ -1,6 +1,7 @@
-; Inno Setup script: self-contained per-user installer for bdo-empire.
+; Inno Setup script: self-contained installer for BDO Empire.
 ; Built by CI: ISCC /DAppVersion=<version> installer\bdo-empire.iss
-; Expects dist\bdo-empire.exe, dist\bdo-goals-wizard.exe and installer\logo.ico.
+; Expects the PyInstaller folder in "dist\BDO Empire" (exe + _internal, with Python,
+; the optimizer, the game data and the Workerman site inside) and installer\logo.ico.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -12,16 +13,15 @@ AppName=BDO Empire
 AppVersion={#AppVersion}
 AppVerName=BDO Empire {#AppVersion}
 AppPublisher=Huezenberg
-DefaultDirName={localappdata}\Programs\BDO Empire
+; Program Files by default; everything the app writes stays in subfolders made writable below
+DefaultDirName={autopf}\BDO Empire
 DefaultGroupName=BDO Empire
 DisableProgramGroupPage=yes
-; per-user install: no admin prompt, and the data folder next to the exe stays writable
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequired=admin
 OutputDir=..\output
 OutputBaseFilename=bdo-empire-instalador
 SetupIconFile=logo.ico
-UninstallDisplayIcon={app}\bdo-goals-wizard.exe
+UninstallDisplayIcon={app}\BDO Empire.exe
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -36,22 +36,30 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+[Dirs]
+; downloads, caches, plans and logs: writable without running as administrator
+Name: "{app}\bdo-empire-data"; Permissions: users-modify
+Name: "{app}\planos"; Permissions: users-modify
+
+[InstallDelete]
+; files of the older two-program layout
+Type: files; Name: "{app}\bdo-goals-wizard.exe"
+Type: files; Name: "{app}\bdo-empire.exe"
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
-Source: "..\dist\bdo-goals-wizard.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\dist\bdo-empire.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\BDO Empire\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\PORTABLE.md"; DestDir: "{app}"; DestName: "LEIA-ME.md"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\BDO Empire - Assistente de Metas"; Filename: "{app}\bdo-goals-wizard.exe"; WorkingDir: "{app}"
-Name: "{group}\Otimizador BDO Empire"; Filename: "{app}\bdo-empire.exe"; WorkingDir: "{app}"
-Name: "{group}\Pasta dos planos"; Filename: "{app}"
+Name: "{group}\BDO Empire"; Filename: "{app}\BDO Empire.exe"; WorkingDir: "{app}"
+Name: "{group}\Pasta dos planos"; Filename: "{app}\planos"
 Name: "{group}\{cm:UninstallProgram,BDO Empire}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\BDO Empire"; Filename: "{app}\bdo-goals-wizard.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\BDO Empire"; Filename: "{app}\BDO Empire.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\bdo-goals-wizard.exe"; Description: "{cm:LaunchProgram,Assistente de Metas}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\BDO Empire.exe"; Description: "{cm:LaunchProgram,BDO Empire}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallDelete]
-; caches and downloaded data; the user's plans folder is kept
+; caches and downloaded data; the plans folder is kept
 Type: filesandordirs; Name: "{app}\bdo-empire-data"
-Type: files; Name: "{app}\assistente-erros.log"

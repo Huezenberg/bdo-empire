@@ -79,10 +79,17 @@ def solve(model: Highs, config: dict, controller: SolverController) -> Highs:
     else:
         timeout_controller = None
 
-    if timeout_controller is not None:
+    on_improve = config.get("on_improve")
+    if timeout_controller is not None or on_improve is not None:
 
         def cbMIPImprovingSolutionHandler(e):
-            timeout_controller.reset()
+            if timeout_controller is not None:
+                timeout_controller.reset()
+            if on_improve is not None:
+                try:
+                    on_improve(float(e.data_out.objective_function_value))
+                except Exception:  # noqa: BLE001, S110 - progress only
+                    pass
 
         model.cbMipImprovingSolution.subscribe(cbMIPImprovingSolutionHandler)
 
