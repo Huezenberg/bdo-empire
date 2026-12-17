@@ -68,6 +68,7 @@ class GoalsWizard(ctk.CTk):
         ] = {}  # item -> total units to craft (shopping list)
         self.shopping: dict | None = None
         self.wm: dict | None = None
+        self.ranking = False
         self._materials: dict = {}
         self._crate_mats: dict = {}
         self.crate_rows: list[dict] = []
@@ -846,9 +847,9 @@ class GoalsWizard(ctk.CTk):
             self.render_crates()
         else:
             ctk.CTkLabel(
-                self.crate_frame,
-                text="Escolha seu nível e clique no botão. Leva uns segundos na primeira vez.",
+                self.crate_frame, text="Calculando as caixas para o seu nível... 🐪💨"
             ).pack(pady=30)
+            self.rank()
 
     def level_number(self) -> int:
         text = self.level_var.get().strip()
@@ -861,6 +862,9 @@ class GoalsWizard(ctk.CTk):
             return 91
 
     def rank(self):
+        if self.ranking:
+            return
+        self.ranking = True
         self.rank_btn.configure(state="disabled", text="Calculando... 🐪💨")
         level, region = self.level_number(), self.region_var.get()
         recipes = self.data["recipes"]["recipes"]
@@ -899,13 +903,15 @@ class GoalsWizard(ctk.CTk):
         threading.Thread(target=work, daemon=True).start()
 
     def rank_done(self, wm, rows):
+        self.ranking = False
+        if rows is not None:
+            self.wm = wm
+            self.crate_rows = rows
         if self.stage != 2:
             return
         self.rank_btn.configure(state="normal", text="🐫 Recalcular")
         if rows is None:
             return
-        self.wm = wm
-        self.crate_rows = rows
         n_profit = sum(1 for r in rows if r["profit"] > 0)
         self.set_status(
             f"{n_profit} caixas dão lucro com {self.level_var.get()} "
@@ -924,7 +930,7 @@ class GoalsWizard(ctk.CTk):
             return
         for w in self.crate_frame.winfo_children():
             w.destroy()
-        query = self.crate_search.get().strip().lower()
+        query = fold(self.crate_search.get())
         rows = [
             (n, r)
             for n, r in enumerate(self.crate_rows, 1)
@@ -932,16 +938,19 @@ class GoalsWizard(ctk.CTk):
             or (
                 query
                 and (
-                    query in self.name(int(r["crate"])).lower()
-                    or query in r["name"].lower()
+                    query in fold(self.name(int(r["crate"])))
+                    or query in fold(r["name"])
                 )
             )
         ]
         self.crate_cards = {}
         if not rows:
-            ctk.CTkLabel(self.crate_frame, text="Nenhuma caixa encontrada.").pack(
-                pady=30
+            text = (
+                "Ainda calculando as caixas, a busca aparece em seguida... 🐪💨"
+                if self.ranking
+                else "Nenhuma caixa encontrada."
             )
+            ctk.CTkLabel(self.crate_frame, text=text).pack(pady=30)
             return
         for rank_no, row in rows[:MAX_RESULTS]:
             item = int(row["crate"])
@@ -1461,6 +1470,14 @@ def assign_ease(rows: list[dict]) -> None:
     low, high = scores[len(scores) // 3], scores[2 * len(scores) // 3]
     for r in rows:
         r["ease"] = 0 if score(r) <= low else 1 if score(r) <= high else 2
+
+
+def fold(text: str) -> str:
+    """Lowercase without accents, so "valencia" finds "Valência"."""
+    import unicodedata
+
+    norm = unicodedata.normalize("NFKD", text.strip().lower())
+    return "".join(c for c in norm if not unicodedata.combining(c))
 
 
 def short(text: str, n: int) -> str:
