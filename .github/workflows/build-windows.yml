@@ -26,14 +26,14 @@ jobs:
           uv pip install pyinstaller
 
       - name: Make icon
-        run: uv run python installer/make_icon.py installer/blight.ico
+        run: uv run python -m bdo_empire.logo installer/logo.ico
         env:
           PYTHONPATH: src
 
       - name: Build exe
         run: >
           uv run pyinstaller --noconfirm --onefile --name bdo-empire
-          --icon installer/blight.ico
+          --icon installer/logo.ico
           --paths src
           --add-data "src/bdo_empire/data;bdo_empire/data"
           --collect-all customtkinter
@@ -48,7 +48,7 @@ jobs:
       - name: Build goals wizard exe
         run: >
           uv run pyinstaller --noconfirm --onefile --windowed --name bdo-goals-wizard
-          --icon installer/blight.ico
+          --icon installer/logo.ico
           --paths src
           --add-data "src/bdo_empire/data;bdo_empire/data"
           --collect-all customtkinter
@@ -57,6 +57,7 @@ jobs:
           --hidden-import bdo_empire.craft_goals
           --hidden-import bdo_empire.trade_crates
           --hidden-import bdo_empire.wizard_data
+          --hidden-import bdo_empire.logo
           src/bdo_empire/wizard.py
 
       - name: Self test

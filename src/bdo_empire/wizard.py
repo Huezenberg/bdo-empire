@@ -169,6 +169,7 @@ class GoalsWizard(ctk.CTk):
         self.geometry("1180x820")
         self.minsize(1040, 720)
         deco.dark_title_bar(self)
+        self.set_window_icon()
 
         self.data: dict | None = None
         self.images: dict[int, ctk.CTkImage] = {}
@@ -233,6 +234,26 @@ class GoalsWizard(ctk.CTk):
             except Exception:  # noqa: BLE001
                 self.report_callback_exception(*sys.exc_info())
         self.after(50, self._drain)
+
+    def set_window_icon(self):
+        """The gold B logo in the title bar and taskbar."""
+        try:
+            import tempfile
+
+            from bdo_empire import logo
+
+            if sys.platform == "win32":
+                path = Path(tempfile.gettempdir()) / "bdo-empire-logo.ico"
+                if not path.exists():
+                    logo.save_ico(path)
+                self.iconbitmap(str(path))  # also stops customtkinter's default icon
+            else:
+                from PIL import ImageTk
+
+                self._logo_photo = ImageTk.PhotoImage(logo.render(64))
+                self.iconphoto(True, self._logo_photo)
+        except Exception as e:  # noqa: BLE001 - an icon is never worth a crash
+            print(f"window icon: {e}", file=sys.stderr)
 
     def report_callback_exception(self, exc, val, tb):
         """Errors in a windowed exe are invisible: log them and say so on screen."""
@@ -1746,6 +1767,9 @@ def selftest() -> int:
     from bdo_empire.blight_art import render
 
     assert render("normal", 112).size[1] == 112
+    from bdo_empire.logo import render as render_logo
+
+    assert render_logo(32).size == (32, 32)
     assert fold("Valência Calpheon") == "valencia calpheon"
     for f in ("MarcellusSC-Regular.ttf", "Jost-Regular.ttf", "Jost-Bold.ttf"):
         assert (deco.assets_dir() / "fonts" / f).is_file(), f"font missing: {f}"

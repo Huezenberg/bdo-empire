@@ -1,6 +1,6 @@
 ; Inno Setup script: self-contained per-user installer for bdo-empire.
 ; Built by CI: ISCC /DAppVersion=<version> installer\bdo-empire.iss
-; Expects dist\bdo-empire.exe, dist\bdo-goals-wizard.exe and installer\blight.ico.
+; Expects dist\bdo-empire.exe, dist\bdo-goals-wizard.exe and installer\logo.ico.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -20,7 +20,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\output
 OutputBaseFilename=bdo-empire-instalador
-SetupIconFile=blight.ico
+SetupIconFile=logo.ico
 UninstallDisplayIcon={app}\bdo-goals-wizard.exe
 Compression=lzma2/max
 SolidCompression=yes
@@ -42,11 +42,11 @@ Source: "..\dist\bdo-empire.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\PORTABLE.md"; DestDir: "{app}"; DestName: "LEIA-ME.md"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Assistente de Metas (Blight)"; Filename: "{app}\bdo-goals-wizard.exe"; WorkingDir: "{app}"
+Name: "{group}\BDO Empire - Assistente de Metas"; Filename: "{app}\bdo-goals-wizard.exe"; WorkingDir: "{app}"
 Name: "{group}\Otimizador BDO Empire"; Filename: "{app}\bdo-empire.exe"; WorkingDir: "{app}"
 Name: "{group}\Pasta dos planos"; Filename: "{app}"
 Name: "{group}\{cm:UninstallProgram,BDO Empire}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Assistente de Metas (Blight)"; Filename: "{app}\bdo-goals-wizard.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\BDO Empire"; Filename: "{app}\bdo-goals-wizard.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\bdo-goals-wizard.exe"; Description: "{cm:LaunchProgram,Assistente de Metas}"; Flags: nowait postinstall skipifsilent
