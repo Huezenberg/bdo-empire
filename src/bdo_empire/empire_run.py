@@ -199,6 +199,16 @@ def scarce_items(region: str, wanted: dict[int, float]) -> set[int]:
     return {i for i in short if not npc[str(i)]["npc"]}
 
 
+def distance(value: float, searched: dict) -> float:
+    """Share of the best empire possible that this one may lack, at most, by HiGHS's proof.
+
+    Counted from an empty empire: no silver and every goal missed is worth nothing.
+    """
+    nothing = -searched["metas"]
+    most = searched["limite"] - nothing
+    return min(max(searched["limite"] - value, 0.0) / most, 1.0) if most > 0 else 0.0
+
+
 def run(
     budget: int,
     shares: dict,
@@ -211,12 +221,14 @@ def run(
     worth: dict | None = None,
     region: str | None = None,
     named: list[int] | None = None,
+    engine: str = "processador",
 ) -> dict:
     """Optimize the empire. Returns workerman json, value per day and the goals report.
 
     `worth` turns on viability.py for the items asked from all nodes:
     {"fator": ..., "prata": ..., "forcados": [node, ...]}. With `region`, goals of items the
     market can't supply come before the others, and so do the `named` ones, which the player picked.
+    `engine` is where empire_search.py hunts: "processador" or "nvidia".
     """
     from bdo_empire import main as M
     from bdo_empire.generate_graph_data import generate_graph_data
@@ -236,6 +248,7 @@ def run(
     solver["mip_improvement_timeout"] = inf
     solver["log_to_console"] = False
     config["solver"] = solver
+    config["engine"] = engine
     config["item_goals"] = {}
     config["item_shares"] = {int(k): float(v) for k, v in shares.items()}
     lodging = lodging or M.lodging_specifications
@@ -276,8 +289,8 @@ def run(
     report("solve", "Procurando a melhor combinação de nodes...")
     t0 = time.time()
     model, variables = optimize(data, controller)
-    status = model.getModelStatus()
     info = model.getInfo()
+    searched = variables["search"]
     if info.primal_solution_status == 0:
         raise RuntimeError(
             "o otimizador não encontrou nenhuma solução válida. Tente mais CP ou menos metas."
@@ -308,8 +321,9 @@ def run(
         "workerman": wm,
         "value": silver_day,
         "objective": info.objective_function_value,
-        "gap": info.mip_gap,
-        "status": model.modelStatusToString(status),
+        "gap": 0.0 if searched["provado"] else distance(info.objective_function_value, searched),
+        "provado": searched["provado"],
+        "motor": searched["motor"],
         "seconds": time.time() - t0,
         "goals": goals,
         "viabilidade": viable,

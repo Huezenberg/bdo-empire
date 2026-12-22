@@ -1,0 +1,295 @@
+# empire_search.py
+"""The guided journey's optimizer: three engines on the same problem, sharing the best empire.
+
+1. The hunt (search/) tries millions of whole empires, on the processor and, if asked, on an
+   NVIDIA card too.
+2. The polish frees a piece of the map at a time and has HiGHS solve that piece exactly.
+3. HiGHS on the whole map proves how far the best empire can still be from the perfect one.
+
+Whatever the first engine finds goes through the exact model before it counts, so its
+precision never reaches the result.
+"""
+
+import os
+import random
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from threading import Lock, Thread
+
+import numpy as np
+from highspy import Highs, HighsModelStatus
+
+from bdo_empire.optimize_highspy import (
+    ANCADO_INNER_HARBOR_KEY,
+    ANCADO_PATHS,
+    SUPER_ROOT,
+    fewest_terminals,
+    goal_weights,
+    resolve_item_goals,
+)
+from bdo_empire.solver_highspy import SolverController
+
+HUNT_SHARE = 0.3  # of the time, before the exact engines start
+PIECE_SECONDS = 20.0
+CPU, NVIDIA = "processador", "nvidia"
+
+
+@dataclass
+class Top:
+    """The best empire so far: every variable of the exact model."""
+
+    on_improve: Callable[[float], None] | None = None
+    value: float = -np.inf
+    columns: np.ndarray | None = None
+    lock: Lock = field(default_factory=Lock)
+
+    def offer(self, value: float, columns: np.ndarray) -> bool:
+        with self.lock:
+            if value <= self.value + 1e-6 * max(1.0, abs(value)):
+                return False
+            self.value, self.columns = value, columns
+        if self.on_improve:
+            self.on_improve(value)
+        return True
+
+
+def _copy(model: Highs) -> Highs:
+    h = Highs()
+    h.setOptionValue("output_flag", False)
+    h.passModel(model.getModel())
+    return h
+
+
+def _choices(vars: dict) -> tuple[dict, dict]:
+    """Column of each node and of each (worker node, town): the rest of the model follows them."""
+    return (
+        {i: v.index for i, v in vars["x"].items()},
+        {k: v.index for k, v in vars["x_t_r"].items()},
+    )
+
+
+def _set(h: Highs, columns, low, high) -> None:
+    h.changeColsBounds(len(columns), columns, low, high)
+
+
+def settle(model: Highs, vars: dict, pairs: set, nodes: set) -> tuple[float, np.ndarray] | None:
+    """An empire's worth and variables by the exact model, or None if the model refuses it."""
+    x, xtr = _choices(vars)
+    h = _copy(model)
+    columns = np.array([*x.values(), *xtr.values()], np.int32)
+    values = np.array([i in nodes for i in x] + [k in pairs for k in xtr], np.float64)
+    _set(h, columns, values, values)
+    h.setOptionValue("time_limit", 60.0)
+    h.run()
+    if h.getModelStatus() != HighsModelStatus.kOptimal:
+        return None
+    return h.getObjectiveValue(), np.array(h.getSolution().col_value)
+
+
+def make_problem(G, config: dict):
+    """The hunt's tables, or None when it can't follow this map and only HiGHS should run."""
+    from bdo_empire.search.pack import Problem, TooBig
+
+    if any(G[i].get("is_super_terminal") or G[i]["waypoint_key"] == SUPER_ROOT for i in G.node_indices()):
+        return None
+    if G.attrs.get("base_farm_counts") or (G.attrs["num_farm_fences"] and G.attrs["farm_fence_value"]):
+        return None
+    goals = resolve_item_goals(G, config)
+    at = G.attrs["node_key_by_index"].inv
+    try:
+        return Problem(
+            G,
+            config["budget"],
+            goals,
+            goal_weights(goals, config),
+            fewest_terminals(config["budget"]),
+            at[ANCADO_INNER_HARBOR_KEY],
+            [[at[k] for k in path] for path in ANCADO_PATHS],
+        )
+    except TooBig:
+        return None
+
+
+def _engines(kind: str, problem, cores: int) -> list:
+    """The card first, when asked for and able, and always the processor, unless it can't open."""
+    from bdo_empire.search import nvidia, processor
+
+    found = []
+    if kind == NVIDIA:
+        try:
+            found.append(nvidia.Engine(problem, random.getrandbits(31)))
+        except nvidia.NoCard as e:
+            print(f"NVIDIA: {e}. Usando só o processador.")
+    try:
+        found.append(processor.Engine(problem, random.getrandbits(31), cores))
+    except OSError as e:
+        print(f"A busca no processador não abriu ({e}).")
+    return found
+
+
+def _hunt(engine, problem, model, vars, top: Top, seconds: float, stop) -> None:
+    from bdo_empire.search.hunt import hunt
+    from bdo_empire.search.pack import Best
+
+    def found(raw):
+        best = Best.from_buffer_copy(raw.tobytes())
+        pairs, nodes = problem.answer(best)
+        exact = settle(model, vars, set(pairs), set(nodes))
+        if exact is None:
+            print(f"O modelo exato recusou um império da busca ({best.score:.3f})")
+        else:
+            top.offer(*exact)
+
+    try:
+        hunt(engine, seconds, stop, found, seed=random.getrandbits(31))
+        print(f"Busca em {engine.name}: {hunt.speed:,.0f} tentativas por segundo")
+    finally:
+        engine.close()
+
+
+def _polish(G, model: Highs, vars: dict, top: Top, end: float, stop, big: int) -> None:
+    """Free one to three pieces of the map, keep the rest as in the best empire, solve exactly."""
+    h = _copy(model)
+    h.setOptionValue("threads", 1)
+    h.setOptionValue("mip_rel_gap", 1e-7)
+    h.enableCallbacks()
+    h.cbMipInterrupt.subscribe(lambda e: e.interrupt() if stop() else None)
+    x, xtr = _choices(vars)
+    columns = np.array([*x.values(), *xtr.values()], np.int32)
+    spots = list(x)
+    dice = random.Random()
+    while time.monotonic() < end and not stop():
+        with top.lock:
+            value, now = top.value, top.columns
+        free: set[int] = set()
+        pieces = dice.choice((1, 2, 2, 3))
+        for _ in range(pieces):
+            line = [dice.choice(spots)]
+            seen = set(line)
+            for i in line:
+                if len(seen) >= big / pieces:
+                    break
+                for j in (*G.successor_indices(i), *G.predecessor_indices(i)):
+                    if j not in seen:
+                        seen.add(j)
+                        line.append(j)
+            free |= seen
+        kept = np.round(now[columns])
+        loose = np.array([i in free for i in x] + [t in free for t, _ in xtr])
+        _set(h, columns, np.where(loose, 0.0, kept), np.where(loose, 1.0, kept))
+        h.clearSolver()
+        h.setSolution(len(columns), columns, kept)
+        # HiGHS counts the time of every run together
+        h.setOptionValue("time_limit", h.getRunTime() + min(PIECE_SECONDS, max(end - time.monotonic(), 1.0)))
+        t = time.monotonic()
+        h.run()
+        took = time.monotonic() - t
+        info = h.getInfo()
+        if info.primal_solution_status == 2 and info.objective_function_value > value:
+            top.offer(info.objective_function_value, np.array(h.getSolution().col_value))
+        if took < PIECE_SECONDS / 5:
+            big = min(int(big * 1.1) + 1, len(spots))
+        elif took > PIECE_SECONDS * 0.75:
+            big = max(int(big * 0.85), 40)
+
+
+def _prove(model: Highs, top: Top, seconds: float, stop, out: dict) -> None:
+    """HiGHS on the whole map, given the others' empires as they come."""
+    h = _copy(model)
+    h.setOptionValue("threads", 1)
+    h.setOptionValue("time_limit", seconds)
+    h.setOptionValue("mip_rel_gap", 1e-6)
+    given = top.value
+    if top.columns is not None:
+        n = len(top.columns)
+        h.setSolution(n, np.arange(n, dtype=np.int32), top.columns)
+
+    def improving(e):
+        top.offer(float(e.data_out.objective_function_value), np.array(e.data_out.mip_solution))
+
+    def share(e):
+        nonlocal given
+        with top.lock:
+            value, columns = top.value, top.columns
+        if value > given and value > e.data_out.mip_primal_bound:
+            given = value
+            e.data_in.setSolution(columns)
+
+    h.enableCallbacks()
+    h.cbMipInterrupt.subscribe(lambda e: e.interrupt() if stop() else None)
+    h.cbMipImprovingSolution.subscribe(improving)
+    h.cbMipUserSolution.subscribe(share)
+    h.run()
+    info = h.getInfo()
+    out["limite"] = info.mip_dual_bound
+    out["provado"] = h.getModelStatus() == HighsModelStatus.kOptimal
+    if info.primal_solution_status == 2:
+        top.offer(info.objective_function_value, np.array(h.getSolution().col_value))
+
+
+def search(G, model: Highs, vars: dict, config: dict, controller: SolverController) -> tuple[Highs, dict]:
+    """The model holding the best empire found, and {"limite", "provado", "motor"}.
+
+    `limite` is what no empire can beat, by HiGHS.
+    """
+    began = time.monotonic()
+    seconds = float(config["solver"]["time_limit"])
+    end = began + seconds
+    top = Top(config.get("on_improve"))
+    goals = resolve_item_goals(G, config)
+    worth = sum(goal_weights(goals, config).values())  # of all goals together
+    out = {"limite": np.inf, "provado": False, "motor": None, "metas": worth}
+    stop = controller.is_interrupted
+    cores = max((os.cpu_count() or 2) - 1, 1)
+
+    problem = make_problem(G, config)
+    engines = _engines(config.get("engine", CPU), problem, cores) if problem else []
+    out["motor"] = " + ".join(e.name for e in engines) or "HiGHS"
+    card = None
+    for engine in engines:
+        if engine.name == CPU:
+            _hunt(engine, problem, model, vars, top, seconds * HUNT_SHARE, stop)
+        else:  # the card goes on until the end, while the processor does the exact part
+            card = Thread(target=_hunt, args=(engine, problem, model, vars, top, seconds, stop), daemon=True)
+            card.start()
+
+    left = end - time.monotonic()
+    if left > 2 and not stop():
+        done = SolverController()
+
+        def halt():
+            return stop() or done.is_interrupted()
+
+        def prove():
+            _prove(model, top, left, stop, out)
+            if out["provado"]:
+                done.stop()
+
+        prover = Thread(target=prove, daemon=True)
+        prover.start()
+        while top.columns is None and prover.is_alive():
+            time.sleep(0.2)  # nothing to polish yet
+        polishers = [
+            Thread(target=_polish, args=(G, model, vars, top, end, halt, 100 + 40 * (k % 8)), daemon=True)
+            for k in range(max(cores - 1, 1) if top.columns is not None else 0)
+        ]
+        for t in polishers:
+            t.start()
+        for t in (*polishers, prover):
+            t.join()
+    if card:
+        card.join()
+
+    final = model
+    final.setOptionValue("output_flag", False)
+    if top.columns is not None:
+        n = len(top.columns)
+        x, xtr = _choices(vars)
+        columns = np.array([*x.values(), *xtr.values()], np.int32)
+        kept = np.round(top.columns[columns])
+        _set(final, columns, kept, kept)
+        final.setSolution(n, np.arange(n, dtype=np.int32), top.columns)
+        final.setOptionValue("time_limit", 60.0)
+        final.run()
+    return final, out

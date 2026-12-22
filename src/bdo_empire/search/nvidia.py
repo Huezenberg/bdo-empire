@@ -12,7 +12,8 @@ import numpy as np
 from bdo_empire.search.pack import NAMES, Best, Problem
 
 BLOCK = 64
-PER_CORE = 128  # walkers for each multiprocessor
+PER_BLOCK = 2  # walkers, one for each warp of 32 threads
+PER_CORE = 64  # walkers for each multiprocessor: all the warps it holds at a time
 BLOCKING_SYNC = 4  # wait without spending a processor core
 
 
@@ -45,6 +46,37 @@ def card() -> dict:
     return {"nome": name.value.decode(errors="replace"), "memoria": round(memory.value / 2**30)}
 
 
+def maker() -> str:
+    """Name of the first video card of another maker, as Windows knows it, or ''."""
+    if sys.platform != "win32":
+        return ""
+
+    class Display(ctypes.Structure):
+        _fields_ = [
+            ("cb", ctypes.c_uint32),
+            ("DeviceName", ctypes.c_wchar * 32),
+            ("DeviceString", ctypes.c_wchar * 128),
+            ("StateFlags", ctypes.c_uint32),
+            ("DeviceID", ctypes.c_wchar * 128),
+            ("DeviceKey", ctypes.c_wchar * 128),
+        ]
+
+    found = Display(cb=ctypes.sizeof(Display))
+    ok = ctypes.WinDLL("user32").EnumDisplayDevicesW(None, 0, ctypes.byref(found), 0)
+    return found.DeviceString if ok else ""
+
+
+def describe() -> dict:
+    """For the screen: {"nome", "memoria"} when the NVIDIA engine can run, else {"erro"}."""
+    try:
+        return card()
+    except NoCard as e:
+        other = maker()
+        if other and "nvidia" not in other.lower():
+            return {"erro": f"A função GPU é só para placas NVIDIA. A sua é {other}."}
+        return {"erro": f"A função GPU é só para placas NVIDIA: {e}."}
+
+
 class Engine:
     """Walkers on the card. Use it from one thread, and close it."""
 
@@ -63,12 +95,13 @@ class Engine:
             out = self._put(sizes)
             self._launch("sizes", 1, out)
             self._get(sizes, out)
-            state, _, best = map(int, sizes)
+            state, work, best = map(int, sizes)
             if best != ctypes.sizeof(Best):
                 raise NoCard("o motor da NVIDIA não combina com este programa")
             head = np.frombuffer(bytes(problem.head), np.uint8)
             self._data = _Data(self._put(head).value, *(self._put(problem.tables[k]).value for k in NAMES))
             self._states = self._room(state * self.walkers)
+            self._work = self._room(work * self.walkers)
             self._best = self._room(best * self.walkers)
             self._hot, self._cold, self._parent = (self._room(8 * self.walkers) for _ in range(3))
             seeds = np.random.default_rng(seed).integers(1, 2**32, self.walkers, np.uint32)
@@ -107,10 +140,10 @@ class Engine:
         where, size = array.ctypes.data, array.nbytes
         self._do("cuMemcpyDtoH_v2", ctypes.c_void_p(where), at, ctypes.c_size_t(size))
 
-    def _launch(self, name: str, threads: int, *args) -> None:
+    def _launch(self, name: str, walkers: int, *args) -> None:
         boxes = [ctypes.c_int(a) if isinstance(a, int) else a for a in args]
         pointers = (ctypes.c_void_p * len(boxes))(*(ctypes.addressof(b) for b in boxes))
-        blocks = -(-threads // BLOCK)
+        blocks = -(-walkers // PER_BLOCK)
         self._do("cuLaunchKernel", self._kernels[name], blocks, 1, 1, BLOCK, 1, 1, 0, None, pointers, None)
         self._do("cuCtxSynchronize")
 
@@ -121,7 +154,10 @@ class Engine:
     def run(self, steps: int, hot: np.ndarray, cold: np.ndarray) -> None:
         self._put(hot.astype(np.float64), self._hot)
         self._put(cold.astype(np.float64), self._cold)
-        self._launch("run", self.walkers, self._data, self._states, self._best, self._hot, self._cold, steps, self.walkers)
+        self._launch(
+            "run", self.walkers, self._data, self._states, self._work, self._best,
+            self._hot, self._cold, steps, self.walkers,
+        )  # fmt: skip
 
     def bests(self) -> np.ndarray:
         out = np.zeros(self.walkers, np.dtype(Best))

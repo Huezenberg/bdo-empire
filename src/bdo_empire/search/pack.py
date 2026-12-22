@@ -4,7 +4,7 @@ import ctypes
 
 import numpy as np
 
-MAXN, MAXT, MAXR, MAXG, MAXY, NEAR = 1100, 760, 40, 48, 6, 16
+MAXN, MAXT, MAXR, MAXG, MAXY, NEAR = 1100, 760, 40, 256, 8, 16
 NAMES = (
     "adj0", "adj", "cost", "allow", "tnode", "rnode", "rub", "rcost", "pt", "pairat",
     "prize", "yitem", "yqty", "target", "weight", "near", "thru",

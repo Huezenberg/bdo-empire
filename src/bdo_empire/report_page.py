@@ -60,6 +60,8 @@ def describe(result: dict) -> dict:
         "prata": result["value"],
         "nodes": result["nodes"],
         "folga": result["gap"],
+        "provado": result.get("provado", False),
+        "motor": result.get("motor"),
         "cp": result.get("cp"),
         "feito": result.get("feito"),
         "metas": [

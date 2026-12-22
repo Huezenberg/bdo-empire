@@ -139,6 +139,7 @@ def clean(saved: dict) -> dict:
             "time": saved["time"]
             if saved.get("time") in [t for _, t in empire_run.TIME_OPTIONS]
             else 900,
+            "motor": "nvidia" if saved.get("motor") == "nvidia" else "processador",
             "guardar": saved.get("guardar") is True,
             "cercas": saved.get("cercas") is not False,
             "viavel": {
@@ -329,6 +330,7 @@ def job(folder: Path) -> dict:
         "servidor": profile["servidor"],
         "recebe": 1.0 if plan["guardar"] else character.market_kept(profile),
         "limite": plan["time"],
+        "motor": plan["motor"],
         "viavel": {
             "fator": worth["fator"],
             "prata": viability.DEFAULTS["prata"],

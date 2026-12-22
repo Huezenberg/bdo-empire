@@ -11,9 +11,9 @@
 #define MAXN 1100   /* map nodes */
 #define MAXT 760    /* worker nodes */
 #define MAXR 40     /* towns */
-#define MAXG 48     /* goals */
+#define MAXG 256    /* goals */
 #define MAXL 60     /* longest road */
-#define MAXY 6      /* goal items of one pair */
+#define MAXY 8      /* goal items of one pair */
 #define MAXK 14     /* pairs touched by one move */
 #define NOBODY 255
 #define FAR 32000
