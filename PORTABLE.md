@@ -9,9 +9,9 @@ Baixe `bdo-empire-instalador.exe` na página de versões do GitHub e abra. Ele s
 instalar em `C:\Program Files\BDO Empire`, cria atalhos no Menu Iniciar e, se quiser,
 na Área de Trabalho, e aparece em "Apps instalados" para desinstalar.
 
-O instalador não tem assinatura digital, então o Windows pode mostrar
-"O Windows protegeu o computador": clique em **Mais informações** e depois em
-**Executar assim mesmo**.
+O instalador não tem assinatura digital, então o Windows ou o antivírus pode avisar.
+O [guia de instalação](https://github.com/Huezenberg/bdo-empire/blob/main/INSTALAR.md)
+mostra o que fazer em cada caso.
 
 ## A jornada
 
