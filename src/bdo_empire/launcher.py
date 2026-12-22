@@ -53,7 +53,7 @@ def selftest() -> None:
     from bdo_empire.search import nvidia, processor
 
     assert processor.LIBRARY.is_file(), "the processor's search is missing"
-    assert processor.LIBRARY.with_name("walk.ptx").is_file(), "the NVIDIA search is missing"
+    assert processor.LIBRARY.with_name("sweep.ptx").is_file(), "the NVIDIA search is missing"
     processor.ctypes.CDLL(str(processor.LIBRARY))
     print(nvidia.describe())
     model = highspy.Highs()

@@ -1,6 +1,6 @@
 """The search on an NVIDIA card, through the driver alone: no CUDA, PyTorch or compiler installed.
 
-The driver (nvcuda.dll) compiles walk.ptx for the card. Other makers have no nvcuda.dll.
+The driver (nvcuda.dll) compiles sweep.ptx for the card. Other makers have no nvcuda.dll.
 """
 
 import ctypes
@@ -11,9 +11,8 @@ import numpy as np
 
 from bdo_empire.search.pack import NAMES, Best, Problem
 
-BLOCK = 64
-PER_BLOCK = 2  # walkers, one for each warp of 32 threads
-PER_CORE = 32  # walkers for each multiprocessor: more of them aren't faster, only slower each
+LANES = 64  # threads that share each walker's work
+PER_CORE = 6  # walkers for each multiprocessor
 BLOCKING_SYNC = 4  # wait without spending a processor core
 
 
@@ -80,7 +79,8 @@ def describe() -> dict:
 class Engine:
     """Walkers on the card. Use it from one thread at a time, and close it."""
 
-    def __init__(self, problem: Problem, seed: int, walkers: int | None = None):
+    def __init__(self, problem: Problem, seed: int, walkers: int | None = None, lanes: int = LANES):
+        self.lanes = lanes
         self.name = card()["nome"]
         self.cuda = _driver()
         self._memory, self._context = [], ctypes.c_void_p()
@@ -90,12 +90,12 @@ class Engine:
         self._do("cuCtxCreate_v2", ctypes.byref(self._context), BLOCKING_SYNC, device)
         try:
             self.walkers = walkers or cores.value * PER_CORE
-            self._load((Path(__file__).parent / "walk.ptx").read_bytes())
-            sizes = np.zeros(3, np.int32)
+            self._load((Path(__file__).parent / "sweep.ptx").read_bytes())
+            sizes = np.zeros(4, np.int32)
             out = self._put(sizes)
             self._launch("sizes", 1, out)
             self._get(sizes, out)
-            state, work, best = map(int, sizes)
+            state, work, best, _ = map(int, sizes)
             if best != ctypes.sizeof(Best):
                 raise NoCard("o motor da NVIDIA não combina com este programa")
             head = np.frombuffer(bytes(problem.head), np.uint8)
@@ -147,8 +147,7 @@ class Engine:
     def _launch(self, name: str, walkers: int, *args) -> None:
         boxes = [ctypes.c_int(a) if isinstance(a, int) else a for a in args]
         pointers = (ctypes.c_void_p * len(boxes))(*(ctypes.addressof(b) for b in boxes))
-        blocks = -(-walkers // PER_BLOCK)
-        self._do("cuLaunchKernel", self._kernels[name], blocks, 1, 1, BLOCK, 1, 1, 0, None, pointers, None)
+        self._do("cuLaunchKernel", self._kernels[name], walkers, 1, 1, self.lanes, 1, 1, 0, None, pointers, None)
         self._do("cuCtxSynchronize")
 
     def follow(self, parents: np.ndarray) -> None:

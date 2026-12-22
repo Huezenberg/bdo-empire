@@ -19,7 +19,7 @@ class SearchTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("build_search", ROOT / "scripts/build_search.py")
         build = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(build)
-        ptx = (ROOT / "src/bdo_empire/search/walk.ptx").read_text(encoding="utf-8")
+        ptx = (ROOT / "src/bdo_empire/search/sweep.ptx").read_text(encoding="utf-8")
         self.assertEqual(ptx.split("\n")[0], f"// source {build.source_id()}")
 
     def test_without_nvidia_it_says_so(self):

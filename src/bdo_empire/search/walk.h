@@ -54,6 +54,7 @@ typedef struct {
   int head[4], tail[4];
   unsigned short keep[MAXK][MAXL];      /* roads to put back */
   unsigned short GL (*road)[MAXL];      /* the walker's */
+  unsigned int GL (*past)[MAXN];        /* only for sweep.h */
 } Work;
 
 FN unsigned int rnd(State GL *s) {
