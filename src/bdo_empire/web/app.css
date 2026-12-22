@@ -183,7 +183,7 @@ h3 { margin: 0 0 10px; font: 17px var(--display); color: var(--ivory); }
 #jornada-aberta { max-width: 1120px; }
 .caminho h1 { margin: 4px 0 14px; overflow-wrap: anywhere; }
 #etapas { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; border-block: 1px solid var(--gold-lo); }
-#etapas li { flex: 1 1 130px; }
+#etapas li { flex: 1 1 100px; }
 #etapas li + li { border-left: 1px solid var(--line); }
 #etapas button { display: flex; align-items: baseline; justify-content: center; gap: 10px; width: 100%; height: 44px; line-height: 44px; border: 0; background: none; color: var(--taupe); font: 16px/44px var(--body); }
 #etapas button span { font-family: var(--display); color: var(--gold-lo); }
@@ -286,6 +286,7 @@ button { cursor: pointer; }
   .venda { grid-template-columns: 1fr; max-width: 480px; }
   .duas-cercas, .mochila, .viavel { grid-template-columns: 1fr; }
   .mochila > .placa { position: static; }
+  .passo { bottom: -24px; }
   .ritmo { grid-template-columns: 40px minmax(0, 1fr) 180px; }
   .barra-ritmo { grid-column: 2 / -1; }
 }

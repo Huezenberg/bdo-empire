@@ -37,8 +37,10 @@ def br(n: float, places: int = 0) -> str:
 
 def _reason(why: dict, factor: float, silver: float) -> str:
     if why["escasso"]:
+        # 2.04 must not read as "2,0 times, and the limit is 2,0"
+        digits = 1 if round(why["vezes"], 1) > factor else 2
         return (
-            f"Cada unidade custa {br(why['vezes'], 1)} vezes o CP típico desse item. "
+            f"Cada unidade custa {br(why['vezes'], digits)} vezes o CP típico desse item. "
             f"O limite escolhido é {br(factor, 1)}."
         )
     if not why["prata_cp_outros"]:
