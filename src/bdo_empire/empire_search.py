@@ -30,6 +30,7 @@ from bdo_empire.optimize_highspy import (
 from bdo_empire.solver_highspy import SolverController
 
 HUNT_SHARE = 0.3  # of the time, before the exact engines start
+WALL_SHARE = 0.1  # of the proof's time, to strengthen the model
 PIECE_SECONDS = 20.0
 LEAST = 1e-4  # millions of silver a day: a better empire by less than this is the same one
 CPU, NVIDIA = "processador", "nvidia"
@@ -220,11 +221,18 @@ def _polish(G, model: Highs, vars: dict, top: Top, end: float, stop, big: int) -
             big = max(int(big * 0.85), 40)
 
 
-def _prove(model: Highs, top: Top, seconds: float, stop, out: dict) -> None:
+def _prove(G, model: Highs, vars: dict, top: Top, seconds: float, stop, out: dict) -> None:
     """HiGHS on the whole map, given the others' empires as they come."""
+    from bdo_empire.search.walls import add_walls
+
+    began = time.monotonic()
     h = _copy(model)
     h.setOptionValue("threads", 1)
-    h.setOptionValue("time_limit", seconds)
+    try:
+        print(f"Regras a mais para a prova: {add_walls(h, G, vars, seconds * WALL_SHARE, stop)}")
+    except OSError as e:
+        print(f"A prova seguiu sem as regras a mais ({e}).")
+    h.setOptionValue("time_limit", max(seconds - (time.monotonic() - began), 1.0))
     h.setOptionValue("mip_rel_gap", 0.0)
     h.setOptionValue("mip_abs_gap", LEAST)
     given = top.value
@@ -294,7 +302,7 @@ def search(G, model: Highs, vars: dict, config: dict, controller: SolverControll
     left = end - time.monotonic()
     if left > 2 and not stop():
         def prove():
-            _prove(model, top, left, stop, out)
+            _prove(G, model, vars, top, left, stop, out)
             if out["provado"]:
                 done.stop()
 

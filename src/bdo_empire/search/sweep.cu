@@ -28,13 +28,13 @@ __device__ static unsigned int reduce_or(Room *m, unsigned int x) {
 __device__ static int reduce_best(Room *m, float v, int p, int *at) {
   if (LANE == 0) m->top = 0;
   SYNC;
-  if (p >= 0) atomicMax(&m->top, (unsigned long long)__float_as_uint(v) << 32 | (unsigned int)(*at << 20 | p));
+  if (p >= 0) atomicMax(&m->top, (unsigned long long)__float_as_uint(v) << 32 | (unsigned int)*at << 16 | (unsigned int)p);
   SYNC;
   unsigned long long x = m->top;
   SYNC;
   if (!x) return -1;
-  *at = (int)(x >> 20 & 0xfff);
-  return (int)(x & 0xfffff);
+  *at = (int)(x >> 16 & 0xffff);
+  return (int)(x & 0xffff);
 }
 FN void copy(int *to, const int *from, int many) {
 #pragma unroll 1

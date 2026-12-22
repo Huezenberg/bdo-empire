@@ -4,6 +4,7 @@
 #define EXP expf
 #define LOG logf
 #include "walk.h"
+#include "cut.h"
 #ifdef _WIN32
 #define API __declspec(dllexport)
 #else
@@ -21,4 +22,9 @@ API void follow(Walker *s, Best *b, const Walker *from) {
 API void run(const Data *d, Walker *s, Work *w, Best *b, int steps, double hot, double cold) {
   w->road = s->road;
   walk(d, &s->s, w, b, steps, hot, cold);
+}
+API int water(void) { return (int)sizeof(Water); }
+API int wall(int n, const int *adj0, const int *adj, const int *back, const double *open, const unsigned char *can,
+             int from, int town, double need, int *out, double *flow, Water *w) {
+  return adj0[n] > ROADS ? 0 : find_wall(n, adj0, adj, back, open, can, from, town, need, out, flow, w);
 }

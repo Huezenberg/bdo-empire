@@ -11,8 +11,8 @@ import numpy as np
 
 from bdo_empire.search.pack import NAMES, Best, Problem
 
-LANES = 64  # threads that share each walker's work
-PER_CORE = 6  # walkers for each multiprocessor
+LANES = 128  # threads that share each walker's work
+PER_CORE = 4  # walkers for each multiprocessor
 BLOCKING_SYNC = 4  # wait without spending a processor core
 
 
