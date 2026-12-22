@@ -6,7 +6,7 @@ import numpy as np
 
 MAXN, MAXT, MAXR, MAXG, MAXY, NEAR = 1100, 760, 40, 48, 6, 16
 NAMES = (
-    "adj0", "adj", "cost", "allow", "tnode", "rnode", "rub", "rcost", "p0", "pt",
+    "adj0", "adj", "cost", "allow", "tnode", "rnode", "rub", "rcost", "pt", "pairat",
     "prize", "yitem", "yqty", "target", "weight", "near", "thru",
 )  # fmt: skip
 
@@ -61,10 +61,10 @@ class Problem:
             steps = G[r]["capacity_cost"]
             rcost[k] = [steps[min(c, len(steps) - 1)] for c in range(64)]
 
-        self.pairs, p0 = [], [0]
-        for r in towns:
-            self.pairs += [(t, r) for t in terminals if r in G[t]["prizes"]]
-            p0.append(len(self.pairs))
+        self.pairs = [(t, r) for r in towns for t in terminals if r in G[t]["prizes"]]
+        pairat = np.full((len(nodes), MAXR), -1, np.int32)
+        for p, (t, r) in enumerate(self.pairs):
+            pairat[at[t], town_at[r]] = p
         slot = {t: k for k, t in enumerate(terminals)}
         yitem = np.full((len(self.pairs), MAXY), -1, np.int32)
         yqty = np.zeros((len(self.pairs), MAXY), np.float64)
@@ -85,8 +85,8 @@ class Problem:
             "rnode": np.array([at[r] for r in towns], np.int32),
             "rub": np.array([G[r]["ub"] for r in towns], np.int32),
             "rcost": rcost.ravel(),
-            "p0": np.array(p0, np.int32),
             "pt": np.array([slot[t] for t, _ in self.pairs], np.int32),
+            "pairat": pairat.ravel(),
             "prize": np.array([G[t]["prizes"][r] / 1e6 for t, r in self.pairs], np.float64),
             "yitem": yitem.ravel(),
             "yqty": yqty.ravel(),
@@ -132,7 +132,7 @@ class Problem:
         taken = [(t, best.pair[t]) for t in range(head.t) if best.pair[t] >= 0]
         load, got, worth, known = [0] * head.r, [0.0] * head.g, 0.0, {}
         for t, p in taken:
-            r = int(np.searchsorted(tab["p0"], p, "right")) - 1
+            r = int(np.flatnonzero(tab["pairat"] == p)[0]) % MAXR
             if tab["pt"][p] != t or int(tab["tnode"][t]) not in self._reach(r, used, known):
                 raise ValueError("a node without a road to its town")
             load[r] += 1

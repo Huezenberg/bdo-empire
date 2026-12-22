@@ -25,7 +25,7 @@ typedef struct {
   const GL int *cost;                  /* CP of a node */
   const GL unsigned long long *allow;  /* towns that may cross a node */
   const GL int *tnode, *rnode, *rub, *rcost; /* rcost[r * 64 + workers] */
-  const GL int *p0, *pt;               /* pairs of each town: p0[r]..p0[r+1] */
+  const GL int *pt, *pairat;           /* node of a pair; pair of [node * MAXR + town], or -1 */
   const GL double *prize;
   const GL int *yitem;                 /* pair * MAXY, -1 ends */
   const GL double *yqty;
@@ -43,14 +43,16 @@ typedef struct {
   unsigned char town[MAXT];
   int pair[MAXT];
   unsigned char len[MAXT];
-  unsigned short road[MAXT][MAXL];
 } State;
+
+typedef struct { State s; unsigned short road[MAXT][MAXL]; } Walker;
 
 typedef struct {
   short dist[MAXN];
-  short from[MAXN], queue[4][MAXN * 2];
+  short from[MAXN], queue[4][MAXN * 2], seen[MAXN];  /* dist is FAR between uses */
   int head[4], tail[4];
   unsigned short keep[MAXK][MAXL];      /* roads to put back */
+  unsigned short GL (*road)[MAXL];      /* the walker's */
 } Work;
 
 FN unsigned int rnd(State GL *s) {
@@ -79,48 +81,21 @@ FN double score(const Data *d, const State GL *s) {
   return v;
 }
 
-FN void take_out(const Data *d, State GL *s, int t) {
+FN void take_out(const Data *d, State GL *s, const Work GL *w, int t) {
   int r = s->town[t], p = s->pair[t];
   s->cp -= lodging(d, r, s->load[r]) - lodging(d, r, s->load[r] - 1);
   s->load[r]--; s->count--; s->town[t] = NOBODY;
   s->money -= d->prize[p];
   for (int k = 0; k < MAXY && d->yitem[p * MAXY + k] >= 0; k++) s->got[d->yitem[p * MAXY + k]] -= d->yqty[p * MAXY + k];
-  for (int i = 0; i < s->len[t]; i++) { int n = s->road[t][i]; if (--s->use[n] == 0) s->cp -= d->cost[n]; }
+  for (int i = 0; i < s->len[t]; i++) { int n = w->road[t][i]; if (--s->use[n] == 0) s->cp -= d->cost[n]; }
 }
-/* the road is already in s->road[t] */
-FN void put_in(const Data *d, State GL *s, int t, int p, int r) {
+/* the road is already in w->road[t] */
+FN void put_in(const Data *d, State GL *s, const Work GL *w, int t, int p, int r) {
   s->cp += lodging(d, r, s->load[r] + 1) - lodging(d, r, s->load[r]);
   s->load[r]++; s->count++; s->town[t] = (unsigned char)r; s->pair[t] = p;
   s->money += d->prize[p];
   for (int k = 0; k < MAXY && d->yitem[p * MAXY + k] >= 0; k++) s->got[d->yitem[p * MAXY + k]] += d->yqty[p * MAXY + k];
-  for (int i = 0; i < s->len[t]; i++) { int n = s->road[t][i]; if (s->use[n]++ == 0) s->cp += d->cost[n]; }
-}
-
-/* CP still to pay from town r to every node, up to `limit`. Costs are 0..3, so four queues do. */
-FN void roads(const Data *d, const State GL *s, Work GL *w, int r, int limit) {
-  int start = d->rnode[r]; unsigned long long bit = 1ull << r;
-  for (int i = 0; i < d->h->n; i++) w->dist[i] = FAR;
-  for (int q = 0; q < 4; q++) w->head[q] = w->tail[q] = 0;
-  w->dist[start] = s->use[start] ? 0 : d->cost[start]; w->from[start] = -1;
-  int level = w->dist[start], idle = 0;
-  w->queue[level & 3][0] = (short)start; w->tail[level & 3] = 1;
-  while (idle < 4 && level <= limit) {
-    int q = level & 3;
-    if (w->head[q] == w->tail[q]) { w->head[q] = w->tail[q] = 0; level++; idle++; continue; }
-    idle = 0;
-    int i = w->queue[q][w->head[q]++];
-    if (w->dist[i] != level || (i != start && !d->thru[i])) continue;
-    for (int k = d->adj0[i]; k < d->adj0[i + 1]; k++) {
-      int j = d->adj[k];
-      if (!(d->allow[j] & bit)) continue;
-      int nd = level + (s->use[j] ? 0 : d->cost[j]);
-      if (nd < w->dist[j] && nd <= limit) {
-        int z = nd & 3;
-        if (w->tail[z] >= MAXN * 2) continue;
-        w->dist[j] = nd; w->from[j] = (short)i; w->queue[z][w->tail[z]++] = (short)j;
-      }
-    }
-  }
+  for (int i = 0; i < s->len[t]; i++) { int n = w->road[t][i]; if (s->use[n]++ == 0) s->cp += d->cost[n]; }
 }
 
 FN float gain(const Data *d, const State GL *s, int p) {
@@ -132,31 +107,51 @@ FN float gain(const Data *d, const State GL *s, int p) {
   return (float)v;
 }
 
-/* Put in the pair of town r that pays best for its CP, a little at random. Returns its node or -1. */
+/* Put in the pair of town r that pays best for its CP, a little at random. Returns its node or -1.
+ *
+ * Walks out from the town by CP still to pay, never further than the CP left, and judges each
+ * worker node as it gets there. Costs are 0..3, so four queues do. */
 FN int add_one(const Data *d, State GL *s, Work GL *w, int r, float noise, const int *tabu, int ntabu) {
   if (s->load[r] >= d->rub[r]) return -1;
   int bed = lodging(d, r, s->load[r] + 1) - lodging(d, r, s->load[r]);
   int left = d->h->budget - s->cp - bed;
-  if (left < 0) return -1;
-  roads(d, s, w, r, left);
-  int best = -1; float most = 0;
-  for (int p = d->p0[r]; p < d->p0[r + 1]; p++) {
-    int t = d->pt[p];
-    if (s->town[t] != NOBODY) continue;
-    int cp = w->dist[d->tnode[t]];
-    if (cp > left) continue;
-    int bad = 0;
-    for (int k = 0; k < ntabu; k++) bad |= tabu[k] == p;
-    if (bad) continue;
-    float v = gain(d, s, p) / (cp + bed + 0.3f) * (1.0f + noise * (unit(s) - 0.5f));
-    if (v > most) { most = v; best = p; }
+  int start = d->rnode[r], level = s->use[start] ? 0 : d->cost[start];
+  if (left < level) return -1;
+  unsigned long long bit = 1ull << r;
+  int best = -1, seen = 0, idle = 0; float most = 0;
+  for (int q = 0; q < 4; q++) w->head[q] = w->tail[q] = 0;
+  w->dist[start] = (short)level; w->from[start] = -1; w->seen[seen++] = (short)start;
+  w->queue[level & 3][0] = (short)start; w->tail[level & 3] = 1;
+  while (idle < 4 && level <= left) {
+    int q = level & 3;
+    if (w->head[q] == w->tail[q]) { w->head[q] = w->tail[q] = 0; level++; idle++; continue; }
+    idle = 0;
+    int i = w->queue[q][w->head[q]++];
+    if (w->dist[i] != level) continue;
+    int p = d->pairat[i * MAXR + r];
+    if (p >= 0 && s->town[d->pt[p]] == NOBODY) {
+      int bad = 0;
+      for (int k = 0; k < ntabu; k++) bad |= tabu[k] == p;
+      float v = gain(d, s, p) / (level + bed + 0.3f) * (1.0f + noise * (unit(s) - 0.5f));
+      if (!bad && v > most) { most = v; best = p; }
+    }
+    if (i != start && !d->thru[i]) continue;
+    for (int k = d->adj0[i]; k < d->adj0[i + 1]; k++) {
+      int j = d->adj[k], nd = level + (s->use[j] ? 0 : d->cost[j]);
+      if (nd >= w->dist[j] || nd > left || !(d->allow[j] & bit)) continue;
+      int z = nd & 3;
+      if (w->tail[z] >= MAXN * 2) continue;
+      if (w->dist[j] == FAR) w->seen[seen++] = (short)j;
+      w->dist[j] = (short)nd; w->from[j] = (short)i; w->queue[z][w->tail[z]++] = (short)j;
+    }
   }
+  while (seen) w->dist[w->seen[--seen]] = FAR;
   if (best < 0) return -1;
   int t = d->pt[best], n = d->tnode[t], len = 0;
-  while (n >= 0 && len < MAXL) { s->road[t][len++] = (unsigned short)n; n = w->from[n]; }
+  while (n >= 0 && len < MAXL) { w->road[t][len++] = (unsigned short)n; n = w->from[n]; }
   if (n >= 0) return -1;
   s->len[t] = (unsigned char)len;
-  put_in(d, s, t, best, r);
+  put_in(d, s, w, t, best, r);
   return t;
 }
 
@@ -172,10 +167,10 @@ FN void move(const Data *d, State GL *s, Work GL *w, double heat, double *now) {
       int t = tries == 0 ? t0 : around ? d->near[t0 * 16 + (rnd(s) & 15)] : (int)(unit(s) * d->h->t);
       if (s->town[t] == NOBODY) continue;
       kr[nout] = s->town[t]; kp[nout] = s->pair[t]; kl[nout] = s->len[t];
-      for (int i = 0; i < kl[nout]; i++) w->keep[nout][i] = s->road[t][i];
+      for (int i = 0; i < kl[nout]; i++) w->keep[nout][i] = w->road[t][i];
       out[nout] = t; tabu[nout] = s->pair[t]; nout++;
       if (nt < 4) towns[nt++] = s->town[t];
-      take_out(d, s, t);
+      take_out(d, s, w, t);
     }
   }
   int ban = (rnd(s) & 3) ? 1 : nout;  /* at least the first one has to change */
@@ -187,11 +182,11 @@ FN void move(const Data *d, State GL *s, Work GL *w, double heat, double *now) {
   }
   double v = score(d, s), diff = v - *now;
   if (diff >= 0 || unit(s) < EXP((float)(diff / heat))) { *now = v; return; }
-  while (nin) take_out(d, s, in[--nin]);
+  while (nin) take_out(d, s, w, in[--nin]);
   while (nout) {
     nout--; int t = out[nout]; s->len[t] = (unsigned char)kl[nout];
-    for (int i = 0; i < kl[nout]; i++) s->road[t][i] = w->keep[nout][i];
-    put_in(d, s, t, kp[nout], kr[nout]);
+    for (int i = 0; i < kl[nout]; i++) w->road[t][i] = w->keep[nout][i];
+    put_in(d, s, w, t, kp[nout], kr[nout]);
   }
 }
 
@@ -216,6 +211,7 @@ FN void bring(const Data *d, const State GL *s, double v, Best GL *b) {
 /* `steps` moves, cooling from `hot` to `cold`. */
 FN void walk(const Data *d, State GL *s, Work GL *w, Best GL *b, int steps, double hot, double cold) {
   double now = score(d, s), heat = hot, fall = EXP((float)(LOG((float)(cold / hot)) / steps));
+  for (int i = 0; i < MAXN; i++) w->dist[i] = FAR;
   for (int k = 0; k < steps; k++, heat *= fall) {
     double before = now;
     move(d, s, w, heat, &now);

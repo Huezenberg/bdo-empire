@@ -10,14 +10,15 @@
 #define API
 #endif
 
-API void sizes(int *out) { out[0] = sizeof(State); out[1] = sizeof(Work); out[2] = sizeof(Best); }
-API void start(const Data *d, State *s, Best *b, unsigned int seed) { clear(d, s, seed); b->score = -1e300; }
+API void sizes(int *out) { out[0] = sizeof(Walker); out[1] = sizeof(Work); out[2] = sizeof(Best); }
+API void start(const Data *d, Walker *s, Best *b, unsigned int seed) { clear(d, &s->s, seed); b->score = -1e300; }
 /* all but the dice, which come first */
-API void follow(State *s, Best *b, const State *from) {
+API void follow(Walker *s, Best *b, const Walker *from) {
   b->score = -1e300;
   if (s == from) return;
-  memcpy((char *)s + sizeof(s->rng), (const char *)from + sizeof(s->rng), sizeof(State) - sizeof(s->rng));
+  memcpy((char *)s + sizeof(s->s.rng), (const char *)from + sizeof(s->s.rng), sizeof(Walker) - sizeof(s->s.rng));
 }
-API void run(const Data *d, State *s, Work *w, Best *b, int steps, double hot, double cold) {
-  walk(d, s, w, b, steps, hot, cold);
+API void run(const Data *d, Walker *s, Work *w, Best *b, int steps, double hot, double cold) {
+  w->road = s->road;
+  walk(d, &s->s, w, b, steps, hot, cold);
 }
