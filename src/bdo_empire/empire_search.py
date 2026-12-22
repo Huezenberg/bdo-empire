@@ -32,6 +32,7 @@ from bdo_empire.solver_highspy import SolverController
 HUNT_SHARE = 0.3  # of the time, before the exact engines start
 WALL_SHARE = 0.1  # of the proof's time, to strengthen the model
 PIECE_SECONDS = 20.0
+GRACE = 2.0  # seconds after the end; HiGHS can take much longer than that to notice it
 LEAST = 1e-4  # millions of silver a day: a better empire by less than this is the same one
 CPU, NVIDIA = "processador", "nvidia"
 
@@ -251,13 +252,18 @@ def _prove(G, model: Highs, vars: dict, top: Top, seconds: float, stop, out: dic
             given = value
             e.data_in.setSolution(columns)
 
+    def watch(e):
+        out["limite"] = min(out["limite"], e.data_out.mip_dual_bound)
+        if stop():
+            e.interrupt()
+
     h.enableCallbacks()
-    h.cbMipInterrupt.subscribe(lambda e: e.interrupt() if stop() else None)
+    h.cbMipInterrupt.subscribe(watch)
     h.cbMipImprovingSolution.subscribe(improving)
     h.cbMipUserSolution.subscribe(share)
     h.run()
     info = h.getInfo()
-    out["limite"] = info.mip_dual_bound
+    out["limite"] = min(out["limite"], info.mip_dual_bound)
     out["provado"] = h.getModelStatus() == HighsModelStatus.kOptimal
     if info.primal_solution_status == 2:
         top.offer(info.objective_function_value, np.array(h.getSolution().col_value))
@@ -285,11 +291,11 @@ def search(G, model: Highs, vars: dict, config: dict, controller: SolverControll
     def halt():
         return stop() or done.is_interrupted()
 
-    worked = []
+    worked = [engine.name for engine in engines]
 
     def work(engine, seconds):
-        if _hunt(engine, problem, model, vars, top, seconds, halt):
-            worked.append(engine.name)
+        if not _hunt(engine, problem, model, vars, top, seconds, halt):
+            worked.remove(engine.name)
 
     card = None
     for engine in engines:
@@ -300,6 +306,7 @@ def search(G, model: Highs, vars: dict, config: dict, controller: SolverControll
             card.start()
 
     left = end - time.monotonic()
+    helpers = [card] if card else []
     if left > 2 and not stop():
         def prove():
             _prove(G, model, vars, top, left, stop, out)
@@ -316,21 +323,25 @@ def search(G, model: Highs, vars: dict, config: dict, controller: SolverControll
         ]
         for t in polishers:
             t.start()
-        for t in (*polishers, prover):
-            t.join()
-    if card:
-        card.join()
+        helpers += [*polishers, prover]
+    while any(t.is_alive() for t in helpers) and time.monotonic() < end + GRACE:
+        time.sleep(0.1)
+    top.on_improve = None  # who is late speaks to nobody
+    done.stop()
+    out = dict(out)
     out["motor"] = " + ".join(sorted(worked, key=lambda name: name != CPU)) or "HiGHS"
 
     final = model
     final.setOptionValue("output_flag", False)
-    if top.columns is not None:
-        n = len(top.columns)
+    with top.lock:
+        best = top.columns
+    if best is not None:
+        n = len(best)
         x, xtr = _choices(vars)
         columns = np.array([*x.values(), *xtr.values()], np.int32)
-        kept = np.round(top.columns[columns])
+        kept = np.round(best[columns])
         _set(final, columns, kept, kept)
-        final.setSolution(n, np.arange(n, dtype=np.int32), top.columns)
+        final.setSolution(n, np.arange(n, dtype=np.int32), best)
         final.setOptionValue("time_limit", 60.0)
         final.run()
     return final, out

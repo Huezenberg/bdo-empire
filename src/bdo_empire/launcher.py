@@ -11,6 +11,7 @@
 """
 
 import multiprocessing
+import os
 import sys
 
 
@@ -66,7 +67,6 @@ def selftest() -> None:
 def run() -> None:
     # Required for the multiprocessing pool (node value generation) in a frozen Windows exe.
     multiprocessing.freeze_support()
-    import os
 
     # windowed build: no console, so print() would fail on None streams
     if sys.stdout is None:
@@ -100,7 +100,8 @@ def run() -> None:
 
         from bdo_empire.optimize_job import run as optimize
 
-        sys.exit(optimize(Path(sys.argv[2]), json.loads(sys.argv[3])))
+        # everything is saved; a search still winding down must not hold or break the exit
+        os._exit(optimize(Path(sys.argv[2]), json.loads(sys.argv[3])))
     else:
         from bdo_empire.app import main
 

@@ -72,8 +72,9 @@ cidades de uma vez. Num Ryzen 7 9800X3D com uma RTX 4060 Ti livre, ela fez cerca
 mais dessas passadas por segundo do que o processador. Com o jogo ocupando a placa, ela faz
 menos do que o processador. Por isso a opção compensa mais com o jogo fechado ou minimizado.
 
-O resultado diz a qualidade provada: "No mínimo 98%" quer dizer que nenhum império com essas
-metas e esse CP passa dele em mais de 2%, contando as metas antes da prata. O programa
+O resultado diz a qualidade provada. Com as metas cumpridas, "No mínimo 99%" quer dizer que
+nenhum império com essas metas e esse CP rende mais de 1% de prata além dele. Com metas ainda
+incompletas, a conta junta tudo, e as metas pesam muito mais do que a prata. O programa
 considera, para cada node, as 6 cidades que melhor pagam e as 7 mais próximas.
 
 ## Cercas

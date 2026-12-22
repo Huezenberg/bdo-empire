@@ -82,6 +82,11 @@ class QualityTest(unittest.TestCase):
         self.assertEqual(empire_run.distance(50.0, searched), 0.0)
         self.assertIsNone(empire_run.distance(20.0, searched | {"limite": float("inf")}))
 
+    def test_silver_is_judged_alone_once_the_goals_are_met(self):
+        searched = {"metas": 1e7, "limite": 800.0}
+        self.assertAlmostEqual(empire_run.silver_distance(760.0, 760.0, searched), 0.05)
+        self.assertIsNone(empire_run.silver_distance(-2e6, 760.0, searched))
+
 
 if __name__ == "__main__":
     unittest.main()

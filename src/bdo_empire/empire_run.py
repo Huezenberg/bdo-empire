@@ -199,6 +199,9 @@ def scarce_items(region: str, wanted: dict[int, float]) -> set[int]:
     return {i for i in short if not npc[str(i)]["npc"]}
 
 
+MET = 0.001  # goals missed by less than this share count as met, as in the report
+
+
 def distance(value: float, searched: dict) -> float | None:
     """Share of the best empire possible that this one may lack, at most, by HiGHS's proof.
 
@@ -211,6 +214,18 @@ def distance(value: float, searched: dict) -> float | None:
     nothing = -searched["metas"]
     most = searched["limite"] - nothing
     return min(max(searched["limite"] - value, 0.0) / most, 1.0) if most > 0 else 0.0
+
+
+def silver_distance(value: float, silver: float, searched: dict) -> float | None:
+    """Share of the best silver possible that this empire may lack, when it already meets the goals.
+
+    The goals weigh thousands of times more than silver, so `distance` alone would look perfect.
+    `silver` is in millions a day, as `value`. None without a proof or with goals still to meet.
+    """
+    if not isfinite(searched["limite"]) or silver - value > MET * searched["metas"]:
+        return None
+    lack = max(searched["limite"] - value, 0.0)
+    return lack / (silver + lack) if silver + lack > 0 else 0.0
 
 
 def run(
@@ -326,6 +341,7 @@ def run(
         "value": silver_day,
         "objective": info.objective_function_value,
         "gap": 0.0 if searched["provado"] else distance(info.objective_function_value, searched),
+        "gap_prata": silver_distance(info.objective_function_value, silver_day / 1e6, searched),
         "provado": searched["provado"],
         "motor": searched["motor"],
         "seconds": time.time() - t0,
