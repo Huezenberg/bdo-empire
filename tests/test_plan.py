@@ -75,6 +75,7 @@ class PlanTest(unittest.TestCase):
                 mock.patch.object(fences, "_needs", return_value=([need], set())),
                 mock.patch.object(fences, "_stock", return_value={}),
                 mock.patch("bdo_empire.shopping.npc_prices", return_value=npc),
+                mock.patch.object(journey_plan, "name", side_effect=str),  # no network in tests
             ):
                 plan = fences.plan({"cercas": {"abundancia": 1}, "receitas": {str(item): 5}})
             self.assertEqual(bool(plan["npc"]), sold)
