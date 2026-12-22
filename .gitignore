@@ -163,3 +163,4 @@ cython_debug/
 installer/*.ico
 output/
 src/bdo_empire/workerman/
+installer/version.txt

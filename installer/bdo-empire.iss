@@ -13,6 +13,11 @@ AppName=BDO Empire
 AppVersion={#AppVersion}
 AppVerName=BDO Empire {#AppVersion}
 AppPublisher=Huezenberg
+AppPublisherURL=https://github.com/Huezenberg/bdo-empire
+VersionInfoVersion={#AppVersion}
+VersionInfoCompany=Huezenberg
+VersionInfoProductName=BDO Empire
+VersionInfoDescription=Instalador do BDO Empire
 ; Program Files by default; everything the app writes stays in subfolders made writable below
 DefaultDirName={autopf}\BDO Empire
 DefaultGroupName=BDO Empire

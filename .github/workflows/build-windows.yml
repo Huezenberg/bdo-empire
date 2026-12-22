@@ -11,6 +11,7 @@ permissions:
   contents: write
 
 env:
+  APP_VERSION: 2.0.${{ github.run_number }}
   # prebuilt wasm node router used by Workerman (public domain), pinned
   NODEROUTER_ZIP: https://raw.githubusercontent.com/Thell/bdo-noderouter/d562a96b57d12916bcd56b267920d3bb9f75339d/pkg.zip
 
@@ -55,7 +56,10 @@ jobs:
       - name: Install dependencies
         run: |
           uv sync --frozen
-          uv pip install pyinstaller
+          uv pip install --no-binary pyinstaller pyinstaller==6.22.3
+        env:
+          # our own launcher instead of the prebuilt one every PyInstaller program shares
+          PYINSTALLER_COMPILE_BOOTLOADER: "1"
 
       - name: Test saved progress
         run: uv run python -m unittest discover tests
@@ -67,10 +71,15 @@ jobs:
         env:
           PYTHONPATH: src
 
+      - name: Write version details
+        run: uv run python installer/version_info.py ${{ env.APP_VERSION }} installer/version.txt
+
       - name: Build app (one folder, Python and everything inside)
         run: >
           uv run pyinstaller --noconfirm --onedir --windowed --name "BDO Empire"
           --icon installer/logo.ico
+          --version-file installer/version.txt
+          --noupx
           --paths src
           --add-data "src/bdo_empire/data;bdo_empire/data"
           --add-data "src/bdo_empire/assets;bdo_empire/assets"
@@ -115,9 +124,12 @@ jobs:
             choco install innosetup -y --no-progress
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-          $version = "2.0.${{ github.run_number }}"
-          & $iscc "/DAppVersion=$version" installer/bdo-empire.iss
+          & $iscc "/DAppVersion=$env:APP_VERSION" installer/bdo-empire.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Scan with Microsoft Defender
+        shell: pwsh
+        run: ./installer/defender-scan.ps1 -Paths "output/bdo-empire-instalador.exe", "bdo-empire-windows.zip", "dist/BDO Empire"
 
       - name: Test installer (silent install to Program Files, selftest, uninstall)
         shell: pwsh
@@ -146,6 +158,11 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then TAG=latest; fi
+          SHA=$(sha256sum output/bdo-empire-instalador.exe | cut -d' ' -f1)
           gh release delete "$TAG" --yes --cleanup-tag || true
           gh release create "$TAG" output/bdo-empire-instalador.exe bdo-empire-windows.zip --target "$GITHUB_SHA" \
-            --title "BDO Empire ($TAG)" --notes "Build of ${GITHUB_SHA}. Para instalar: baixe bdo-empire-instalador.exe e abra. Versão portátil: bdo-empire-windows.zip (descompacte e abra BDO Empire.exe)."
+            --title "BDO Empire $APP_VERSION ($TAG)" --notes "Baixe **bdo-empire-instalador.exe** e abra. Se o Windows ou o antivírus avisar, siga o [guia de instalação](https://github.com/Huezenberg/bdo-empire/blob/main/INSTALAR.md).
+
+          SHA256 do instalador: \`$SHA\`
+
+          Versão portátil: bdo-empire-windows.zip. Descompacte tudo antes de abrir BDO Empire.exe. Código: ${GITHUB_SHA}."
