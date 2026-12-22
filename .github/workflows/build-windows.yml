@@ -98,6 +98,7 @@ jobs:
           --hidden-import clr
           --hidden-import bdo_empire.app
           --hidden-import bdo_empire.character
+          --hidden-import bdo_empire.journeys
           --hidden-import bdo_empire.main
           --hidden-import bdo_empire.wizard
           --hidden-import bdo_empire.wizard_data
@@ -129,7 +130,7 @@ jobs:
           if (-not $p.WaitForExit(280000)) { $p.Kill(); Write-Host "the window did not close" }
           if (Test-Path $log) { Get-Content $log }
           if (-not $p.HasExited -or $p.ExitCode -ne 0) { throw "window test failed: $($p.ExitCode)" }
-          Remove-Item -Recurse -Force "dist/BDO Empire/bdo-empire-data", "dist/BDO Empire/planos" -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force "dist/BDO Empire/bdo-empire-data" -ErrorAction SilentlyContinue
 
       - name: Get the WebView2 installer
         shell: pwsh

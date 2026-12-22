@@ -61,7 +61,6 @@ main { flex: 1; min-width: 0; position: relative; }
   linear-gradient(var(--c) 0 0) calc(100% - 4px) calc(100% - 4px) / 14px 1px, linear-gradient(var(--c) 0 0) calc(100% - 4px) calc(100% - 4px) / 1px 14px,
   var(--panel); background-repeat: no-repeat; }
 .placa h2 { margin-bottom: 12px; }
-#venda { margin-bottom: 10px; }
 dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-variant-numeric: tabular-nums; }
 dt { color: var(--taupe); }
 dd { text-align: right; white-space: nowrap; }
@@ -70,6 +69,52 @@ dl .total dt { color: var(--ivory); }
 dl .total dd { font-size: 21px; font-weight: 600; color: var(--gold-hi); }
 .ganho { color: var(--gain); } .perda { color: var(--loss); }
 .vazio { color: var(--taupe); }
+
+dl .negativo dd { color: var(--loss) !important; }
+
+/* Início */
+.texto { max-width: 760px; }
+.texto > section { margin-top: 36px; }
+.texto h2, .convite h2 { margin-bottom: 10px; }
+.texto p, .texto li { max-width: 68ch; }
+.boas-vindas { display: flex; gap: 28px; align-items: center; }
+.boas-vindas img { flex: none; }
+.boas-vindas h1 { margin-bottom: 8px; }
+a { color: var(--gold-hi); text-underline-offset: 3px; }
+a:hover { color: var(--ivory); }
+.passos { margin: 0; padding-left: 22px; }
+.passos li, .ligacoes li { padding: 4px 0; }
+.passos li::marker { color: var(--gold); font-family: var(--display); }
+.ligacoes { padding-left: 20px; }
+.texto .contato { margin-top: 12px; max-width: none; }
+.contato button { margin-left: 6px; }
+#copiado { color: var(--gain); }
+.creditos { margin: 14px 0; }
+.creditos > div { display: grid; grid-template-columns: 240px 1fr; gap: 24px; padding: 12px 0; border-top: 1px solid var(--line); }
+.creditos dt { color: var(--ivory); }
+.creditos dd { text-align: left; white-space: normal; color: var(--taupe); }
+.nota { color: var(--taupe); font-size: 14px; }
+
+/* Lucro líquido */
+.venda { display: grid; grid-template-columns: 300px minmax(300px, 420px); gap: 40px; align-items: start; }
+.venda form { display: grid; gap: 18px; }
+
+/* Jornadas */
+.com-acoes { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; max-width: 920px; margin-bottom: 8px; }
+.acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.acoes label { margin: 0; }
+.acoes select { width: auto; max-width: 340px; height: 36px; }
+#jornadas { display: grid; gap: 14px; max-width: 920px; padding: 0; list-style: none; }
+.jornada { display: grid; gap: 14px; }
+.jornada h2 { margin-bottom: 4px; overflow-wrap: anywhere; }
+.jornada p { color: var(--taupe); }
+#sem-jornada { margin-top: 4vh; }
+dialog { width: min(440px, 92vw); padding: 24px; background: var(--panel); color: var(--ivory); border: 1px solid var(--gold); }
+dialog::backdrop { background: rgb(6 5 4 / .75); }
+dialog h2 { margin-bottom: 8px; overflow-wrap: anywhere; }
+dialog p { color: var(--taupe); }
+dialog .campo { margin-top: 16px; }
+dialog .acoes { justify-content: flex-end; margin-top: 20px; }
 
 /* form */
 fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 28px; padding: 16px 0 0; min-width: 0; }
@@ -105,8 +150,14 @@ td:nth-child(2) { min-width: 140px; }
 
 /* buttons and invitations */
 button { cursor: pointer; }
-.barra button, .principal { height: 36px; padding: 0 16px; border: 1px solid var(--gold-lo); background: none; color: var(--ivory); font: 15px var(--body); white-space: nowrap; }
-.barra button:hover { background: var(--raised-hover); border-color: var(--gold); }
+.barra button, .acoes button, .botao, .contato button, .principal { height: 36px; padding: 0 16px; border: 1px solid var(--gold-lo); background: none; color: var(--ivory); font: 15px var(--body); white-space: nowrap; }
+.botao { display: inline-flex; align-items: center; text-decoration: none; }
+.acoes button:disabled { color: var(--taupe); border-color: var(--line); cursor: default; }
+.barra button:hover, .acoes button:not(:disabled):hover, .botao:hover, .contato button:hover { background: var(--raised-hover); border-color: var(--gold); }
+.acoes .cheio { background: var(--gold); border-color: var(--gold-hi); color: var(--ink); font-weight: 600; }
+.acoes .cheio:not(:disabled):hover { background: var(--gold-hi); }
+.acoes .cheio:disabled { background: var(--raised); }
+.ligacao { padding: 0; border: 0; background: none; color: var(--gold-hi); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .principal { height: 48px; padding: 0 28px; margin: 20px 0 10px; background: var(--gold); border-color: var(--gold-hi); color: var(--ink); font: 18px var(--display); }
 .principal:hover { background: var(--gold-hi); }
 .principal:disabled { background: var(--raised); border-color: var(--line); color: var(--taupe); cursor: default; }
@@ -121,11 +172,14 @@ button { cursor: pointer; }
   .duas { grid-template-columns: 1fr; }
   .contas { position: static; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
   .rola { padding: 24px; }
+  .venda { grid-template-columns: 1fr; max-width: 480px; }
 }
 @media (max-width: 700px) {
   .menu { width: 72px; }
   .menu span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .menu a::after, .recolher { display: none !important; }
+  .creditos > div { grid-template-columns: 1fr; gap: 4px; }
+  .boas-vindas { flex-direction: column; align-items: flex-start; }
   .convite { flex-direction: column; margin-top: 24px; }
   fieldset { overflow-x: auto; }
 }

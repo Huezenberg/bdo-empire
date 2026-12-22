@@ -4,8 +4,9 @@
 The files live in a per-user folder, not next to the exe, so updating, moving or
 uninstalling the program never touches them:
 
-    jornada.json    choices, stage and settings of the wizard
-    resultado.json  the last optimized empire (needed to reopen the Resultado stage)
+    jornadas/       one folder per journey (see journeys.py), each with
+        jornada.json    choices, stage and settings of the wizard
+        resultado.json  its optimized empire (needed to reopen the Resultado stage)
     perfil.json     Meu personagem (see character.py)
     guia.json       missions checked in the guide (same format as the guide's own export)
     guia.html       the guide itself, chosen once by the player
@@ -27,6 +28,7 @@ STAGES = ["Mochila", "Ritmo", "Caravana", "Compras", "Império", "Otimizar", "Re
 KEEP = 10
 
 _lock = threading.RLock()
+journey_folder: Path | None = None  # the journey in use, set by journeys.use()
 
 
 def folder() -> Path:
@@ -38,13 +40,18 @@ def folder() -> Path:
     return Path.home() / ".bdo-empire" / "progresso"
 
 
+def _home(name: str) -> Path:
+    """The folder a file lives in: the journey's own files stay with the journey."""
+    return journey_folder if journey_folder and name in (JOURNEY, RESULT) else folder()
+
+
 def _file(name: str) -> Path:
-    return folder() / f"{name}.json"
+    return _home(name) / f"{name}.json"
 
 
 def _copies(name: str) -> list[Path]:
     """Earlier versions of a file, newest first."""
-    return sorted((folder() / "copias").glob(f"{name}-*.json"), reverse=True)
+    return sorted((_home(name) / "copias").glob(f"{name}-*.json"), reverse=True)
 
 
 def _parse(path: Path) -> dict | None:
@@ -90,7 +97,7 @@ def keep_copy(name: str, always: bool = False) -> None:
         copies = _copies(name)
         if not always and any(c.name.startswith(today) for c in copies):
             return
-        _write(folder() / "copias" / f"{today}-{now:%H%M%S%f}.json", path.read_bytes())
+        _write(_home(name) / "copias" / f"{today}-{now:%H%M%S%f}.json", path.read_bytes())
         for old in _copies(name)[KEEP:]:
             old.unlink(missing_ok=True)
 
@@ -151,9 +158,9 @@ def save_guide_state(data: dict, base_rev: str, force: bool = False) -> str:
 
 
 # ---------- journey, as the app's menu shows it ----------
-def journey_summary() -> dict | None:
-    """Where the saved journey stopped, or None when there is none."""
-    saved = load(JOURNEY)
+def journey_summary(journey: Path) -> dict | None:
+    """Where the journey in this folder stopped, or None when it has not started."""
+    saved = _parse(journey / f"{JOURNEY}.json")
     try:
         stage = max(0, min(int(saved["stage"]), len(STAGES) - 1))
     except (KeyError, TypeError, ValueError):

@@ -43,15 +43,16 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Dirs]
-; downloads, caches, plans and logs: writable without running as administrator
+; downloads and caches: writable without running as administrator
 Name: "{app}\bdo-empire-data"; Permissions: users-modify
-Name: "{app}\planos"; Permissions: users-modify
 
 [InstallDelete]
 ; files of the older two-program layout
 Type: files; Name: "{app}\bdo-goals-wizard.exe"
 Type: files; Name: "{app}\bdo-empire.exe"
 Type: filesandordirs; Name: "{app}\_internal"
+; plans now live in one folder per journey, copied from {app}\planos, which is kept
+Type: files; Name: "{group}\Pasta dos planos.lnk"
 
 [Files]
 Source: "..\dist\BDO Empire\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -60,7 +61,6 @@ Source: "MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterin
 
 [Icons]
 Name: "{group}\BDO Empire"; Filename: "{app}\BDO Empire.exe"; WorkingDir: "{app}"
-Name: "{group}\Pasta dos planos"; Filename: "{app}\planos"
 Name: "{group}\{cm:UninstallProgram,BDO Empire}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\BDO Empire"; Filename: "{app}\BDO Empire.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 

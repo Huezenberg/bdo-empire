@@ -8,7 +8,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 from unittest import mock
 
-from bdo_empire import character, progress, workerman_server
+from bdo_empire import character, journeys, progress, workerman_server
 
 
 class CharacterTest(unittest.TestCase):
@@ -72,7 +72,7 @@ class CharacterTest(unittest.TestCase):
 
     def test_server(self):
         with mock.patch.object(workerman_server, "site_dir", return_value=self.dir):
-            host = workerman_server.start(self.dir).split("/")[2]
+            host = workerman_server.start().split("/")[2]
         good = {"Origin": f"http://{host}", "Content-Type": "application/json"}
 
         def call(method, path, headers=None, body=None):
@@ -108,11 +108,10 @@ class CharacterTest(unittest.TestCase):
         with mock.patch.object(workerman_server, "show_screen", lambda *a: shown.append(a)):
             self.assertEqual(workerman_server.find_app(), root)
             with mock.patch.dict(os.environ, {workerman_server.APP_ENV: root}):
-                (self.dir / "optimized_empire.json").write_text("{}")
-                where = workerman_server.open_empire(self.dir / "optimized_empire.json")
+                where = workerman_server.open_empire(journeys.create("Império nº 1"))
             self.assertFalse(workerman_server.post(root, "mostrar", {"tela": "outra"}))
         self.assertEqual(where, "na janela do BDO Empire")
-        self.assertEqual(shown, [("workerman", True)])
+        self.assertEqual(shown, [("workerman", "Império nº 1")])
 
 
 if __name__ == "__main__":

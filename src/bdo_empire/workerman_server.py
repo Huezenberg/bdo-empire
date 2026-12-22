@@ -7,17 +7,19 @@ storage, which is tied to the address, so the port is fixed when possible.
 
     /app/        the app's window: menu, Meu personagem and the frames below
     /api/        what those pages read and save (see _API)
-    /workerman/  Workerman, with /workerman/imports/ for the empires in the plans folder
+    /workerman/  Workerman, with /workerman/imports/<journey>/ for the empire of each one
     /guia/       the mission guide, whose progress goes to a file
 
 Only pages served from this address may read or change anything: every request to /api/
 and /guia/ is checked for it, because any site open in a browser can reach 127.0.0.1.
 """
 
+import base64
 import http.server
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -27,28 +29,32 @@ import webbrowser
 from collections.abc import Callable
 from functools import cache, partial
 from pathlib import Path
+from urllib.parse import parse_qs, quote, unquote, urlencode
 
-from bdo_empire import character, guide_page, progress
+from bdo_empire import character, guide_page, journeys, progress
 
 PORTS = range(47833, 47843)
 PREFIX = "/workerman/"
 GUIDE = "/guia/"
 APP = "/app/"
 API = "/api/"
-EMPIRE_FILE = "optimized_empire.json"
+EMPIRE_FILE = journeys.EMPIRE_FILE
 MAX_PROGRESS = 5_000_000  # bytes; a finished guide is about 100 KB, its page 500 KB
-SCREENS = ("personagem", "jornada", "workerman", "guia")
+MAX_JOURNEY = 50_000_000  # bytes, of an exported journey
+SCREENS = ("inicio", "personagem", "lucro", "jornada", "workerman", "guia")
 # set for the journey's process: the address of the app whose window should show things
 APP_ENV = "BDO_EMPIRE_APP"
 MOODS = ("normal", "judge", "happy", "wow", "wink", "blink")
 
 _server: http.server.ThreadingHTTPServer | None = None
-_imports: Path | None = None
 _journey: subprocess.Popen | None = None
+_journey_name: str | None = None
 _journey_lock = threading.Lock()
 journey_here = False  # the journey's window runs in this same process
 # how to show a screen in the app's window; None when this process has no window
-show_screen: Callable[[str, bool], None] | None = None
+show_screen: Callable[[str, str | None], None] | None = None
+# asks for a file in the window's own dialog, as (title, extensions) -> path or None
+choose_file: Callable[[str, list[str]], Path | None] | None = None
 
 
 def site_dir() -> Path:
@@ -69,14 +75,11 @@ def web_dir() -> Path:
 
 # ---------- /api/ ----------
 def _state(_data) -> dict:
-    empire = _imports / EMPIRE_FILE if _imports else None
-    made = empire.stat().st_mtime if empire and empire.is_file() else None
     return {
         "app": "BDO Empire",
         "janela": show_screen is not None,
-        "jornada": progress.journey_summary(),
+        "jornadas": journeys.all_journeys(),
         "jornada_aberta": journey_open(),
-        "imperio": made and time.strftime("%d/%m/%Y %H:%M", time.localtime(made)),
         "guia": progress.guide_file().is_file(),
     }
 
@@ -95,29 +98,74 @@ def _show(data: dict) -> dict:
     screen = data.get("tela")
     if show_screen is None or (screen is not None and screen not in SCREENS):
         raise ValueError("tela desconhecida")
-    show_screen(screen or "", data.get("importar") is True)
+    journey = data.get("jornada")
+    show_screen(screen or "", journeys.path(journey).name if journey else None)
     return {}
 
 
-def journey_open() -> bool:
-    return journey_here or (_journey is not None and _journey.poll() is None)
+def journey_open() -> str | None:
+    """The name of the journey whose window is open."""
+    if journey_here:
+        return journeys.current()
+    return _journey_name if _journey is not None and _journey.poll() is None else None
 
 
-def open_journey(_data=None) -> dict:
-    """Start the journey's window in its own process, once."""
-    global _journey
+def open_journey(data: dict) -> dict:
+    """Open a journey's window in its own process, one at a time."""
+    global _journey, _journey_name
     with _journey_lock:
-        if journey_open():
+        name = journeys.path(data.get("nome")).name
+        busy = journey_open()
+        if busy == name:
             return {"ja_aberta": True}
+        if busy:
+            raise ValueError(f"feche antes a janela da jornada {busy}")
         frozen = getattr(sys, "frozen", False)
         command = [sys.executable] if frozen else [sys.executable, "-m", "bdo_empire.launcher"]
         env = {
             **os.environ,
             APP_ENV: _root(),
+            journeys.ENV: name,
             "PYINSTALLER_RESET_ENVIRONMENT": "1",
         }
         _journey = subprocess.Popen([*command, "jornada"], env=env)
+        _journey_name = name
     return {"ja_aberta": False}
+
+
+def _closed(name) -> str:
+    """The name, refused while the journey's window is open and writing to its folder."""
+    if name == journey_open():
+        raise ValueError("feche a janela desta jornada antes")
+    return name
+
+
+def _rename(data: dict) -> dict:
+    with _journey_lock:
+        return {"nome": journeys.rename(_closed(data.get("nome")), data.get("novo"))}
+
+
+def _remove(data: dict) -> dict:
+    with _journey_lock:
+        journeys.remove(_closed(data.get("nome")))
+    return {}
+
+
+def _choose_file(data: dict) -> dict:
+    """The file the player picks, for the pages: WebView2's own picker does not open when
+    the program runs as administrator, and this one does."""
+    if choose_file is None:
+        raise ValueError("esta janela não escolhe arquivos")
+    extensions = [str(e) for e in data.get("aceita") or []]
+    if any(not re.fullmatch(r"\.[a-z0-9]{1,8}", e) for e in extensions):
+        raise ValueError("tipo de arquivo desconhecido")
+    chosen = choose_file(str(data.get("titulo") or "Escolha o arquivo"), extensions)
+    if chosen is None:
+        return {}
+    if chosen.stat().st_size > MAX_JOURNEY:
+        raise ValueError("esse arquivo é grande demais")
+    content = base64.b64encode(chosen.read_bytes()).decode()
+    return {"nome": chosen.name, "conteudo": content}
 
 
 _API: dict[tuple[str, str], Callable] = {
@@ -128,6 +176,10 @@ _API: dict[tuple[str, str], Callable] = {
     },
     ("POST", "personagem"): lambda d: _profile(character.save(d)),
     ("POST", "jornada"): open_journey,
+    ("POST", "jornada-criar"): lambda d: {"nome": journeys.create(d.get("nome"))},
+    ("POST", "jornada-renomear"): _rename,
+    ("POST", "jornada-excluir"): _remove,
+    ("POST", "escolher-arquivo"): _choose_file,
     ("POST", "mostrar"): _show,
 }
 
@@ -142,9 +194,12 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         path = path.split("?", 1)[0].split("#", 1)[0]
-        if path.startswith(PREFIX + "imports/") and _imports is not None:
-            name = Path(path[len(PREFIX + "imports/") :]).name
-            return str(_imports / name)
+        if path.startswith(PREFIX + "imports/"):
+            name, _, file = unquote(path[len(PREFIX + "imports/") :]).partition("/")
+            try:
+                return str(journeys.path(name) / (EMPIRE_FILE if file == EMPIRE_FILE else "-"))
+            except ValueError:
+                return str(journeys.root() / "-")
         if path.startswith(APP):
             name = path[len(APP) :] or "index.html"
             if name.startswith("fonts/"):
@@ -178,13 +233,13 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             and self.headers.get("Content-Type") == posting
         )
 
-    def _body(self) -> bytes | None:
+    def _body(self, limit: int = MAX_PROGRESS) -> bytes | None:
         """The posted bytes, or None after answering that the size is not acceptable."""
         try:
             size = int(self.headers.get("Content-Length", ""))
         except ValueError:
             size = -1
-        if not 0 < size <= MAX_PROGRESS:
+        if not 0 < size <= limit:
             self.close_connection = True
             self.send_error(413)
             return None
@@ -226,21 +281,43 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
         else:
             self._json(200, {"rev": rev})
 
-    def _install_guide(self):
-        if not self._from_here("text/html"):
+    def _receive(self, kind: str, limit: int, save: Callable[[bytes], dict | None]):
+        """Hand a posted file to `save` and answer with what it returns."""
+        if not self._from_here(kind):
             self.send_error(403)
             return
-        body = self._body()
+        body = self._body(limit)
         if body is None:
             return
         try:
-            progress.install_guide_page(body)
+            self._json(200, save(body) or {})
         except ValueError as e:
             self._json(400, {"erro": str(e)})
         except OSError as e:
             self._json(500, {"erro": str(e)})
-        else:
-            self._json(200, {})
+
+    def _import_journey(self, body: bytes) -> dict:
+        name = unquote(self.headers.get("X-Nome", "")).removesuffix(".zip")
+        return {"nome": journeys.import_zip(body, name)}
+
+    def _export_journey(self, query: str):
+        if not self._from_here():
+            self.send_error(403)
+            return
+        try:
+            name = parse_qs(query).get("nome", [""])[0]
+            body = journeys.export(name)
+        except (OSError, ValueError):
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header(
+            "Content-Disposition", f"attachment; filename*=UTF-8''{quote(name + '.zip')}"
+        )
+        self.end_headers()
+        self.wfile.write(body)
 
     def _call_api(self, name: str):
         action = _API.get((self.command, name))
@@ -283,16 +360,21 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
         if path == GUIDE + "progresso":
             self._save_guide_progress(query == "forcar=1")
         elif path == API + "guia":
-            self._install_guide()
+            self._receive("text/html", MAX_PROGRESS, progress.install_guide_page)
+        elif path == API + "jornada-importar":
+            self._receive("application/zip", MAX_JOURNEY, self._import_journey)
         elif path.startswith(API):
             self._call_api(path[len(API) :])
         else:
             self.send_error(404)
 
     def do_GET(self):
-        raw = self.path.split("?", 1)[0]
+        raw, _, query = self.path.partition("?")
         if raw == GUIDE:
             self._send_guide()
+            return
+        if raw == API + "jornada-exportar":
+            self._export_journey(query)
             return
         if raw.startswith(API):
             self._call_api(raw[len(API) :])
@@ -351,10 +433,9 @@ def _root() -> str:
     return f"http://127.0.0.1:{_server.server_address[1]}" if _server else ""
 
 
-def start(imports_dir: Path) -> str:
+def start() -> str:
     """Start (once) and return Workerman's address; app_url() has the app's."""
-    global _server, _imports
-    _imports = Path(imports_dir)
+    global _server
     if _server is not None:
         return _root() + PREFIX
     handler = partial(_Handler, directory=str(site_dir()))
@@ -408,29 +489,24 @@ def find_app() -> str | None:
 _direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-def _show_in_app(screen: str, load_empire: bool = False) -> bool:
+def _show_in_app(screen: str, journey: str | None = None) -> bool:
     root = os.environ.get(APP_ENV)
-    return bool(root) and post(root, "mostrar", {"tela": screen, "importar": load_empire})
+    return bool(root) and post(root, "mostrar", {"tela": screen, "jornada": journey})
 
 
-def open_empire(empire_file: Path | None) -> str:
-    """Show Workerman in the app's window, or in the browser when there is none."""
-    have = empire_file is not None and empire_file.is_file()
-    if _show_in_app("workerman", have):
+def open_empire(journey: str) -> str:
+    """Show a journey's empire in the app's Workerman, or in the browser when there is none."""
+    if _show_in_app("workerman", journey):
         return "na janela do BDO Empire"
-    base = start(empire_file.parent if empire_file else Path.cwd())
-    webbrowser.open(base + (import_query(empire_file.name) if have else ""))
+    file = f"imports/{quote(journey)}/{EMPIRE_FILE}"
+    base = start()
+    webbrowser.open(f"{base}?{urlencode({'import': file, 't': int(time.time())})}")
     return f"no navegador: {base}"
 
 
-def import_query(name: str) -> str:
-    return f"?import=imports/{name}&t={int(time.time())}"
-
-
-def open_guide(imports_dir: Path) -> str:
+def open_guide() -> str:
     """Show the mission guide in the app's window, or in the browser when there is none."""
     if _show_in_app("guia"):
         return "na janela do BDO Empire"
-    url = start(imports_dir).removesuffix(PREFIX) + GUIDE
-    webbrowser.open(url)
+    webbrowser.open(start().removesuffix(PREFIX) + GUIDE)
     return "no navegador"

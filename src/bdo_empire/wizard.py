@@ -18,7 +18,7 @@ from pathlib import Path
 
 import customtkinter as ctk
 
-from bdo_empire import blight, character, empire_run, progress
+from bdo_empire import blight, character, empire_run, journeys, progress
 from bdo_empire import data_store as ds
 from bdo_empire import deco
 from bdo_empire.deco import (
@@ -182,7 +182,7 @@ def plate(parent, **kw) -> ctk.CTkFrame:
 
 
 class GoalsWizard(ctk.CTk):
-    def __init__(self):
+    def __init__(self, in_app: bool = False):
         if sys.platform == "win32":
             # own taskbar identity (set before the window exists), so Windows shows
             # our icon instead of grouping the window under a generic one
@@ -197,7 +197,7 @@ class GoalsWizard(ctk.CTk):
         deco.load_fonts()
         deco.apply_theme()
         super().__init__()
-        self.title(TITLE)
+        self.title(f"{TITLE} · {journeys.current()}")
         self.geometry("1180x820")
         self.minsize(1040, 720)
         deco.dark_title_bar(self)
@@ -233,6 +233,7 @@ class GoalsWizard(ctk.CTk):
         self.time_var = ctk.StringVar(value=empire_run.TIME_OPTIONS[1][0])
         self._rhythm_band: dict[int, str] = {}
         self.last_stage = 0  # where to go back to from the welcome screen
+        self.in_app = in_app  # opened by the app, which lists and creates the journeys
         self.playing = False  # a journey is open: from here on it is saved by itself
         self._last_saved = ""
 
@@ -291,7 +292,7 @@ class GoalsWizard(ctk.CTk):
         self.after(50, self._drain)
 
     def set_window_icon(self):
-        """The gold B logo in the title bar and taskbar."""
+        """The gold H logo in the title bar and taskbar."""
         try:
             import tempfile
 
@@ -696,7 +697,10 @@ class GoalsWizard(ctk.CTk):
         if self.stage == 0:
             self.refresh_results()
         if self.stage == -1:
-            self.render_start()
+            if self.in_app:  # the app already asked which journey to open
+                self.resume() if self.saved else self.new_journey()
+            else:
+                self.render_start()
 
     def name(self, item) -> str:
         if self.data and str(item) in self.data["catalog"]:
@@ -890,7 +894,7 @@ class GoalsWizard(ctk.CTk):
         muted(self.start_box, hint, size=13).pack(pady=(3, 4))
         extra = ctk.CTkFrame(self.start_box, fg_color="transparent")
         extra.pack()
-        if saved:
+        if saved and not self.in_app:
             secondary_button(
                 extra,
                 "Nova jornada",
@@ -1003,17 +1007,18 @@ class GoalsWizard(ctk.CTk):
         if self.playing or self.saved:
             if not messagebox_yes(
                 "Nova jornada",
-                "Começar do zero? A jornada atual fica guardada na pasta do progresso, em copias.\n"
+                "Começar outra do zero? A atual continua guardada na pasta dela.\n"
                 "As missões marcadas no guia não mudam.",
             ):
                 return
             self.autosave()
             try:
-                progress.keep_copy(progress.JOURNEY, always=True)
-                progress.keep_copy(progress.RESULT, always=True)
+                journeys.use(journeys.create_next())
             except OSError as e:
-                self.set_status(f"Não consegui guardar a jornada atual: {e}")
+                self.set_status(f"Não consegui criar a jornada: {e}")
                 return
+            self._last_saved = ""
+            self.title(f"{TITLE} · {journeys.current()}")
         self.apply_journey({"stage": 0})
         self.goto(0)
 
@@ -1102,7 +1107,7 @@ class GoalsWizard(ctk.CTk):
         from bdo_empire import workerman_server
 
         try:
-            where = workerman_server.open_guide(default_output_dir())
+            where = workerman_server.open_guide()
         except OSError as e:
             self.set_status(f"Não consegui abrir o guia: {e}")
             self.react("error", "judge")
@@ -2469,7 +2474,7 @@ class GoalsWizard(ctk.CTk):
         ).pack(side="left")
         secondary_button(
             buttons,
-            "Abrir a pasta dos planos",
+            "Abrir a pasta da jornada",
             self.open_plans,
             icon="pasta",
             width=240,
@@ -2489,12 +2494,11 @@ class GoalsWizard(ctk.CTk):
 
         empire = default_output_dir() / "optimized_empire.json"
         try:
-            if not empire.is_file():  # the plans folder stayed in an older install
-                empire.parent.mkdir(parents=True, exist_ok=True)
+            if not empire.is_file():
                 empire.write_text(
                     json.dumps(self.result["workerman"], indent=2), encoding="utf-8"
                 )
-            where = workerman_server.open_empire(empire)
+            where = workerman_server.open_empire(journeys.current())
         except Exception as e:  # noqa: BLE001 - an icon is never worth a crash
             self.set_status(f"Não consegui abrir o Workerman: {e}")
             self.react("error", "judge")
@@ -2668,7 +2672,7 @@ def selftest() -> int:
 
 
 def error_log_path() -> Path:
-    return default_output_dir() / "erros.log"
+    return progress.folder() / "erros.log"
 
 
 def main():
@@ -2686,7 +2690,7 @@ def main():
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except (AttributeError, OSError):
             pass
-    app = GoalsWizard()
+    app = GoalsWizard(journeys.open_for_process())
     app.mainloop()
 
 

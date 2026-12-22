@@ -1,6 +1,6 @@
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
-const TELAS = ['personagem', 'jornada', 'workerman', 'guia'];
+const TELAS = ['inicio', 'personagem', 'lucro', 'jornada', 'workerman', 'guia'];
 const SERVIDORES = {
   sa: 'América do Sul', na: 'América do Norte', eu: 'Europa', sea: 'Sudeste Asiático', kr: 'Coreia',
   jp: 'Japão', tw: 'Taiwan', th: 'Tailândia', mena: 'Oriente Médio e Turquia', ru: 'Rússia',
@@ -26,9 +26,9 @@ function el(nome, props = {}, ...filhos) {
   return e;
 }
 
-async function api(nome, dados, tipo = 'application/json') {
+async function api(nome, dados, tipo = 'application/json', extra = {}) {
   const r = await fetch('/api/' + nome, dados === undefined ? {} : {
-    method: 'POST', headers: { 'Content-Type': tipo },
+    method: 'POST', headers: { 'Content-Type': tipo, ...extra },
     body: tipo === 'application/json' ? JSON.stringify(dados) : dados,
   });
   const corpo = await r.json().catch(() => ({}));
@@ -177,18 +177,7 @@ function linha(rotulo, valor, classe = '') {
   return el('div', { class: classe }, el('dt', {}, rotulo), el('dd', { class: classe === 'total' ? '' : classe }, valor));
 }
 function contas() {
-  const d = colher(), imp = OP.imposto, preco = ler($('#venda').value);
-  if (preco) {
-    const parte = f => Math.round(preco * imp.base * f);
-    const recebe = Math.round(preco * imp.base * (1 + (d.pacote_valor ? imp.pacote : 0) + (d.anel_comerciante ? imp.anel : 0) + d.fama / 100));
-    const linhas = [linha('Valor bruto', nf(preco)), linha('Imposto de 35%', '−' + nf(preco - parte(1)), 'perda')];
-    if (d.pacote_valor) linhas.push(linha('Pacote de Valor', '+' + nf(parte(imp.pacote)), 'ganho'));
-    if (d.anel_comerciante) linhas.push(linha('Anel do Comerciante', '+' + nf(parte(imp.anel)), 'ganho'));
-    if (d.fama) linhas.push(linha('Fama Familiar', '+' + nf(parte(d.fama / 100)), 'ganho'));
-    linhas.push(linha(`Você recebe ${nf(recebe / preco * 100, 3)}%`, nf(recebe), 'total'));
-    $('#conta-venda').replaceChildren(...linhas);
-  } else $('#conta-venda').replaceChildren(el('p', { class: 'vazio' }, 'Digite um preço para ver a conta.'));
-
+  const d = colher();
   if (d.peso_total) {
     const limite = d.peso_total * (1 + OP.fada.passo * d.passos_leves), livre = limite - (d.peso_usado || 0);
     $('#conta-peso').replaceChildren(
@@ -199,52 +188,147 @@ function contas() {
   } else $('#conta-peso').replaceChildren(el('p', { class: 'vazio' }, 'Informe o peso total para ver quanto sobra.'));
 }
 
+let carregando;
+function carregarPerfil() {
+  carregando ??= api('personagem').then(r => { P = r.personagem; OP = r.opcoes; }, e => { carregando = null; throw e; });
+  return carregando;
+}
 async function abrirPersonagem() {
-  if (P) return;
-  const r = await api('personagem');
-  P = r.personagem; OP = r.opcoes;
+  if ($('#campos').children.length) return;
+  await carregarPerfil();
   desenhar();
   contas();
   const mudou = () => { travarNiveis(); contas(); clearTimeout(espera); espera = setTimeout(gravar, 500); };
   $('#campos').addEventListener('input', mudou);
   $('#campos').addEventListener('submit', e => e.preventDefault());
-  $('#venda').addEventListener('input', contas);
-  $('#venda').addEventListener('change', e => { const v = ler(e.target.value); if (v) e.target.value = nf(v); });
 }
 // a change typed just before closing is still sent
 addEventListener('pagehide', () => {
-  if (!P) return;
+  if (!$('#campos').children.length) return;
   const dados = colher();
   if (!Object.keys(LIDO).length && JSON.stringify(dados) !== JSON.stringify(P)) {
     fetch('/api/personagem', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) });
   }
 });
 
-/* ---------- Jornada ---------- */
-async function abrirJornada() {
-  const { jornada: j, jornada_aberta: aberta } = await api('estado');
-  $('#jornada-texto').textContent = j
-    ? `Você parou em ${j.nome}, etapa ${j.etapa + 1} de 7${j.salvo_em ? `, em ${j.salvo_em}` : ''}.`
-    : 'Escolha o que quer produzir, e o Blight monta o império com os seus pontos de contribuição.';
-  $('#abrir-jornada').textContent = aberta ? 'Jornada aberta' : j ? 'Continuar a jornada' : 'Começar a jornada';
-  $('#abrir-jornada').disabled = aberta;
-  avisar('#jornada-aviso', aberta ? 'O Blight está na outra janela. O resultado aparece aqui, no Workerman.' : '');
+/* ---------- Lucro líquido ---------- */
+function contaVenda() {
+  const imp = OP.imposto, preco = ler($('#venda').value), n = ler($('#quantidade').value), custo = ler($('#custo').value);
+  const errado = [[preco, '#venda'], [n, '#quantidade'], [custo ?? 0, '#custo']].filter(([v]) => Number.isNaN(v) || v < 0);
+  for (const id of ['#venda', '#quantidade', '#custo']) $(id).setAttribute('aria-invalid', String(errado.some(e => e[1] === id)));
+  if (errado.length || !preco || !n) {
+    $('#conta-venda').replaceChildren(el('p', { class: 'vazio' }, errado.length ? 'Use só números nos campos marcados.' : 'Digite preço e quantidade para ver a conta.'));
+    return;
+  }
+  const bruto = preco * n, parte = f => Math.round(bruto * imp.base * f);
+  const recebe = Math.round(bruto * imp.base * (1 + (P.pacote_valor ? imp.pacote : 0) + (P.anel_comerciante ? imp.anel : 0) + P.fama / 100));
+  const linhas = [linha('Valor bruto', nf(bruto)), linha('Imposto de 35%', '−' + nf(bruto - parte(1)), 'perda')];
+  if (P.pacote_valor) linhas.push(linha('Pacote de Valor', '+' + nf(parte(imp.pacote)), 'ganho'));
+  if (P.anel_comerciante) linhas.push(linha('Anel do Comerciante', '+' + nf(parte(imp.anel)), 'ganho'));
+  if (P.fama) linhas.push(linha('Fama Familiar', '+' + nf(parte(P.fama / 100)), 'ganho'));
+  linhas.push(linha(`Você recebe ${nf(recebe / bruto * 100, 3)}%`, nf(recebe), 'total'));
+  if (custo) {
+    const gasto = Math.round(custo * n), sobra = recebe - gasto;
+    linhas.push(linha('Custo', '−' + nf(gasto), 'perda'), linha(sobra < 0 ? 'Prejuízo' : 'Lucro', nf(sobra), sobra < 0 ? 'total negativo' : 'total'));
+  }
+  $('#conta-venda').replaceChildren(...linhas);
 }
-async function iniciarJornada() {
-  $('#abrir-jornada').disabled = true;
+async function abrirLucro() {
+  await carregarPerfil();
+  const tem = [P.pacote_valor && 'Pacote de Valor', P.anel_comerciante && 'Anel do Comerciante', P.fama && `Fama Familiar de ${nf(P.fama, 1)}%`].filter(Boolean);
+  $('#bonus-venda').textContent = tem.length ? `Usando os seus bônus: ${tem.join(', ')}.` : 'Você não marcou nenhum bônus de imposto.';
+  contaVenda();
+}
+
+/* ---------- Jornadas ---------- */
+/** Ask for a name, or only for a confirmation. `fazer` runs on OK; its error stays on screen. */
+function perguntar({ titulo, texto = '', nome, sim, fazer }) {
+  const d = $('#pergunta'), campo = $('#pergunta-nome');
+  $('#pergunta-titulo').textContent = titulo;
+  $('#pergunta-texto').textContent = texto;
+  $('#pergunta-campo').hidden = nome === undefined;
+  $('#pergunta-falha').textContent = '';
+  $('#pergunta-sim').textContent = sim;
+  campo.value = nome ?? '';
+  $('form', d).onsubmit = async e => {
+    e.preventDefault();
+    $('#pergunta-sim').disabled = true;
+    try { await fazer(campo.value); d.close(); } catch (erro) { $('#pergunta-falha').textContent = frase(erro); }
+    $('#pergunta-sim').disabled = false;
+  };
+  d.showModal();
+  if (nome !== undefined) campo.select();
+}
+const frase = e => e.message.charAt(0).toUpperCase() + e.message.slice(1) + '.';
+
+function cartao(j, aberta) {
+  const minha = aberta === j.nome, ocupada = !!aberta && !minha;
+  const parou = j.parou ? `Parou em ${j.parou.nome}, etapa ${j.parou.etapa + 1} de 7${j.parou.salvo_em ? `, em ${j.parou.salvo_em}` : ''}.` : 'Ainda não começou.';
+  const botao = (texto, fazer, props = {}) => {
+    const b = el('button', { type: 'button', 'aria-label': `${texto}: ${j.nome}`, ...props }, texto);
+    b.addEventListener('click', fazer);
+    return b;
+  };
+  return el('li', { class: 'placa jornada' },
+    el('div', {},
+      el('h2', {}, j.nome),
+      el('p', {}, minha ? 'Aberta na outra janela. O resultado aparece no Workerman.' : parou),
+      j.imperio ? el('p', {}, `Império calculado em ${j.imperio}.`) : null),
+    el('div', { class: 'acoes' },
+      botao(minha ? 'Aberta' : j.parou ? 'Continuar' : 'Começar', () => iniciarJornada(j.nome), { class: 'cheio', disabled: minha || ocupada }),
+      j.imperio ? botao('Ver no Workerman', () => carregarImperio(j.nome)) : null,
+      el('a', { class: 'botao', href: '/api/jornada-exportar?nome=' + encodeURIComponent(j.nome), download: j.nome + '.zip', 'aria-label': `Exportar: ${j.nome}` }, 'Exportar'),
+      botao('Renomear', () => perguntar({
+        titulo: 'Renomear jornada', nome: j.nome, sim: 'Renomear',
+        fazer: async novo => { await api('jornada-renomear', { nome: j.nome, novo }); await abrirJornada(); },
+      }), { disabled: minha }),
+      botao('Excluir', () => perguntar({
+        titulo: `Excluir ${j.nome}?`, texto: 'Ela sai da lista e vai para a pasta jornadas-excluidas, dentro da pasta do progresso.', sim: 'Excluir',
+        fazer: async () => { await api('jornada-excluir', { nome: j.nome }); await abrirJornada(); },
+      }), { disabled: minha })));
+}
+async function abrirJornada() {
+  const { jornadas, jornada_aberta: aberta } = await api('estado');
+  $('#jornadas').replaceChildren(...jornadas.map(j => cartao(j, aberta)));
+  $('#sem-jornada').hidden = jornadas.length > 0;
+  $('#acoes-jornada').hidden = !jornadas.length;
+  avisar('#jornada-aviso', aberta && jornadas.length > 1 ? `Feche a janela de ${aberta} para abrir outra jornada.` : '');
+}
+async function novaJornada() {
+  const { jornadas } = await api('estado'), usados = jornadas.map(j => j.nome.toLowerCase());
+  let nome = 'Minha jornada';
+  for (let n = 2; usados.includes(nome.toLowerCase()); n++) nome = `Minha jornada ${n}`;
+  perguntar({
+    titulo: 'Nova jornada', texto: 'As outras jornadas continuam guardadas.', nome, sim: 'Criar',
+    fazer: async escolhido => {
+      const criada = (await api('jornada-criar', { nome: escolhido })).nome;
+      await abrirJornada();
+      await iniciarJornada(criada);
+    },
+  });
+}
+async function iniciarJornada(nome) {
   avisar('#jornada-aviso', 'Abrindo a janela do Blight...');
   try {
     await gravarPendente();
-    await api('jornada', {});
+    await api('jornada', { nome });
     await abrirJornada();
   } catch (e) {
-    $('#abrir-jornada').disabled = false;
     avisar('#jornada-aviso', `Não consegui abrir a jornada: ${e.message}`, true);
+  }
+}
+async function importarJornada(arquivo) {
+  try {
+    const { nome } = await api('jornada-importar', await arquivo.arrayBuffer(), 'application/zip', { 'X-Nome': encodeURIComponent(arquivo.name) });
+    await abrirJornada();
+    avisar('#jornada-aviso', `Jornada importada: ${nome}.`);
+  } catch (e) {
+    avisar('#jornada-aviso', `Não consegui importar: ${e.message}.`, true);
   }
 }
 /** The journey reads the profile when it opens, so what was just typed goes first. */
 async function gravarPendente() {
-  if (!P) return;
+  if (!$('#campos').children.length) return;
   clearTimeout(espera);
   await gravar();
 }
@@ -254,21 +338,29 @@ function quadro(tela, url, titulo) {
   let f = $(`#tela-${tela} iframe`);
   if (!f) {
     f = el('iframe', { title: titulo });
+    f.addEventListener('load', () => escolherAqui(f.contentWindow));
     $(`#tela-${tela}`).append(f);
   }
   if (url) f.src = url;
   return f;
 }
-async function abrirWorkerman(importar) {
+async function abrirWorkerman(jornada) {
   const primeiro = !$('#tela-workerman iframe');
-  if (importar) quadro('workerman', '/workerman/?import=imports/optimized_empire.json&t=' + Date.now(), 'Workerman');
-  else if (primeiro) quadro('workerman', '/workerman/', 'Workerman');
-  const { imperio } = await api('estado');
-  $('#barra-workerman').hidden = !imperio;
-  $('#imperio-texto').textContent = importar ? 'Seu império está carregado.' : `Seu último império foi calculado em ${imperio}.`;
+  if (jornada) {
+    const arquivo = `imports/${encodeURIComponent(jornada)}/optimized_empire.json`;
+    quadro('workerman', `/workerman/?import=${encodeURIComponent(arquivo)}&t=${Date.now()}`, 'Workerman');
+    $('#imperio-texto').textContent = `Carregado: ${jornada}.`;
+  } else if (primeiro) quadro('workerman', '/workerman/', 'Workerman');
+  const prontos = (await api('estado')).jornadas.filter(j => j.imperio), s = $('#qual-imperio');
+  const escolhido = jornada || s.value;
+  s.replaceChildren(...prontos.map(j => el('option', { value: j.nome, selected: j.nome === escolhido }, `${j.nome}, ${j.imperio}`)));
+  $('#barra-workerman').hidden = !prontos.length;
 }
-function carregarImperio() {
-  if (confirm('Carregar o último império calculado? Ele substitui o que está agora no Workerman.')) abrirWorkerman(true);
+function carregarImperio(jornada) {
+  perguntar({
+    titulo: 'Carregar este império?', texto: `O império de ${jornada} substitui o que está agora no Workerman.`, sim: 'Carregar',
+    fazer: () => mostrar('workerman', jornada),
+  });
 }
 async function abrirGuia() {
   const { guia } = await api('estado');
@@ -287,19 +379,56 @@ async function instalarGuia(arquivo) {
   }
 }
 
+/* ---------- choosing files ---------- */
+// As administrator, WebView2 opens no file picker. In the app's window every file field, also
+// those inside Workerman and the guide, asks the program for the file instead.
+const janela = api('estado').then(e => e.janela, () => false);
+let nativo = false;
+janela.then(v => { nativo = v; });
+function escolherAqui(w) {
+  w.document.addEventListener('click', e => {
+    const campo = e.target;
+    if (!nativo || !(campo instanceof w.HTMLInputElement) || campo.type !== 'file') return;
+    e.preventDefault();
+    pedirArquivo(w, campo);
+  }, true);
+}
+async function pedirArquivo(w, campo) {
+  let r;
+  try {
+    r = await api('escolher-arquivo', { aceita: campo.accept.split(',').map(t => t.trim().toLowerCase()).filter(t => t.startsWith('.')) });
+  } catch (e) {
+    perguntar({ titulo: 'Não consegui abrir o arquivo', texto: frase(e), sim: 'Fechar', fazer: async () => {} });
+    return;
+  }
+  if (!r.nome) return;
+  const dados = new w.DataTransfer();
+  dados.items.add(new w.File([Uint8Array.from(atob(r.conteudo), c => c.charCodeAt(0))], r.nome));
+  campo.files = dados.files;
+  for (const tipo of ['input', 'change']) campo.dispatchEvent(new w.Event(tipo, { bubbles: true }));
+}
+escolherAqui(window);
+
+/* ---------- Início ---------- */
+async function copiarDiscord() {
+  try {
+    await navigator.clipboard.writeText('huezenberg');
+    $('#copiado').textContent = 'Copiado';
+  } catch { $('#copiado').textContent = 'Não consegui copiar. O usuário é huezenberg.'; }
+}
+
 /* ---------- menu ---------- */
-const ABRIR = { personagem: abrirPersonagem, jornada: abrirJornada, workerman: abrirWorkerman, guia: abrirGuia };
+const ABRIR = { inicio: () => {}, lucro: abrirLucro, personagem: abrirPersonagem, jornada: abrirJornada, workerman: abrirWorkerman, guia: abrirGuia };
 let atual;
-async function mostrar(tela, importar = false) {
-  if (!TELAS.includes(tela)) tela = 'personagem';
+async function mostrar(tela, jornada = null) {
+  if (!TELAS.includes(tela)) tela = 'inicio';
   atual = tela;
-  localStorage.setItem('bdo-tela', tela);
   if (location.hash !== '#' + tela) history.replaceState(null, '', '#' + tela);
   for (const t of TELAS) $(`#tela-${t}`).hidden = t !== tela;
   for (const a of document.querySelectorAll('.menu a')) {
     if (a.hash === '#' + tela) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  try { await ABRIR[tela](importar); } catch (e) { console.error(e); if (tela === 'personagem') avisar('#salvo', 'Não consegui carregar seus dados. Feche e abra o BDO Empire.', true); }
+  try { if (tela === 'lucro') await gravarPendente(); await ABRIR[tela](jornada); } catch (e) { console.error(e); if (tela === 'personagem') avisar('#salvo', 'Não consegui carregar seus dados. Feche e abra o BDO Empire.', true); }
 }
 function recolher(fechado) {
   document.body.classList.toggle('fechado', fechado);
@@ -311,9 +440,16 @@ window.BDO = { mostrar };
 addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
 addEventListener('focus', () => { if (atual === 'jornada') abrirJornada().catch(() => {}); });
 $('#recolher').addEventListener('click', () => recolher(!document.body.classList.contains('fechado')));
-$('#abrir-jornada').addEventListener('click', iniciarJornada);
-$('#carregar-imperio').addEventListener('click', carregarImperio);
+$('#carregar-imperio').addEventListener('click', () => carregarImperio($('#qual-imperio').value));
+$('#campos-venda').addEventListener('input', contaVenda);
+$('#campos-venda').addEventListener('submit', e => e.preventDefault());
+$('#campos-venda').addEventListener('change', e => { const v = ler(e.target.value); if (v) e.target.value = nf(v); });
+$('#copiar-discord').addEventListener('click', copiarDiscord);
+$('#pergunta-nao').addEventListener('click', () => $('#pergunta').close());
+for (const b of document.querySelectorAll('.nova-jornada')) b.addEventListener('click', () => novaJornada().catch(e => avisar('#jornada-aviso', frase(e), true)));
+for (const b of document.querySelectorAll('.importar-jornada')) b.addEventListener('click', () => $('#arquivo-jornada').click());
+$('#arquivo-jornada').addEventListener('change', e => { if (e.target.files[0]) importarJornada(e.target.files[0]); e.target.value = ''; });
 for (const b of document.querySelectorAll('.escolher-guia')) b.addEventListener('click', () => $('#arquivo-guia').click());
 $('#arquivo-guia').addEventListener('change', e => { if (e.target.files[0]) instalarGuia(e.target.files[0]); e.target.value = ''; });
 recolher(localStorage.getItem('bdo-menu') === 'fechado');
-mostrar(location.hash.slice(1) || localStorage.getItem('bdo-tela') || 'personagem');
+mostrar(location.hash.slice(1) || 'inicio');

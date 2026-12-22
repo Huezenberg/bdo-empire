@@ -43,9 +43,9 @@ LIFE_SKILLS = [
     ("comercio", "Comércio", False),
     ("pesca", "Pesca", True),
     ("caca", "Caça", True),
-    ("adestramento", "Adestramento", True),
+    ("adestramento", "Treino", True),
     ("navegacao", "Navegação", True),
-    ("escambo", "Escambo", False),
+    ("escambo", "Permuta", False),
 ]
 
 # key: (lowest, highest, whole number)

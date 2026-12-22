@@ -48,9 +48,10 @@ def path() -> Path:
 
 
 def plans_dir() -> Path:
-    """Where goals, empires and shopping lists are written: next to the exe."""
-    frozen = getattr(sys, "frozen", False)
-    return (Path(sys.executable).resolve().parent if frozen else Path.cwd()) / "planos"
+    """Where goals, empires and shopping lists are written: the folder of the journey."""
+    from bdo_empire import progress
+
+    return progress.journey_folder or progress.folder()
 
 
 def is_file(filename: str) -> bool:

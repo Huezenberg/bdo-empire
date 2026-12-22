@@ -64,7 +64,7 @@ class ProgressTest(unittest.TestCase):
         source.write_text(PAGE)
         progress.install_guide(source)
         with mock.patch.object(workerman_server, "site_dir", return_value=self.dir):
-            base = workerman_server.start(self.dir)
+            base = workerman_server.start()
         host = base.split("/")[2]
 
         def call(method, path, headers=None, body=None):
