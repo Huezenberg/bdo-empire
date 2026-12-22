@@ -63,7 +63,13 @@ jobs:
           # our own launcher instead of the prebuilt one every PyInstaller program shares
           PYINSTALLER_COMPILE_BOOTLOADER: "1"
 
-      - name: Test the server, the profile and saved progress
+      - name: Compile the processor's search
+        shell: bash
+        run: |
+          cd src/bdo_empire/search
+          gcc -O3 -shared -static -s -Wall -o walk.dll walk.c
+
+      - name: Test the server, the profile, saved progress and the search
         run: uv run python -m unittest discover tests
         env:
           PYTHONPATH: src
@@ -103,6 +109,11 @@ jobs:
           --hidden-import bdo_empire.wizard_data
           --hidden-import bdo_empire.journey_plan
           --hidden-import bdo_empire.optimize_job
+          --add-data "src/bdo_empire/search/walk.ptx;bdo_empire/search"
+          --add-binary "src/bdo_empire/search/walk.dll;bdo_empire/search"
+          --hidden-import bdo_empire.search.nvidia
+          --hidden-import bdo_empire.search.processor
+          --hidden-import bdo_empire.search.hunt
           --hidden-import bdo_empire.viability
           --hidden-import bdo_empire.fences
           --hidden-import bdo_empire.report_page

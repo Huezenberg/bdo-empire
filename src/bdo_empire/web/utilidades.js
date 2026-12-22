@@ -102,11 +102,11 @@ function desenhoCerca(c) {
   return svg;
 }
 function desenharPlano(p) {
-  if (!p.cultivos.length) return [el('div', { class: 'placa' }, el('h2', {}, 'Nada para plantar'), el('p', { class: 'vazio' }, 'Nenhum ingrediente dessas receitas dá para cultivar em cerca.'))];
+  if (!p.cultivos.length && !p.npc.length) return [el('div', { class: 'placa' }, el('h2', {}, 'Nada para plantar'), el('p', { class: 'vazio' }, 'Nenhum ingrediente dessas receitas dá para cultivar em cerca.'))];
   const cidades = new Map();
   for (const c of p.cercas) {
     const grupos = cidades.get(c.cidade) || cidades.set(c.cidade, new Map()).get(c.cidade);
-    const chave = `${c.item}/${c.espacos}`;
+    const chave = `${c.nome}/${c.espacos}/${c.colhe.map(x => x.nome).join()}`;
     (grupos.get(chave) || grupos.set(chave, []).get(chave)).push(c);
   }
   const partes = [...cidades].map(([cidade, grupos]) => el('section', { class: 'cidade' },
@@ -119,26 +119,30 @@ function desenharPlano(p) {
         desenhoCerca(c),
         el('p', {}, `Em cada uma: ${Object.entries(contas).map(([s, n]) => `${n} ${n === 1 ? 'semente' : 'sementes'} ${{ magica: n === 1 ? 'mágica' : 'mágicas', especial: n === 1 ? 'especial' : 'especiais', alta: 'de alta qualidade', comum: n === 1 ? 'comum' : 'comuns' }[s]}`).join(' e ')}.`),
         el('p', { class: 'dica' }, `${[...new Set(g.map(x => x.tipo))].join(', ')}. Pronta em ${c.horas} horas.`),
-        el('p', { class: 'dica' }, `Colheita de ${c.colhe.map(x => `${nf(x.por_dia * g.length)} ${x.nome}`).join(' e ')}.`));
+        el('p', { class: 'dica' }, `Colheita de ${c.colhe.map(x => `${nf(x.por_dia * g.length)} ${x.nome}`).join(' e ')}.`),
+        ...c.uso.map(u => el('p', { class: 'troca' }, u)));
     }))));
-  const dias = c => c.produz / c.precisa, sobra = p.cultivos.filter(c => c.produz > c.precisa * 2).sort((a, b) => dias(b) - dias(a));
+  const sobra = p.cultivos.filter(c => c.dias > 2).sort((a, b) => b.dias - a.dias);
   let troca = 0;
   const linhas = p.cultivos.map(c => {
     let texto;
-    if (c.produz) texto = dias(c) >= 1.05 ? `Uma colheita dura ${nf(dias(c), dias(c) < 10 ? 1 : 0)} dias` : `Cobre ${nf(Math.min(dias(c), 1) * 100)}% do dia`;
-    else if (c.ordem === 2) texto = 'Compre no mercado';
+    if (c.dias) texto = c.dias >= 1.05 ? `Uma colheita dura ${nf(c.dias, c.dias < 10 ? 1 : 0)} dias` : `Cobre ${nf(Math.min(c.dias, 1) * 100)}% do dia`;
+    else if (c.ordem === 2) texto = `Compre ${c.compre}`;
     else if (sobra.length) texto = `Plante no lugar de ${sobra[troca++ % sobra.length].nome} em dias alternados`;
     else texto = c.de_node ? 'Pegue nos nodes' : 'Falta cerca para este';
     const h = c.cidades, bom = h.filter(x => x.horas === h[0].horas).slice(0, 3).map(x => x.nome).join(', ');
-    return [el('strong', {}, c.nome), { n: nf(c.precisa) }, c.estoque == null ? 'Não sei' : c.falta ? `Falta (${nf(c.estoque)} à venda)` : `Tem (${nf(c.estoque)})`, texto, `${bom}: ${h[0].horas} h`];
+    return [el('span', {}, el('strong', {}, c.nome), c.no_lugar_de.length ? el('small', { class: 'dica' }, ` no lugar de ${c.no_lugar_de.join(' e ')}`) : null), { n: nf(c.precisa) }, c.mercado_dias == null ? 'Não sei' : !c.mercado_dias ? 'Em falta' : c.falta ? 'Não dá para um dia' : c.mercado_dias > 99 ? 'Tem de sobra' : `Dá para ${nf(c.mercado_dias)} ${Math.floor(c.mercado_dias) === 1 ? 'dia' : 'dias'}`, texto, `${bom}: ${h[0].horas} h`];
   });
   return [
     ...partes,
     p.mercado ? null : el('p', { class: 'aviso erro' }, 'O mercado não respondeu, então tratei tudo como se faltasse.'),
-    el('section', { class: 'cidade' }, el('h2', {}, 'Cada ingrediente que dá para plantar'),
+    p.cultivos.length ? el('section', { class: 'cidade' }, el('h2', {}, 'Cada ingrediente que dá para plantar'),
       tabela(['Ingrediente', 'Precisa por dia', 'Mercado', 'O que fazer', 'Melhores lugares'], linhas),
       el('p', { class: 'dica' }, 'Primeiro entram os que não se compra nem vêm de node. O cultivo leva 20, 21 ou 22 horas conforme a temperatura do lugar. As colheitas são médias medidas pela comunidade (BDFoundry), e as suas podem variar.'),
-      el('p', { class: 'dica' }, 'Pimenta, pimenta-do-reino, alho e cebola especiais contam como 4 comuns, porque o jogo faz essa troca.')),
+      el('p', { class: 'dica' }, 'As trocas seguem a tabela de substituição da comunidade: um especial ou de alta qualidade vale vários comuns na mesma receita, e o que passar do pedido se perde. A conta é feita por preparo.')) : null,
+    p.npc.length ? el('section', { class: 'cidade' }, el('h2', {}, 'Compre no NPC, não plante'),
+      tabela(['A receita pede', 'Precisa por dia', 'Compre', 'Preço de cada'], p.npc.map(n => [n.nome, { n: nf(n.precisa) }, n.compre, { n: n.preco ? nf(n.preco) : '–' }])),
+      el('p', { class: 'dica' }, 'Na mesma receita, um legume serve no lugar de outro. O mesmo vale para frutas, flores e grãos.')) : null,
     p.custo.cp ? el('p', { class: 'dica' }, `Estas cercas usam ${p.custo.cp} CP: ${p.custo.aluguel} de aluguel e ${p.custo.trabalhadores} para alojar os trabalhadores. A jornada desconta isso.`) : null,
   ].filter(Boolean);
 }

@@ -135,14 +135,14 @@ const FOCOS = {
   prata: ['100% prata', 'Sem metas: os nodes que mais rendem.'],
 };
 function focar(foco) {
-  const p = J.plano, antes = J.focos[p.foco] || [];
+  const p = J.plano, antes = J.focos[p.foco] || []; // only what the last focus put there goes away
   if (foco === p.foco) return;
   if (foco === 'prata') {
     J.guardado = { backpack: p.backpack, crates: p.crates, extra: p.extra };
     Object.assign(p, { backpack: {}, crates: {}, extra: {} });
   } else {
     if (p.foco === 'prata' && J.guardado) Object.assign(p, J.guardado);
-    for (const i of [...antes, ...Object.values(J.focos).flat()]) if (!J.focos[foco].includes(i)) delete p.backpack[i];
+    for (const i of antes) if (!J.focos[foco].includes(i)) delete p.backpack[i];
     for (const i of J.focos[foco]) p.backpack[i] ??= 0.5;
   }
   p.foco = foco;
@@ -169,9 +169,11 @@ function marcarFoco() {
 }
 function desenharMochila() {
   const p = J.plano, ids = Object.keys(p.backpack);
-  $('#etapa .na-mochila').replaceChildren(...(ids.length ? ids.map(i => el('li', {}, icone(i), el('span', {}, nomeDe(i)),
+  $('#etapa .na-mochila').replaceChildren(...(ids.length ? ids.map(i => el('li', {}, icone(i), el('span', {}, nomeDe(i), (J.focos[p.foco] || []).includes(Number(i)) ? el('small', { class: 'dica' }, `do foco ${FOCOS[p.foco][0]}`) : el('small', { class: 'dica' }, 'você somou')),
     acao('Tirar', () => alternar(J.cartoes.get(Number(i)) || { item: Number(i) }), { 'aria-label': `Tirar ${nomeDe(i)}` })))
     : [el('li', { class: 'vazio' }, p.foco === 'prata' ? 'Vazia, porque o foco é 100% prata.' : 'Vazia. Escolha um foco, uma sugestão ou busque um item.')]));
+  $('#resumo-mochila').textContent = ids.length > 1 ? `Os ${ids.length} itens juntos, não um ou outro. O CP que sobrar vai para os nodes que mais rendem prata.`
+    : ids.length ? 'O CP que sobrar vai para os nodes que mais rendem prata.' : p.foco === 'prata' ? 'Todo o CP vai para os nodes que mais rendem prata. Somar um item desliga este foco.' : '';
   for (const b of document.querySelectorAll('#etapa .item')) b.setAttribute('aria-pressed', String(b.dataset.item in p.backpack));
 }
 function mochila() {
@@ -185,13 +187,14 @@ function mochila() {
   buscador(busca, { id: 'busca-mochila', marcado: tem, escolher: alternar });
   queueMicrotask(desenharMochila);
   return [
-    el('h2', {}, 'Qual é o foco do seu império?'),
+    el('h2', {}, 'Comece por um foco'),
+    el('p', { class: 'dica' }, 'O foco só coloca itens prontos na mochila. Depois você pode somar outros ou tirar algum.'),
     el('div', { class: 'focos' }, ...focos),
     el('div', { class: 'mochila' },
       el('div', {},
-        el('h2', {}, 'Sugestões'), el('div', { class: 'itens' }, ...J.sugestoes.map(c => itemBotao(c, tem(c.item), alternar))),
-        el('h2', {}, 'Outros itens'), busca),
-      el('section', { class: 'placa', 'aria-label': 'Na mochila' }, el('h2', {}, 'Na mochila'), el('ul', { class: 'na-mochila' }))),
+        el('h2', {}, 'E some o que mais quiser'), el('p', { class: 'dica' }, 'Clique para somar ao foco. Clique de novo para tirar.'), el('div', { class: 'itens' }, ...J.sugestoes.map(c => itemBotao(c, tem(c.item), alternar))),
+        el('h3', {}, 'Buscar qualquer item'), busca),
+      el('section', { class: 'placa', 'aria-label': 'Na mochila' }, el('h2', {}, 'O império vai produzir'), el('ul', { class: 'na-mochila' }), el('p', { class: 'dica', id: 'resumo-mochila' }))),
   ];
 }
 
@@ -267,8 +270,15 @@ function caravana() {
   };
   const calcular = acao('Calcular o lucro das caixas', async () => {
     calcular.disabled = true;
-    avisoEm(aviso, 'Vendo os preços do mercado e o lucro de cada caixa. Leva até 3 minutos.');
-    const minha = J;
+    avisoEm(aviso, '');
+    andamento.hidden = false;
+    const minha = J, inicio = Date.now();
+    const olhar = setInterval(async () => {
+      const p = await api('caixas-progresso').catch(() => ({}));
+      if (p.total) barra.value = p.feito / p.total; else barra.removeAttribute('value');
+      passo.textContent = `${p.texto || 'Começando'}${p.total ? `, ${nf(p.feito)} de ${nf(p.total)}` : ''}`;
+      tempo.textContent = relogio((Date.now() - inicio) / 1000);
+    }, 500);
     try {
       minha.caixas = (await api('caixas', { plano: minha.plano })).caixas;
       if (J !== minha) return;
@@ -278,8 +288,12 @@ function caravana() {
       campoBusca.hidden = false;
       desenhar();
     } catch (e) { avisoEm(aviso, frase(e), true); }
+    clearInterval(olhar);
+    andamento.hidden = true;
     calcular.disabled = false;
   }, { class: 'botao' });
+  const barra = el('progress', { max: '1', 'aria-label': 'Andamento do cálculo das caixas' }), passo = el('span', { role: 'status' }, 'Começando'), tempo = el('span', {}, '0:00');
+  const andamento = el('div', { class: 'andamento', hidden: true }, el('div', {}, passo, tempo), barra);
   const campoBusca = el('div', { class: 'campo', hidden: !J.caixas }, el('label', { for: 'busca-caixa' }, 'Buscar caixa'), busca);
   busca.addEventListener('input', desenhar);
   calcular.hidden = !!J.caixas;
@@ -287,7 +301,7 @@ function caravana() {
   return [
     el('p', {}, 'Se quiser também fazer caixas de comércio, escolha aqui. Esta etapa é opcional.'),
     el('p', { class: 'dica' }, nivel ? `Usando o seu Comércio: ${nivel}. ` : 'Você não informou o nível de Comércio, então a conta usa Guru 1. ', el('a', { href: '#personagem' }, 'Mudar em Meu personagem')),
-    calcular, aviso, campoBusca, lista,
+    calcular, andamento, aviso, campoBusca, lista,
   ];
 }
 function avisoEm(p, texto, erro = false) { p.textContent = texto; p.classList.toggle('erro', erro); }

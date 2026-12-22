@@ -165,3 +165,4 @@ output/
 src/bdo_empire/workerman/
 installer/version.txt
 installer/MicrosoftEdgeWebview2Setup.exe
+src/bdo_empire/search/walk.dll

@@ -228,6 +228,10 @@ def _ease(rows: list[dict]) -> None:
         r["trabalho"] = 0 if score(r) <= low else 1 if score(r) <= high else 2
 
 
+# what crates() is doing now, for the page to show
+crates_progress: dict = {}
+
+
 def crates(level: int, region: str) -> list[dict]:
     """Every trade crate by profit, with the node materials that each one brings."""
     kept = _crates.get((region, level))
@@ -236,12 +240,23 @@ def crates(level: int, region: str) -> list[dict]:
     from bdo_empire import trade_crates as tc
     from bdo_empire.craft_goals import expand_targets
 
+    def tell(text, done=0, total=0):
+        crates_progress.update(texto=text, feito=done, total=total)
+
+    tell("Lendo os dados do jogo")
     recipes, drops = game()["recipes"]["recipes"], set(game()["node_counts"])
     wm = tc.load_workerman()
     needed = sorted({i for r in tc.crate_recipes(wm) for i in wm["house_craft_inputs"][r]})
     towns = tc.names_pt()
     rows = []
-    for n, r in enumerate(tc.rank_crates(wm, tc.fetch_market_prices(needed, region), level), 1):
+    tell("Vendo os preços do mercado", 0, len(needed))
+    prices = tc.fetch_market_prices(
+        needed, region, lambda done, total: tell("Vendo os preços do mercado", done, total)
+    )
+    tell("Calculando a melhor rota de cada caixa")
+    ranked = tc.rank_crates(wm, prices, level)
+    for n, r in enumerate(ranked, 1):
+        tell("Somando os materiais de cada caixa", n, len(ranked))
         parts = expand_targets(tc.crate_material_targets(wm, {r["recipe"]: 1}), recipes, drops)
         rows.append(
             {

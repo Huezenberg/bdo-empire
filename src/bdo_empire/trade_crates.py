@@ -89,7 +89,7 @@ def towns_per_recipe(wm: dict) -> dict[str, set[str]]:
     return ret
 
 
-def fetch_market_prices(item_keys: list[str], region: str) -> dict[str, float]:
+def fetch_market_prices(item_keys: list[str], region: str, report=None) -> dict[str, float]:
     """Base prices from arsha.io (the same API Workerman falls back to)."""
     prices: dict[str, float] = {}
     for i in range(0, len(item_keys), 10):
@@ -101,6 +101,8 @@ def fetch_market_prices(item_keys: list[str], region: str) -> dict[str, float]:
             for e in entries if isinstance(entries, list) else [entries]:
                 if e.get("basePrice"):
                     prices[str(e["id"])] = e["basePrice"]
+        if report:  # units done, of how many
+            report(min(i + 10, len(item_keys)), len(item_keys))
         time.sleep(0.3)
     return prices
 

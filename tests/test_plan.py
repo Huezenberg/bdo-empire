@@ -51,10 +51,34 @@ class PlanTest(unittest.TestCase):
         for c in crops["cultivos"]:
             for t in crops["cidades"]:
                 self.assertIn(fences.hours(c["item"], t["temperatura"]), (20, 21, 22))
+        need = {"por_dia": {"comum": 10.0}, "vale": fences.WHITE}
         for slots in (4, 7, 10):
             for seed in fences.SEEDS:
-                used = sum(p["ocupa"] for p in fences._filling(1, slots, seed)["plantas"])
+                used = sum(p["ocupa"] for p in fences._filling(1, slots, seed, need)["plantas"])
                 self.assertLessEqual(used, slots)
+
+    def test_fence_grades(self):
+        # 10 white mushrooms a craft: high quality counts as 18 and special as 108
+        mushroom = {"por_dia": {"comum": 100.0, "alta": 10.0, "especial": 10.0}, "vale": fences.MUSHROOM}
+        self.assertEqual(fences._days(7303 + 10000, "especial", 20, mushroom), (2.0, "especial"))
+        # the seed vendor's swap wins where grades aren't worth more: 1 special for 4 white
+        white = {"por_dia": {"comum": 100.0}, "vale": fences.WHITE}
+        self.assertEqual(fences._days(7301, "especial", 50, white), (2.0, "comum"))
+        self.assertEqual(fences._days(7304, "especial", 50, white)[0], 0.0)
+
+    def test_nothing_an_npc_sells_goes_in_a_fence(self):
+        item = next(iter(fences._crops()))
+        need = {"itens": {item: 5.0}, "membros": (item,), "vale": fences.WHITE, "por_dia": {"comum": 5.0}}
+        for sold in (True, False):
+            npc = {str(item): {"npc": sold, "price": 90}}
+            with (
+                mock.patch.object(fences, "_needs", return_value=([need], set())),
+                mock.patch.object(fences, "_stock", return_value={}),
+                mock.patch("bdo_empire.shopping.npc_prices", return_value=npc),
+            ):
+                plan = fences.plan({"cercas": {"abundancia": 1}, "receitas": {str(item): 5}})
+            self.assertEqual(bool(plan["npc"]), sold)
+            self.assertEqual(len(plan["cultivos"]), 0 if sold else 1)
 
     def test_fences_are_checked(self):
         with self.assertRaises(ValueError):

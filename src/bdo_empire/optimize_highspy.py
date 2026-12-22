@@ -12,6 +12,33 @@ SUPER_ROOT = 99999
 GOAL_PENALTY = 1e5
 SCARCE_WEIGHT = 5
 NAMED_WEIGHT = 5
+# Ancado can only lodge workers when one of these ways to a near town is open.
+ANCADO_PATHS = [[1321, 1327, 1328, 1329, 1376], [1321, 1327, 1328, 1329, 1330, 1375], [1339]]
+
+
+def goal_weights(goals: dict[int, float], config: dict) -> dict[int, float]:
+    """What missing each goal entirely costs, in the objective's millions of silver.
+
+    An item that can't be bought ("scarce_goals") comes before the ones that can,
+    and what the player asked for by name comes before the ingredients of the rest.
+    """
+    scarce = set(config.get("scarce_goals") or ())
+    named = set(config.get("named_goals") or ())
+    return {
+        i: GOAL_PENALTY * (SCARCE_WEIGHT if i in scarce else 1) * (NAMED_WEIGHT if i in named else 1)
+        for i in goals
+    }
+
+
+def fewest_terminals(budget: int) -> int:
+    """A cutoff for the solver: 60% of the most nodes seen in empires of this budget."""
+    most = round(
+        3.98980981766944
+        + 0.552618716162738 * budget
+        + 2.98921916296481e-7 * budget**3
+        - 0.000503850929485882 * budget**2
+    )
+    return int(most * 0.6)
 
 
 def create_model(
@@ -117,16 +144,9 @@ def create_model(
         shortfall = model.addVariable(lb=0, ub=target, name=f"goal_shortfall_{item}")
         goal_shortfall[item] = shortfall
         model.addConstr(produced + shortfall >= target, name=f"goal_{item}")
-    # an item that can't be bought ("scarce_goals") comes before the ones that can
-    # and what the player asked for by name comes before the ingredients of the rest
-    scarce = set(config.get("scarce_goals") or ())
-    named = set(config.get("named_goals") or ())
-    weight = {
-        i: (SCARCE_WEIGHT if i in scarce else 1) * (NAMED_WEIGHT if i in named else 1)
-        for i in item_goals
-    }
+    weight = goal_weights(item_goals, config)
     goal_penalty = model.qsum(
-        goal_shortfall[i] * (GOAL_PENALTY * weight[i] / item_goals[i])
+        goal_shortfall[i] * (weight[i] / item_goals[i])
         for i in item_goals
     )
 
@@ -143,14 +163,9 @@ def create_model(
     # (Terminal, root) assignment constraints
 
     # Minimum and Maximum bounds on number of terminals assigned
-    t_count_ub = round(
-        3.98980981766944
-        + 0.552618716162738 * budget
-        + 2.98921916296481e-7 * budget**3
-        - 0.000503850929485882 * budget**2
-    )
-    logger.info(f"*** Setting min/max terminal count cutoff = [{int(t_count_ub * 0.6)}, {t_count_ub}]")
-    model.addConstr(model.qsum(x[t] for t in terminal_indices) >= int(t_count_ub * 0.6))
+    least = fewest_terminals(budget)
+    logger.info(f"*** Setting min terminal count cutoff = {least}")
+    model.addConstr(model.qsum(x[t] for t in terminal_indices) >= least)
 
     # TODO: Recalculate upper bounds post 06/04/26 CP reduction patch with max p2w lodging.
     # model.addConstr(model.qsum(x[t] for t in terminal_indices) <= t_count_ub)
@@ -266,14 +281,13 @@ def create_model(
                 # Flow at intermediate node
                 model.addConstr(out_flow - in_flow == 0)
 
-    # Ancado Inner Harbor Special Case Handling.
+    # Ancado Inner Harbor Special Case Handling (see ANCADO_PATHS).
     # If selected for any reason (including farm fences), it must be connected to a near town.
     # There are three connection paths to select from...
     ancado_node_id = G.attrs["node_key_by_index"].inv[ANCADO_INNER_HARBOR_KEY]
 
-    connect_sets_wp = [[1321, 1327, 1328, 1329, 1376], [1321, 1327, 1328, 1329, 1330, 1375], [1339]]
     connect_sets_indices = [
-        [G.attrs["node_key_by_index"].inv[i] for i in connect_set] for connect_set in connect_sets_wp
+        [G.attrs["node_key_by_index"].inv[i] for i in path] for path in ANCADO_PATHS
     ]
 
     connect_vars = []

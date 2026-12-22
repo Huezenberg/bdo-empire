@@ -233,6 +233,7 @@ _API: dict[tuple[str, str], Callable] = {
         "itens": journey_plan.search(str(d.get("texto") or ""), str(d.get("categoria") or ""))
     },
     ("POST", "caixas"): _crates,
+    ("GET", "caixas-progresso"): lambda _d: dict(journey_plan.crates_progress),
     ("POST", "otimizar"): _optimize,
     ("POST", "otimizar-estado"): _optimizing,
     ("POST", "otimizar-parar"): lambda d: optimize_job.stop(_folder(d)) or {},

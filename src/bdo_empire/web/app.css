@@ -234,6 +234,14 @@ h3 { margin: 0 0 10px; font: 17px var(--display); color: var(--ivory); }
 .fatos > div { display: block; padding: 14px 16px 14px 0; }
 .fatos dd { text-align: left; white-space: normal; font-size: 20px; color: var(--gold-hi); }
 
+.na-mochila small { display: block; } .na-mochila + .dica { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.andamento { max-width: 560px; } .andamento > div { display: flex; justify-content: space-between; gap: 16px; font-variant-numeric: tabular-nums; }
+progress { display: block; width: 100%; height: 10px; margin-top: 8px; appearance: none; border: 1px solid var(--gold-lo); background: var(--ink); }
+progress::-webkit-progress-bar { background: var(--ink); } progress::-webkit-progress-value { background: var(--gold); transition: width .4s; }
+progress:indeterminate { background: linear-gradient(90deg, var(--ink) 30%, var(--gold) 50%, var(--ink) 70%) 0 / 300% 100%; animation: passa 1.6s linear infinite; }
+progress:indeterminate::-webkit-progress-bar { background: none; }
+@keyframes passa { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
 /* Cercas */
 .premissa { max-width: 1240px; margin-bottom: 24px; padding: 12px 16px; border: 1px solid var(--gold-lo); background: var(--panel); }
 .premissa strong { font-weight: 600; color: var(--gold-hi); }
@@ -247,6 +255,7 @@ h3 { margin: 0 0 10px; font: 17px var(--display); color: var(--ivory); }
 .cidade { display: grid; gap: 14px; }
 .cidade > h2 { padding-bottom: 8px; border-bottom: 1px solid var(--gold-lo); }
 .cercas { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px; }
+.cercas .troca { margin-top: 4px; font-size: 15px; color: var(--gold-hi); }
 svg.cerca { width: auto; height: auto; max-width: 100%; stroke: none; margin: 0 0 10px -4px; }
 .cerca .moldura { fill: #2a2015; stroke: var(--gold-lo); stroke-width: 2; }
 .cerca .estaca { fill: var(--gold); }

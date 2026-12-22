@@ -9,6 +9,7 @@ they prune and water, so one harvest a day is what the player still does by hand
 
 import json
 from functools import cache
+from math import ceil
 
 from bdo_empire import character, progress
 from bdo_empire import data_store as ds
@@ -35,9 +36,31 @@ SEEDS = {
     "comum": ("Comum", 1, 325, "comum"),
 }
 GRADES = {"comum": "", "alta": " de alta qualidade", "especial": " especial"}
-# crops whose better grades are traded for more common ones: 1 special = 2 high quality = 4
+
+# What each grade is worth in a recipe, and which crops replace each other there. From the
+# community's Material Substitution table: a recipe that asks 5 takes 1 special, 2 high quality
+# or 5 common, and what goes over is lost.
+SPICE = {"comum": 1, "alta": 3, "especial": 18}
+MUSHROOM = {"comum": 1, "alta": 18, "especial": 108}
+SHARED = {
+    "Legumes": ((7311, 7312, 7306, 7318, 7309), {"comum": 1, "alta": 6, "especial": 36}),
+    "Frutas": (
+        (7304, 7307, 7313, 7314, 7315, 7316, 7317, 7360),
+        {"comum": 1, "alta": 6, "especial": 36},
+    ),
+    "Flores": ((7308, 7319, 7320), {"comum": 1, "alta": 6, "especial": 36}),
+    "Grãos": ((7001, 7002, 7003, 7004, 7005), SPICE),
+}
+ALONE = (
+    dict.fromkeys((7301, 7302, 7303, 7305), SPICE)
+    | dict.fromkeys(range(5401, 5407), SPICE)
+    | dict.fromkeys(range(5407, 5421), MUSHROOM)
+)
+WHITE = {"comum": 1}  # only the crop itself will do
+REPLACING = {"Cooking", "Alchemy"}  # processing takes the exact item
+# the seed vendor gives this many of a lower grade for one of a better one, only for these
 TRADED = {7301, 7302, 7303, 7305}
-WORTH = {"comum": 1, "alta": 2, "especial": 4}
+TRADES = {"especial": (("alta", 2), ("comum", 4)), "alta": (("comum", 2),)}
 
 
 @cache
@@ -119,31 +142,105 @@ def options() -> dict:
     }
 
 
+# ---------- what the recipes ask ----------
+def _group(item: int, kind: str) -> tuple[tuple[int, ...], dict[str, int]]:
+    """The crops that can take the place of this one in a recipe, and the worth of each grade."""
+    if kind in REPLACING:
+        for members, worth in SHARED.values():
+            if item in members:
+                return members, worth
+        if item in ALONE:
+            return (item,), ALONE[item]
+    return (item,), WHITE
+
+
+def _needs(wanted: dict[str, float]) -> tuple[list[dict], set[int]]:
+    """What the recipes take a day of each group of crops, and the items that nodes drop.
+
+    `por_dia` is how many of each grade would do for a whole day, rounding up in every craft.
+    """
+    from bdo_empire.craft_goals import expand_targets
+    from bdo_empire.journey_plan import game
+
+    recipes, drops = game()["recipes"]["recipes"], set(game()["node_counts"])
+    parts = expand_targets({int(i): q for i, q in wanted.items()}, recipes, drops)
+    leaves = {int(i) for source in ("items", "buy") for i in parts[source]}
+    found: dict[tuple, dict] = {}
+
+    def ask(item, kind, crafts, each):
+        members, worth = _group(item, kind)
+        if not any(m in _crops() for m in members):
+            return
+        need = found.setdefault(
+            (members, len(worth)),
+            {"itens": {}, "membros": members, "vale": worth, "por_dia": dict.fromkeys(worth, 0.0)},
+        )
+        need["itens"][item] = need["itens"].get(item, 0.0) + crafts * each
+        for grade, value in worth.items():
+            need["por_dia"][grade] += crafts * ceil(each / value)
+
+    for recipe_id, craft in parts["crafts"].items():
+        recipe = next(r for r in recipes[craft["item"]] if r["id"] == recipe_id)
+        for item, each, _ in recipe["in"]:
+            if int(item) in leaves:
+                ask(int(item), craft["kind"], craft["runs"], each)
+    made = {c["item"] for c in parts["crafts"].values()}
+    for item, qty in wanted.items():  # a crop asked by itself
+        if int(item) not in made:
+            ask(int(item), "", float(qty), 1)
+    return list(found.values()), drops
+
+
+def _days(item: int, grade: str, amount: float, need: dict) -> tuple[float, str]:
+    """Days of the recipes that this much lasts, and the grade it is best used as."""
+    ways = [(grade, 1), *(TRADES.get(grade, ()) if item in TRADED else ())]
+    return max(
+        ((amount * n / need["por_dia"][g], g) for g, n in ways if g in need["por_dia"]),
+        default=(0.0, grade),
+    )
+
+
 # ---------- one fence ----------
-def _filling(item: int, slots: int, seed: str) -> dict:
-    """A fence of `slots` full of one crop. `vale` counts better grades as common ones."""
+def _filling(item: int, slots: int, seed: str, need: dict) -> dict:
+    """A fence of `slots` full of one crop, and for how many days one harvest feeds the recipes."""
     layout, harvest = [], {}
     left = slots
     for kind in (seed, "especial") if seed == "magica" else (seed,):
         _, size, amount, grade = SEEDS[kind]
         n = left // size
         layout += [{"semente": kind, "ocupa": size}] * n
-        harvest[grade] = harvest.get(grade, 0) + n * amount
+        if n:
+            harvest[grade] = harvest.get(grade, 0) + n * amount
         left -= n * size
-    worth = WORTH if item in TRADED else dict.fromkeys(WORTH, 1)
+    used = {g: _days(item, g, q, need) for g, q in harvest.items()}
     return {
         "plantas": layout,
         "colhe": harvest,
-        "vale": sum(q * worth[g] for g, q in harvest.items()),
+        "dias": sum(days for days, _ in used.values()),
+        "uso": [_use(item, g, as_, need) for g, (_, as_) in used.items()],
     }
 
 
-def _best_filling(item: int, slots: int, seed: str) -> dict:
+def _use(item: int, grade: str, as_: str, need: dict) -> str:
+    names = {"comum": "comuns", "alta": "de alta qualidade", "especial": "especiais"}
+    if as_ != grade:
+        n = dict(TRADES[grade])[as_]
+        return f"No vendedor de sementes, troque cada {GRADES[grade].strip()} por {n} {names[as_]}."
+    worth = need["vale"].get(grade)
+    if worth is None:
+        return f"A receita não aceita o tipo {GRADES[grade].strip()}."
+    if grade == "comum":
+        return ""
+    return f"Na receita, 1 {GRADES[grade].strip()} vale até {worth} comuns."
+
+
+def _best_filling(item: int, slots: int, seed: str, need: dict) -> dict:
     if seed != "auto":
-        return _filling(item, slots, seed)
-    # most crop first; between equals, the one with fewer seeds to plant and harvest
+        return _filling(item, slots, seed, need)
+    # the longest lasting first; between equals, the one with fewer seeds to plant and harvest
     return max(
-        (_filling(item, slots, s) for s in SEEDS), key=lambda f: (f["vale"], -len(f["plantas"]))
+        (_filling(item, slots, s, need) for s in SEEDS),
+        key=lambda f: (round(f["dias"], 6), -len(f["plantas"])),
     )
 
 
@@ -159,23 +256,6 @@ def _towns_for(item: int) -> list[dict]:
 
 
 # ---------- the plan ----------
-def _needs(wanted: dict[str, float]) -> tuple[dict[int, float], set[int]]:
-    """Units a day of each crop that the recipes take, and which of them nodes also bring."""
-    from bdo_empire.craft_goals import expand_targets
-    from bdo_empire.journey_plan import game
-
-    drops = set(game()["node_counts"])
-    parts = expand_targets(
-        {int(i): q for i, q in wanted.items()}, game()["recipes"]["recipes"], drops
-    )
-    needs = {}
-    for source in ("items", "buy"):
-        for item, qty in parts[source].items():
-            if int(item) in _crops():
-                needs[int(item)] = needs.get(int(item), 0) + qty
-    return needs, drops
-
-
 def _stock(items: list[int]) -> dict[int, int] | None:
     from bdo_empire.empire_run import _arsha
 
@@ -189,40 +269,87 @@ def _stock(items: list[int]) -> dict[int, int] | None:
     return {i: found.get(str(i), (0, 0))[1] for i in items}
 
 
+def _on_sale(need: dict, stock: dict[int, int]) -> tuple[float, int | None]:
+    """Days that the market could supply, whatever the crop and grade, and its best offer."""
+    offers = {}
+    for member in need["membros"]:
+        for grade in GRADES:
+            i = member if grade == "comum" else _crops().get(member, {}).get(grade)
+            if i:
+                offers[i] = _days(member, grade, stock.get(i, 0), need)[0]
+    best = max(offers, key=lambda i: offers[i])
+    asked = next((i for i in need["itens"] if offers.get(i, 0) >= 1), best)
+    return sum(offers.values()), asked if offers[asked] else None
+
+
 def plan(data) -> dict:
-    """Which crop goes in each fence, for the recipes and fences in `data`."""
+    """Which crop goes in each fence, for the recipes and fences in `data`.
+
+    What an NPC sells never takes a fence, and neither does what its crop can replace.
+    """
     from bdo_empire.journey_plan import name
+    from bdo_empire.shopping import npc_prices
 
     owned = clean(data)
     needs, drops = _needs(owned["receitas"])
-    stock = _stock(list(needs)) if needs else {}
-    crops = {}
-    for item, qty in needs.items():
-        short = stock is None or stock[item] < qty
+    ids = {m for n in needs for m in n["membros"]}
+    npc = npc_prices(sorted(ids)) if ids else {}
+    from_npc = {i for i in ids if npc[str(i)]["npc"]}
+    better = {
+        c[g] for i in ids if (c := _crops().get(i)) for g in ("alta", "especial") if c.get(g)
+    }
+    stock = _stock(sorted(ids | better)) if needs else {}
+    crops, bought = [], []
+    for need in needs:
+        asked = sorted(need["itens"], key=lambda i: -need["itens"][i])
+        qty = sum(need["itens"].values())
+        sellers = [i for i in need["membros"] if i in from_npc]
+        if sellers:
+            pick = next((i for i in asked if i in from_npc), sellers[0])
+            bought.append(
+                {
+                    "nome": ", ".join(name(i) for i in asked),
+                    "precisa": qty,
+                    "compre": name(pick),
+                    "preco": npc[str(pick)]["price"],
+                }
+            )
+            continue
+        # the crop the recipe names when it grows in fences, or one that replaces it
+        item = next((i for i in asked if i in _crops()), None) or min(
+            (m for m in need["membros"] if m in _crops()), key=lambda m: _towns_for(m)[0]["horas"]
+        )
+        on_sale, offer = (None, None) if stock is None else _on_sale(need, stock)
+        short = on_sale is None or on_sale < 1
+        # corn to grind and corn to cook with are two needs: grinding takes no replacement
+        exact = len(need["vale"]) == 1 and len(_group(item, "Cooking")[1]) > 1
+        worked = any(m in drops for m in need["membros"])
         # what can't be bought nor worked for comes first, what the market has comes last
-        crops[item] = {
-            "item": item,
-            "nome": name(item),
-            "precisa": qty,
-            "estoque": None if stock is None else stock[item],
-            "falta": short,
-            "de_node": item in drops,
-            "ordem": 2 if not short else 1 if item in drops else 0,
-            "produz": 0.0,
-            "cidades": _towns_for(item),
-        }
+        crops.append(
+            {
+                "item": item,
+                "nome": name(item) + (" para processar" if exact else ""),
+                "no_lugar_de": [name(i) for i in asked if i != item],
+                "precisa": qty,
+                "mercado_dias": on_sale,
+                "compre": name(offer) if offer else None,
+                "falta": short,
+                "de_node": worked,
+                "ordem": 2 if not short else 1 if worked else 0,
+                "dias": 0.0,
+                "cidades": _towns_for(item),
+                "need": need,
+            }
+        )
 
     fences = []
     kinds = [k for k in KINDS for _ in range(owned["cercas"][k])]
     for kind in sorted(kinds, key=lambda k: -KINDS[k][1]) if crops else []:
-        open_ = [c for c in crops.values() if c["produz"] < c["precisa"]]
-        first = min(c["ordem"] for c in open_ or crops.values())
-        crop = min(
-            (c for c in open_ or crops.values() if c["ordem"] == first),
-            key=lambda c: c["produz"] / c["precisa"],
-        )
-        filling = _best_filling(crop["item"], KINDS[kind][1], owned["semente"])
-        crop["produz"] += filling["vale"]
+        open_ = [c for c in crops if c["dias"] < 1]
+        first = min(c["ordem"] for c in open_ or crops)
+        crop = min((c for c in open_ or crops if c["ordem"] == first), key=lambda c: c["dias"])
+        filling = _best_filling(crop["item"], KINDS[kind][1], owned["semente"], crop["need"])
+        crop["dias"] += filling["dias"]
         towns = crop["cidades"]
         ideal = [t for t in towns if t["horas"] == towns[0]["horas"]]
         town = next((t for t in ideal if t["id"] == owned["cidade"]), towns[0])
@@ -236,16 +363,18 @@ def plan(data) -> dict:
                 "horas": town["horas"],
                 "plantas": filling["plantas"],
                 "colhe": [
-                    {"nome": crop["nome"] + GRADES[g], "por_dia": q}
+                    {"nome": name(crop["item"]) + GRADES[g], "por_dia": q}
                     for g, q in filling["colhe"].items()
-                    if q
                 ],
-                "vale": filling["vale"],
+                "uso": [u for u in filling["uso"] if u],
             }
         )
+    for crop in crops:
+        del crop["need"]
     return {
         "cercas": fences,
-        "cultivos": sorted(crops.values(), key=lambda c: (c["ordem"], -c["precisa"])),
+        "cultivos": sorted(crops, key=lambda c: (c["ordem"], -c["precisa"])),
+        "npc": bought,
         "mercado": stock is not None,
         "custo": cost(),
     }

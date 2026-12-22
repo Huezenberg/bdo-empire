@@ -1,0 +1,50 @@
+"""The empire search. Run: python -m unittest discover tests"""
+
+import importlib.util
+import unittest
+from pathlib import Path
+
+from bdo_empire.search import nvidia, processor
+from bdo_empire.search.hunt import hunt
+from bdo_empire.search.pack import Best, Problem
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class SearchTest(unittest.TestCase):
+    def test_ptx_is_of_this_source(self):
+        spec = importlib.util.spec_from_file_location("build_search", ROOT / "scripts/build_search.py")
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)
+        ptx = (ROOT / "src/bdo_empire/search/walk.ptx").read_text(encoding="utf-8")
+        self.assertEqual(ptx.split("\n")[0], f"// source {build.source_id()}")
+
+    def test_without_nvidia_it_says_so(self):
+        try:
+            self.assertTrue(nvidia.card()["nome"])
+        except nvidia.NoCard as e:
+            self.assertIn("NVIDIA", str(e))
+
+    @unittest.skipUnless(processor.LIBRARY.is_file(), "walk.c not compiled")
+    def test_empires_are_legal_and_worth_what_they_say(self):
+        problem = Problem.load(ROOT / "tests/data/mapa300.npz")
+        engine = processor.Engine(problem, 7, 2, 8)
+        self.addCleanup(engine.close)
+        top = hunt(engine, 3)
+        for walker in (*engine.bests(), top):
+            if walker["score"] < -1e299:
+                continue
+            best = Best.from_buffer_copy(walker.tobytes())
+            self.assertAlmostEqual(problem.check(best), walker["score"], delta=1e-6)
+        self.assertLessEqual(top["cp"], 300)
+        self.assertGreater(top["score"], -1.9e6)  # HiGHS alone took minutes to get here
+
+        best = Best.from_buffer_copy(top.tobytes())
+        with self.assertRaises(ValueError):
+            for t in range(problem.head.n):  # an empire without roads
+                best.use[t] = 0
+            problem.check(best)
+
+
+if __name__ == "__main__":
+    unittest.main()
