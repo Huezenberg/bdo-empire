@@ -13,7 +13,7 @@
 * { box-sizing: border-box; border-radius: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
-body { display: flex; background: var(--ink); color: var(--ivory); font: 16px/1.5 var(--body); }
+body { display: flex; overflow: hidden; background: var(--ink); color: var(--ivory); font: 16px/1.5 var(--body); }
 h1, h2, p, dl, dd, ul { margin: 0; }
 h1, h2, legend { font-family: var(--display); font-weight: 400; color: var(--gold-hi); text-wrap: balance; }
 h1 { font-size: 32px; line-height: 1.2; }
@@ -148,6 +148,117 @@ tbody th { font-size: 16px; color: var(--ivory); padding: 13px 10px 0 0; vertica
 td:nth-child(2) { min-width: 140px; }
 .sem { display: block; padding: 8px 11px; color: var(--taupe); font-size: 14px; }
 
+/* what every screen shares: sections of the menu, required marks, item lists, data tables */
+.menu { overflow: hidden auto; }
+.menu .secao { padding: 18px 25px 6px; color: var(--gold); font: 15px var(--display); border-top: 1px solid var(--line); margin-top: 8px; }
+.fechado .menu .secao { height: 1px; padding: 0; overflow: hidden; color: transparent; }
+#geral { position: absolute; z-index: 3; inset: 0 0 auto; padding: 8px 40px; background: var(--panel); }
+#geral:empty, .aviso:empty { display: none; }
+h3 { margin: 0 0 10px; font: 17px var(--display); color: var(--ivory); }
+.obrigatorio { color: var(--gold-hi); }
+.falta { border-color: var(--loss) !important; }
+.fim { padding-top: 20px; border-top: 1px solid var(--gold-lo); }
+#conferencia ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 6px; padding: 0; list-style: none; }
+.itens { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.item { display: flex; align-items: center; gap: 12px; padding: 8px 10px; text-align: left; background: var(--panel); color: var(--ivory); border: 1px solid var(--line); font: 15px/1.3 var(--body); }
+.item:hover { background: var(--raised-hover); border-color: var(--gold-lo); }
+.item strong { font-weight: 400; } .item small { display: block; color: var(--taupe); font-size: 14px; }
+.item[aria-pressed=true] { border-color: var(--gold); background: var(--raised); }
+.item[aria-pressed=true]::after { content: ""; flex: none; width: 8px; height: 8px; margin-left: auto; background: var(--gold); transform: rotate(45deg); }
+.item img, .quantos img, .na-mochila img, .ritmo img, .caixas img { flex: none; border: 1px solid var(--line); background: var(--ink); }
+.g1 img { border-color: #6d8a4f; } .g2 img { border-color: #4f7aa0; } .g3 img { border-color: #b8964f; } .g4 img { border-color: #b8603f; }
+.busca { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 12px; align-items: end; margin-bottom: 8px; }
+.quantos, .na-mochila, .ritmos, .caixas { margin: 0; padding: 0; list-style: none; }
+.quantos { margin-top: 14px; }
+.quantos li { display: grid; grid-template-columns: 40px minmax(0, 1fr) 90px auto auto; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.quantos label { margin: 0; } .quantos input { text-align: right; }
+.quantos button, .na-mochila button { padding: 6px 4px; border: 0; background: none; color: var(--taupe); font: 15px var(--body); }
+.quantos button:hover, .na-mochila button:hover { color: var(--loss); }
+.quadro-tabela { overflow-x: auto; }
+.dados td, .dados tbody td { padding: 9px 16px 9px 0; border-top: 1px solid var(--line); min-width: 0; }
+.dados .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dados strong { font-weight: 400; color: var(--ivory); }
+
+/* an open journey */
+#jornada-aberta { max-width: 1120px; }
+.caminho h1 { margin: 4px 0 14px; overflow-wrap: anywhere; }
+#etapas { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; border-block: 1px solid var(--gold-lo); }
+#etapas li { flex: 1 1 130px; }
+#etapas li + li { border-left: 1px solid var(--line); }
+#etapas button { display: flex; align-items: baseline; justify-content: center; gap: 10px; width: 100%; height: 44px; line-height: 44px; border: 0; background: none; color: var(--taupe); font: 16px/44px var(--body); }
+#etapas button span { font-family: var(--display); color: var(--gold-lo); }
+#etapas button:not(:disabled):hover { background: var(--raised-hover); color: var(--ivory); }
+#etapas button:disabled { cursor: default; opacity: .55; }
+#etapas [aria-current] { background: var(--gold); color: var(--ink); font-weight: 600; }
+#etapas [aria-current] span { color: var(--ink); }
+.fala { display: flex; align-items: center; gap: 20px; min-height: 88px; margin: 16px 0 20px; }
+.fala img { flex: none; object-fit: contain; }
+.fala p { max-width: 68ch; color: var(--ivory); }
+#etapa { display: grid; gap: 14px; }
+#etapa h2 { margin-top: 8px; }
+.passo { position: sticky; bottom: -48px; display: flex; align-items: center; gap: 20px; margin-top: 28px; padding: 12px 0; background: var(--ink); border-top: 1px solid var(--gold-lo); }
+.passo .aviso { flex: 1; } .passo .principal { margin: 0 0 0 auto; } .passo .botao { height: 48px; }
+.focos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.foco { padding: 14px 16px; text-align: left; border: 1px solid var(--gold-lo); background: var(--panel); color: var(--taupe); font: 15px/1.4 var(--body); }
+.foco strong { display: block; margin-bottom: 4px; font: 19px var(--display); color: var(--gold-hi); }
+.foco:hover { background: var(--raised-hover); }
+.foco[aria-pressed=true] { background: var(--gold); border-color: var(--gold-hi); color: var(--ink); }
+.foco[aria-pressed=true] strong { color: var(--ink); }
+.mochila { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; align-items: start; }
+.mochila > div { display: grid; gap: 12px; }
+.mochila > .placa { position: sticky; top: 0; }
+.na-mochila li { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.na-mochila li + li { border-top: 1px solid var(--line); }
+.na-mochila li button { margin-left: auto; }
+.viavel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
+.ritmo { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(300px, 380px) 180px; gap: 8px 18px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+.ritmo > div > label { font-size: 17px; margin: 0; }
+.barra-ritmo { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
+.barra-ritmo output { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
+.barra-ritmo .todos { color: var(--gold-hi); }
+.barra-ritmo input[type=range] { height: 24px; padding: 0; border: 0; background: none; accent-color: var(--gold); }
+.comprado .barra-ritmo { opacity: .4; }
+.caixas li:not(.vazio) { display: grid; grid-template-columns: 40px minmax(0, 1fr) 140px 120px; gap: 18px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.caixas strong { font-weight: 400; } .medio { color: var(--gold-hi); }
+.lucro-caixa { text-align: right; font-variant-numeric: tabular-nums; } .lucro-caixa strong { display: block; font-size: 18px; } .lucro-caixa span { font-size: 14px; color: var(--taupe); }
+#etapa > .botao { justify-self: start; } #etapa > .campo { max-width: 420px; }
+.imperio { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; max-width: 820px; }
+.passos-calculo { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.passos-calculo li { display: flex; align-items: center; gap: 14px; padding: 7px 0; color: var(--taupe); }
+.passos-calculo li::before { content: ""; width: 9px; height: 9px; border: 1px solid var(--gold-lo); transform: rotate(45deg); }
+.passos-calculo .feito::before { background: var(--gold-lo); }
+.passos-calculo .agora { color: var(--gold-hi); } .passos-calculo .agora::before { background: var(--gold); border-color: var(--gold-hi); }
+#etapa .acoes .principal { height: 48px; padding: 0 28px; margin: 0; font: 18px var(--display); background: var(--gold); border-color: var(--gold-hi); color: var(--ink); }
+.resultado { display: grid; gap: 16px; }
+.fatos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); border-block: 1px solid var(--gold-lo); }
+.fatos > div { display: block; padding: 14px 16px 14px 0; }
+.fatos dd { text-align: left; white-space: normal; font-size: 20px; color: var(--gold-hi); }
+
+/* Cercas */
+.premissa { max-width: 1240px; margin-bottom: 24px; padding: 12px 16px; border: 1px solid var(--gold-lo); background: var(--panel); }
+.premissa strong { font-weight: 600; color: var(--gold-hi); }
+.duas-cercas { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 40px; max-width: 1240px; align-items: start; }
+.tipo-cerca { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 12px; align-items: center; padding: 6px 0; }
+.tipo-cerca label { margin: 0; } .tipo-cerca small { display: block; font-size: 14px; color: var(--taupe); }
+.atalhos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+#campos-cercas .busca { grid-template-columns: minmax(0, 1fr) 130px; } #campos-cercas .itens { grid-template-columns: 1fr; max-height: 320px; overflow: auto; }
+#campos-cercas .quantos li { grid-template-columns: 40px minmax(0, 1fr) 72px auto auto; gap: 8px; }
+#plano-cercas { display: grid; gap: 28px; }
+.cidade { display: grid; gap: 14px; }
+.cidade > h2 { padding-bottom: 8px; border-bottom: 1px solid var(--gold-lo); }
+.cercas { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px; }
+svg.cerca { width: auto; height: auto; max-width: 100%; stroke: none; margin: 0 0 10px -4px; }
+.cerca .moldura { fill: #2a2015; stroke: var(--gold-lo); stroke-width: 2; }
+.cerca .estaca { fill: var(--gold); }
+.cerca .canteiro { fill: var(--ink); stroke: var(--line); stroke-width: 1; }
+.cerca .magica { stroke: var(--gold-hi); } .cerca .especial { stroke: var(--gold); } .cerca .alta { stroke: var(--gain); }
+
+/* Lista de compras */
+.compras-topo { display: grid; gap: 16px; max-width: 920px; }
+#lista-compras { display: grid; gap: 32px; max-width: 920px; margin-top: 24px; }
+.total-compras { font-size: 20px; color: var(--gold-hi); margin-right: 12px; }
+#escolha-lista { display: grid; gap: 8px; margin-top: 14px; padding: 0; list-style: none; }
+
 /* buttons and invitations */
 button { cursor: pointer; }
 .barra button, .acoes button, .botao, .contato button, .principal { height: 36px; padding: 0 16px; border: 1px solid var(--gold-lo); background: none; color: var(--ivory); font: 15px var(--body); white-space: nowrap; }
@@ -173,6 +284,10 @@ button { cursor: pointer; }
   .contas { position: static; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
   .rola { padding: 24px; }
   .venda { grid-template-columns: 1fr; max-width: 480px; }
+  .duas-cercas, .mochila, .viavel { grid-template-columns: 1fr; }
+  .mochila > .placa { position: static; }
+  .ritmo { grid-template-columns: 40px minmax(0, 1fr) 180px; }
+  .barra-ritmo { grid-column: 2 / -1; }
 }
 @media (max-width: 700px) {
   .menu { width: 72px; }
@@ -182,4 +297,7 @@ button { cursor: pointer; }
   .boas-vindas { flex-direction: column; align-items: flex-start; }
   .convite { flex-direction: column; margin-top: 24px; }
   fieldset { overflow-x: auto; }
+  .menu .secao { height: 1px; padding: 0; overflow: hidden; color: transparent; }
+  .imperio { grid-template-columns: 1fr; }
+  .caixas li:not(.vazio) { grid-template-columns: 40px 1fr; }
 }

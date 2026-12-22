@@ -3,8 +3,8 @@
 
 It is drawn by WebView2, the Chromium that comes with Windows, so nothing has to be bundled
 and there are no tabs or address bar. Without WebView2 (some Windows 10 machines, or the
-portable build there) the same pages open in the browser and the journey's window keeps
-the program running.
+portable build there) the same pages open in the browser and a small window keeps the
+program running.
 """
 
 import ctypes
@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from bdo_empire import journeys, progress, workerman_server
+from bdo_empire import journeys, optimize_job, progress, workerman_server
 
 TITLE = "BDO Empire"
 GROUND = "#0c0b09"  # deco.INK: no white flash while the first page loads
@@ -73,9 +73,23 @@ def _create_window(url: str):
         if screen:
             window.evaluate_js(f"BDO.mostrar({json.dumps(screen)}, {json.dumps(journey)})")
 
+    window.events.closing += _confirm_close
     workerman_server.show_screen = show
     workerman_server.choose_file = lambda title, kinds: _choose_file(window, title, kinds)
     return window
+
+
+def _confirm_close() -> bool:
+    """Closing also ends the optimizer: ask first while it is working."""
+    journey = optimize_job.running()
+    if not journey:
+        return True
+    yes_no_warning, default_no, yes = 0x34, 0x100, 6
+    text = f"O império de {journey} ainda está sendo calculado. Fechar agora perde esse cálculo."
+    answer = ctypes.windll.user32.MessageBoxW(
+        None, f"{text}\n\nFechar mesmo assim?", TITLE, yes_no_warning | default_no
+    )
+    return answer == yes
 
 
 def _choose_file(window, title: str, extensions: list[str]) -> Path | None:
@@ -125,13 +139,27 @@ def main() -> None:
         _create_window(url)
         _run_window()
         return
+    _run_in_browser(url)
+
+
+def _run_in_browser(url: str) -> None:
+    """The same pages in the player's browser, while this small window stays open."""
+    import tkinter as tk
     import webbrowser
 
-    from bdo_empire.wizard import main as journey
+    def show(screen: str, _journey: str | None):
+        webbrowser.open(f"{url}#{screen}" if screen else url)
 
-    workerman_server.journey_here = True
+    workerman_server.show_screen = show
+    root = tk.Tk()
+    root.title(TITLE)
+    root.configure(bg=GROUND, padx=32, pady=24)
+    look = {"bg": GROUND, "fg": "#ece3cf", "font": ("Segoe UI", 12)}
+    tk.Label(root, text="O BDO Empire está aberto no seu navegador.", **look).pack()
+    tk.Label(root, text="Deixe esta janela aberta enquanto usa o programa.", **look).pack(pady=(4, 16))
+    tk.Button(root, text="Abrir de novo no navegador", command=lambda: webbrowser.open(url)).pack()
     webbrowser.open(url)
-    journey()
+    root.mainloop()
 
 
 def _answer_dialog(path: str, seconds: float = 30) -> None:
@@ -162,7 +190,7 @@ def _answer_dialog(path: str, seconds: float = 30) -> None:
     raise TimeoutError("a janela de escolher arquivo não abriu")
 
 
-def window_test(log: str | None = None) -> int:
+def window_test(log: str | None = None, optimize: bool = True) -> int:
     """Open the real window, visit every screen and return 0 when all of them work."""
     if not has_webview2():
         print("WebView2 não está instalado")
@@ -190,8 +218,31 @@ def window_test(log: str | None = None) -> int:
             wait("Início", "!document.querySelector('#tela-inicio').hidden")
             workerman_server.show_screen("personagem", None)
             wait("Meu personagem", "!!document.querySelector('#campos input')")
-            workerman_server.show_screen("jornada", None)
-            wait("Jornada", "!document.querySelector('#tela-jornada').hidden")
+            journey = journeys.create("Teste")
+            workerman_server.show_screen("jornada", journey)
+            wait("Mochila", "document.querySelectorAll('#etapa .foco').length === 4", 200)
+            window.evaluate_js("document.querySelector('#etapa .foco[data-foco=culinaria]').click()")
+            wait("Itens na mochila", "document.querySelectorAll('#etapa .na-mochila li').length === 2")
+            window.evaluate_js("BDO.etapa('Ritmo')")
+            wait("Ritmo", "!!document.querySelector('#etapa input[name=viavel]')")
+            window.evaluate_js("BDO.etapa('Império')")
+            wait("Império", "!!document.querySelector('#etapa #cp')")
+            if optimize:
+                window.evaluate_js(
+                    "$('#cp').value = '60'; $('#cp').dispatchEvent(new Event('input', {bubbles: true}));"
+                    "$('#tempo').value = '300'; $('#tempo').dispatchEvent(new Event('change', {bubbles: true}));"
+                    "BDO.etapa('Otimizar')"
+                )
+                wait("Otimizar", "!!document.querySelector('#etapa #iniciar')")
+                window.evaluate_js("document.querySelector('#iniciar').click()")
+                wait("Resultado", "!!document.querySelector('#etapa .resultado')", 900)
+            for screen, ready in (
+                ("cercas", "#tela-cercas #tipos-cerca input"),
+                ("compras", "#tela-compras #compras-busca"),
+                ("culinaria", "#tela-culinaria iframe"),
+            ):
+                workerman_server.show_screen(screen, None)
+                wait(screen, f"!!document.querySelector('{ready}')", 200)
             workerman_server.show_screen("workerman", None)
             wait(
                 "Workerman",
@@ -199,16 +250,30 @@ def window_test(log: str | None = None) -> int:
             )
             workerman_server.show_screen("lucro", None)
             wait("Lucro líquido", "document.querySelector('#conta-venda').children.length > 0")
+            if optimize:
+                window.evaluate_js(
+                    "criarGuia('Teste'); setTimeout(() => $('#pergunta-sim').click(), 0)"
+                )
+                wait(
+                    "Guia criado da jornada",
+                    "!!document.querySelector('#tela-guia iframe')"
+                    "?.contentDocument?.querySelector('input[type=checkbox], button')",
+                    240,
+                )
             workerman_server.show_screen("guia", None)
-            wait("Guia", "!document.querySelector('#sem-guia').hidden")
+            shown = "#barra-guia" if optimize else "#sem-guia"
+            wait("Guia", f"!document.querySelector('{shown}').hidden")
             guide = progress.folder() / "guia de teste.html"
             guide.write_text(
                 "<html><head></head><body><script>'questline-imperio-v1'</script></body></html>"
             )
-            window.evaluate_js("setTimeout(() => $('#sem-guia .escolher-guia').click(), 0)")
+            window.evaluate_js(f"setTimeout(() => $('{shown} .escolher-guia').click(), 0)")
             notes.append(f"administrador: {ctypes.windll.shell32.IsUserAnAdmin()}")
             _answer_dialog(str(guide))
-            wait("Escolher o arquivo do guia", "!!document.querySelector('#tela-guia iframe')")
+            wait(
+                "Escolher o arquivo do guia",
+                "document.querySelector('#tela-guia iframe')?.src.endsWith('/guia/')",
+            )
             notes.append("fim")
         except Exception as e:  # noqa: BLE001 - reported below
             notes.append(f"falhou: {type(e).__name__}: {e}")

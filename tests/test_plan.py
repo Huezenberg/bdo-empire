@@ -1,0 +1,81 @@
+"""Worth of nodes, fences, reports and guides. Run: python -m unittest discover tests"""
+
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import rustworkx as rx
+
+from bdo_empire import data_store, fences, guide_build, guide_page, journey_plan, viability
+
+
+def star(costs: dict[str, tuple[int, float]]):
+    """A town with one road to each node: {name: (CP, units a day of item 1)}."""
+    G = rx.PyDiGraph()
+    town = G.add_node({"need_exploration_point": 0})
+    ids = {}
+    for name, (cp, amount) in costs.items():
+        node = {"waypoint_key": 100 + len(ids), "need_exploration_point": cp}
+        n = G.add_node(node | {"yields": {town: {1: amount}}, "prizes": {town: 1e6}})
+        G.add_edge(town, n, {"need_exploration_point": cp})
+        G.add_edge(n, town, {"need_exploration_point": 0})
+        ids[name] = n
+    G.attrs = {"root_indices": [town], "terminals": list(ids.values())}
+    return G, ids
+
+
+class PlanTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        env = mock.patch.dict(os.environ, {"BDO_EMPIRE_PROGRESSO": tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_far_node_is_cut_unless_the_player_wants_it(self):
+        costs = {f"n{i}": (2, 90) for i in range(5)} | {"longe": (12, 8)}
+        G, ids = star(costs)
+        found = viability.assess(G, [1], {1}, 300)
+        self.assertEqual([c["node"] for c in found["cortados"]], [105])
+        self.assertEqual(G[ids["longe"]]["cut_items"], {1})
+        G, ids = star(costs)
+        viability.assess(G, [1], {1}, 300, keep={105})
+        self.assertFalse(G[ids["longe"]].get("cut_items"))
+
+    def test_fence_hours_and_filling(self):
+        crops = json.loads(data_store.read_text("cultivos.json"))
+        for c in crops["cultivos"]:
+            for t in crops["cidades"]:
+                self.assertIn(fences.hours(c["item"], t["temperatura"]), (20, 21, 22))
+        for slots in (4, 7, 10):
+            for seed in fences.SEEDS:
+                used = sum(p["ocupa"] for p in fences._filling(1, slots, seed)["plantas"])
+                self.assertLessEqual(used, slots)
+
+    def test_fences_are_checked(self):
+        with self.assertRaises(ValueError):
+            fences.clean({"cercas": {"abundancia": 8, "dura": 9}})
+        self.assertEqual(fences.clean({"cercas": {"finto": 5}})["cercas"]["finto"], 1)
+        fences.save({"cercas": {"abundancia": 2, "dura": 1}})
+        self.assertEqual(fences.cost(), {"cercas": 3, "aluguel": 10, "trabalhadores": 3, "cp": 13})
+
+    def test_plan_survives_bad_files(self):
+        for bad in ({}, {"viavel": {"fator": 99}}, {"etapa": "Nada"}):
+            plan = journey_plan.clean(bad)
+            self.assertIn(plan["viavel"]["fator"], viability.FACTORS)
+            self.assertEqual(plan["etapa"], "Mochila")
+
+        with self.assertRaises(ValueError):
+            journey_plan.clean({"backpack": {"x": 1}})
+
+    def test_guide_data_cannot_add_code(self):
+        self.assertNotIn("</script><b>", guide_build.render({"x": "</script><b>"}))
+        self.assertTrue(callable(guide_page.render))
+
+
+if __name__ == "__main__":
+    unittest.main()

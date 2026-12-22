@@ -34,6 +34,8 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
+; makes Windows draw the icons again, instead of the ones it remembers
+ChangesAssociations=yes
 
 [Languages]
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
@@ -56,13 +58,15 @@ Type: files; Name: "{group}\Pasta dos planos.lnk"
 
 [Files]
 Source: "..\dist\BDO Empire\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; a file name of its own for the icon: Windows keeps showing the old picture for a name it knows
+Source: "logo.ico"; DestDir: "{app}"; DestName: "bdo-empire-h.ico"; Flags: ignoreversion
 Source: "..\PORTABLE.md"; DestDir: "{app}"; DestName: "LEIA-ME.md"; Flags: ignoreversion
 Source: "MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWebView2
 
 [Icons]
-Name: "{group}\BDO Empire"; Filename: "{app}\BDO Empire.exe"; WorkingDir: "{app}"
+Name: "{group}\BDO Empire"; Filename: "{app}\BDO Empire.exe"; WorkingDir: "{app}"; IconFilename: "{app}\bdo-empire-h.ico"
 Name: "{group}\{cm:UninstallProgram,BDO Empire}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\BDO Empire"; Filename: "{app}\BDO Empire.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\BDO Empire"; Filename: "{app}\BDO Empire.exe"; WorkingDir: "{app}"; IconFilename: "{app}\bdo-empire-h.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Instalando o WebView2 da Microsoft..."; Flags: waituntilterminated; Check: NeedsWebView2

@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
-from bdo_empire import data_store, journeys, progress, workerman_server
+from bdo_empire import journeys, optimize_job, progress, workerman_server
 
 
 class JourneysTest(unittest.TestCase):
@@ -24,21 +24,20 @@ class JourneysTest(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"BDO_EMPIRE_PROGRESSO": str(self.dir / "p")})
         env.start()
         self.addCleanup(env.stop)
-        self.addCleanup(setattr, progress, "journey_folder", None)
 
     def filled(self, name, stage=3):
-        journeys.use(journeys.create(name))
-        progress.save(progress.JOURNEY, {"stage": stage, "saved_at": "hoje"})
-        (data_store.plans_dir() / journeys.EMPIRE_FILE).write_text('{"n": 1}')
+        home = journeys.path(journeys.create(name))
+        progress.save(progress.JOURNEY, {"stage": stage, "saved_at": "hoje"}, home=home)
+        (home / journeys.EMPIRE_FILE).write_text('{"n": 1}')
         return name
 
     def test_each_journey_keeps_its_own_files(self):
         self.filled("Balenos", 2)
         self.filled("Valência", 5)
-        journeys.use("Balenos")
-        self.assertEqual(progress.load(progress.JOURNEY)["stage"], 2)
-        found = {j["nome"]: j["parou"]["etapa"] for j in journeys.all_journeys()}
-        self.assertEqual(found, {"Balenos": 2, "Valência": 5})
+        home = journeys.path("Balenos")
+        self.assertEqual(progress.load(progress.JOURNEY, home=home)["stage"], 2)
+        found = {j["nome"]: j["parou"]["nome"] for j in journeys.all_journeys()}
+        self.assertEqual(found, {"Balenos": "Caravana", "Valência": "Otimizar"})
 
     def test_names(self):
         self.assertEqual(journeys.clean_name("  a/b:c.. "), "a b c")
@@ -51,8 +50,6 @@ class JourneysTest(unittest.TestCase):
         for outside in ("..", "../p", "Dois", "", None):
             with self.assertRaises(ValueError):
                 journeys.path(outside)
-        self.assertEqual(journeys.create_next(), "Minha jornada")
-        self.assertEqual(journeys.create_next(), "Minha jornada 2")
 
     def test_rename_and_remove_lose_nothing(self):
         self.filled("Um")
@@ -67,11 +64,15 @@ class JourneysTest(unittest.TestCase):
 
     def test_export_and_import(self):
         self.filled("Valência")
-        progress.save(progress.JOURNEY, {"stage": 4}, archive=True)
+        home = journeys.path("Valência")
+        progress.save(progress.JOURNEY, {"stage": 4}, archive=True, home=home)
+        (home / "relatorio.html").write_text("<script>")
         content = journeys.export("Valência")
         names = zipfile.ZipFile(io.BytesIO(content)).namelist()
-        self.assertEqual(names, ["Valência/jornada.json", "Valência/optimized_empire.json"])
+        self.assertEqual(names, ["Valência/jornada.json", "Valência/optimized_empire.json", "Valência/relatorio.html"])
         new = journeys.import_zip(content, "Valência")
+        report = journeys.path(new) / "relatorio.html"
+        self.assertFalse(report.is_file() and "<script>" in report.read_text())
         self.assertEqual(new, "Valência 2")
         self.assertEqual((journeys.path(new) / journeys.EMPIRE_FILE).read_text(), '{"n": 1}')
 
@@ -90,7 +91,7 @@ class JourneysTest(unittest.TestCase):
         Path("planos").mkdir()
         Path("planos/optimized_empire.json").write_text("{}")
         journeys.migrate()
-        self.assertEqual(journeys.all_journeys()[0]["parou"]["etapa"], 6)
+        self.assertEqual(journeys.all_journeys()[0]["parou"]["nome"], "Resultado")
         self.assertTrue((journeys.path(journeys.DEFAULT) / journeys.EMPIRE_FILE).is_file())
         self.assertTrue((progress.folder() / "jornada.json").is_file())
         journeys.remove(journeys.DEFAULT)
@@ -126,9 +127,8 @@ class JourneysTest(unittest.TestCase):
         evil = {**good, "Origin": "https://evil.example"}
         for action in ("jornada-criar", "jornada-excluir", "escolher-arquivo"):
             self.assertEqual(post(action, {"nome": "Cópia"}, evil)[0], 403)
-        with mock.patch.object(workerman_server, "journey_open", return_value="Cópia"):
+        with mock.patch.object(optimize_job, "running", return_value="Cópia"):
             self.assertEqual(post("jornada-excluir", {"nome": "Cópia"})[0], 400)
-            self.assertEqual(post("jornada", {"nome": "Império 1"})[0], 400)
         self.assertEqual(post("jornada-excluir", {"nome": "Cópia"})[0], 200)
 
         self.assertEqual(post("escolher-arquivo", {})[0], 400)  # no window here

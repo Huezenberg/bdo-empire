@@ -1,5 +1,6 @@
 # deco.py
-"""The wizard's visual world: Art Deco, aged gold on lacquer black.
+"""The visual world of the drawn art and of the original optimizer window: Art Deco,
+aged gold on lacquer black.
 
 Palette, bundled fonts, the customtkinter theme, and every ornament and icon, drawn with
 Pillow in one gold line so nothing depends on emoji or installed fonts.

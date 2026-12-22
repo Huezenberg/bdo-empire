@@ -8,8 +8,11 @@ browser, marked as pending, and are sent as soon as it is open again.
 """
 
 import json
+from pathlib import Path
 
-from bdo_empire import progress
+from bdo_empire import guide_build, progress
+
+KEY = "questline-imperio-v1"  # where the page keeps the missions done, in the browser
 
 _HEAD = """<script>
 (() => {
@@ -62,7 +65,7 @@ Storage.prototype.setItem = function (k, v) {
 };
 setInterval(() => { if (next !== null) flush() }, 5000);
 if (local && (pending || !disk)) { put.call(localStorage, PEND, '1'); next = local; flush(true) }
-if (fresh) note('Já marcou missões no arquivo antigo do guia? Abra-o, clique em Exportar e depois use Importar aqui. Isso só é preciso uma vez.');
+if (fresh && !KEY.includes(':')) note('Já marcou missões no arquivo antigo do guia? Abra-o, clique em Exportar e depois use Importar aqui. Isso só é preciso uma vez.');
 })();
 </script>"""
 
@@ -80,11 +83,22 @@ try {
 </script>"""
 
 
-def render() -> bytes:
-    html = progress.guide_file().read_text(encoding="utf-8")
-    state, rev = progress.guide_state()
+def render(journey: Path | None = None) -> bytes:
+    """The guide made from a journey, or the file the player chose."""
+    if journey:
+        data = progress.load(guide_build.DATA, journey)
+        if data is None:
+            raise ValueError("esta jornada não tem guia")
+        html = guide_build.render(data)
+    else:
+        html = progress.guide_file().read_text(encoding="utf-8")
+    state, rev = progress.guide_state(journey)
     embedded = json.dumps(state, ensure_ascii=False).replace("<", "\\u003c")
     head = _HEAD.replace("__REV__", json.dumps(rev)).replace("__STATE__", embedded)
     start = html.index(">", html.index("<head")) + 1
     end = html.rindex("</body>")
-    return (html[:start] + head + html[start:end] + _STYLE + _TAIL + html[end:]).encode()
+    page = html[:start] + head + html[start:end] + _STYLE + _TAIL + html[end:]
+    if journey:  # every guide shares the browser's storage, so each has its own key
+        own = f"{KEY}:{journey.name}".replace("\\", "").replace("'", "\\'").replace("</", "")
+        page = page.replace(f"'{KEY}'", f"'{own}'")
+    return page.encode()

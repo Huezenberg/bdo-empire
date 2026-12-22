@@ -1,0 +1,28 @@
+'use strict';
+/* Loaded last: ties the pages to their buttons and shows the first screen. */
+window.BDO = { mostrar, etapa: irPara };
+
+addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
+$('#recolher').addEventListener('click', () => recolher(!document.body.classList.contains('fechado')));
+$('#carregar-imperio').addEventListener('click', () => carregarImperio($('#qual-imperio').value));
+$('#campos-venda').addEventListener('input', contaVenda);
+$('#campos-venda').addEventListener('submit', e => e.preventDefault());
+$('#campos-venda').addEventListener('change', e => { const v = ler(e.target.value); if (v) e.target.value = nf(v); });
+$('#seguir').addEventListener('click', seguir);
+$('#voltar-jornadas').addEventListener('click', async () => { sairDaJornada(); await salvando; listarJornadas(); });
+$('#etapa-anterior').addEventListener('click', () => irPara(ETAPAS[ETAPAS.indexOf(J.plano.etapa) - 1]));
+$('#etapa-proxima').addEventListener('click', () => irPara(ETAPAS[ETAPAS.indexOf(J.plano.etapa) + 1]));
+$('#calcular-compras').addEventListener('click', calcularCompras);
+$('#campos-cercas').addEventListener('submit', e => e.preventDefault());
+$('#qual-guia').addEventListener('change', e => abrirGuia(e.target.value));
+$('#escolha-nao').addEventListener('click', () => $('#escolha').close());
+for (const b of document.querySelectorAll('.criar-guia')) b.addEventListener('click', escolherParaGuia);
+$('#copiar-discord').addEventListener('click', copiarDiscord);
+$('#pergunta-nao').addEventListener('click', () => $('#pergunta').close());
+for (const b of document.querySelectorAll('.nova-jornada')) b.addEventListener('click', () => novaJornada().catch(e => avisar('#jornada-aviso', frase(e), true)));
+for (const b of document.querySelectorAll('.importar-jornada')) b.addEventListener('click', () => $('#arquivo-jornada').click());
+$('#arquivo-jornada').addEventListener('change', e => { if (e.target.files[0]) importarJornada(e.target.files[0]); e.target.value = ''; });
+for (const b of document.querySelectorAll('.escolher-guia')) b.addEventListener('click', () => $('#arquivo-guia').click());
+$('#arquivo-guia').addEventListener('change', e => { if (e.target.files[0]) instalarGuia(e.target.files[0]); e.target.value = ''; });
+recolher(localStorage.getItem('bdo-menu') === 'fechado');
+mostrar(location.hash.slice(1) || 'inicio');

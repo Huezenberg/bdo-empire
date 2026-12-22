@@ -60,6 +60,14 @@ class CharacterTest(unittest.TestCase):
         )
         self.assertIsNone(character.load())
 
+    def test_what_is_missing(self):
+        p = character.empty()
+        self.assertEqual(len(character.missing(p)), 7)
+        p.update(cp=300, peso_total=2000, peso_usado=0)
+        for skill in character.REQUIRED_SKILLS:
+            p["vidas"][skill]["grau"] = "novato"
+        self.assertEqual(character.missing(p), [])
+
     def test_damaged_field_does_not_lose_the_rest(self):
         progress.save(
             character.PROFILE,
@@ -91,7 +99,7 @@ class CharacterTest(unittest.TestCase):
         body = json.dumps({"cp": 321, "pacote_valor": True})
         evil = {**good, "Origin": "https://evil.example"}
         self.assertEqual(call("POST", "/api/personagem", evil, body)[0], 403)
-        self.assertEqual(call("POST", "/api/jornada", evil, "{}")[0], 403)
+        self.assertEqual(call("POST", "/api/jornada-salvar", evil, "{}")[0], 403)
         self.assertIsNone(character.load())
         status, reply = call("POST", "/api/personagem", good, body)
         self.assertEqual((status, json.loads(reply)["recebe"]), (200, 0.845))
@@ -105,12 +113,15 @@ class CharacterTest(unittest.TestCase):
         root = f"http://{host}"
         self.assertFalse(workerman_server.post(root, "mostrar", {"tela": "guia"}))
         shown = []
-        with mock.patch.object(workerman_server, "show_screen", lambda *a: shown.append(a)):
+        with (
+            mock.patch.object(workerman_server, "show_screen", lambda *a: shown.append(a)),
+            mock.patch.object(workerman_server, "choose_file", lambda *_: None),
+        ):
             self.assertEqual(workerman_server.find_app(), root)
-            with mock.patch.dict(os.environ, {workerman_server.APP_ENV: root}):
-                where = workerman_server.open_empire(journeys.create("Império nº 1"))
+            journeys.create("Império nº 1")
+            data = {"tela": "workerman", "jornada": "Império nº 1"}
+            self.assertTrue(workerman_server.post(root, "mostrar", data))
             self.assertFalse(workerman_server.post(root, "mostrar", {"tela": "outra"}))
-        self.assertEqual(where, "na janela do BDO Empire")
         self.assertEqual(shown, [("workerman", "Império nº 1")])
 
 

@@ -1,4 +1,4 @@
-# Design: Assistente do Blight
+# Design: BDO Empire
 
 Art Deco salon programme, aged gold on lacquer black, with menus inspired by Clair Obscur:
 Expedition 33 (inspiration only, no game assets). Source of truth for values: `src/bdo_empire/deco.py`.

@@ -14,12 +14,15 @@ NPC prices are cached in the data folder (npc_prices.json).
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import bdo_empire.data_store as ds
+from bdo_empire import character, progress
 from bdo_empire.craft_goals import expand_targets, node_items
 
 NPC_FILE = "npc_prices.json"
+SAVED = "compras"
 ITEM_URL = "https://bdocodex.com/us/item/{item}/"
 _BUY = re.compile(r"Buy price:\s*([\d,'.]+)")
 
@@ -30,16 +33,15 @@ def parse_item_page(html: str) -> dict[str, Any]:
     return {"npc": "Sold by NPC" in html, "price": price}
 
 
-def npc_prices(items: list[int], progress=None) -> dict[str, dict]:
+def npc_prices(items: list[int]) -> dict[str, dict]:
     cache = ds.read_json(NPC_FILE) if ds.is_file(NPC_FILE) else {}
     cache = {str(k): v for k, v in cache.items()}
     missing = [str(i) for i in items if str(i) not in cache]
-    for n, item in enumerate(missing, 1):
-        if progress:
-            progress(n, len(missing))
-        html = ds.request_content(ITEM_URL.format(item=item))
-        if html:
-            cache[item] = parse_item_page(html)
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        pages = pool.map(lambda i: ds.request_content(ITEM_URL.format(item=i)), missing)
+        for item, html in zip(missing, pages):
+            if html:
+                cache[item] = parse_item_page(html)
     if missing:
         ds.write_json(NPC_FILE, json.dumps(cache))
     return {str(i): cache.get(str(i), {"npc": False, "price": None}) for i in items}
@@ -51,7 +53,6 @@ def build_shopping(
     shares: dict[str, float] | None = None,
     buy: set[int] | None = None,
     region: str = "sa",
-    progress=None,
 ) -> dict[str, Any]:
     """Total materials for `crafts` ({item: units to craft}) with prices and goal coverage."""
     shares = {str(k): v for k, v in (shares or {}).items()}
@@ -63,16 +64,17 @@ def build_shopping(
     )
     to_buy = [int(i) for i in result["buy"]]
     node_mats = [int(i) for i in result["items"]]
-    info = npc_prices(to_buy + node_mats, progress)
+    info = npc_prices(to_buy + node_mats)
     market_needed = [str(i) for i in to_buy if not info[str(i)]["npc"]]
     market = {}
     if market_needed:
-        from bdo_empire.trade_crates import fetch_market_prices
+        from bdo_empire.empire_run import _arsha
 
         try:
-            market = fetch_market_prices(market_needed, region)
+            for i in range(0, len(market_needed), 20):
+                market |= _arsha(region, market_needed[i : i + 20])
         except Exception:  # noqa: BLE001
-            market = {}
+            pass  # what was read so far still counts
     lines = []
     total = 0.0
     for item, qty in result["buy"].items():
@@ -80,7 +82,7 @@ def build_shopping(
         if entry["npc"] and entry["price"]:
             source, unit = "npc", entry["price"]
         elif str(item) in market:
-            source, unit = "market", float(market[str(item)])
+            source, unit = "market", float(market[str(item)][0])
         else:
             source, unit = "unknown", None
         cost = unit * qty if unit else 0.0
@@ -90,6 +92,7 @@ def build_shopping(
                 "item": int(item),
                 "qty": qty,
                 "source": source,
+                "stock": market[str(item)][1] if source == "market" else None,
                 "unit": unit,
                 "cost": round(cost),
             }
@@ -113,3 +116,44 @@ def build_shopping(
         "total": round(total),
         "crafts": result["crafts"],
     }
+
+
+# ---------- the shopping list of Utilidades ----------
+def _amounts(given) -> dict[str, float]:
+    try:
+        return {str(int(i)): float(q) for i, q in (given or {}).items() if 0 < float(q) <= 1e9}
+    except (AttributeError, TypeError, ValueError) as e:
+        raise ValueError("use só números nas quantidades") from e
+
+
+def saved() -> dict:
+    from bdo_empire.journey_plan import card
+
+    data = progress.load(SAVED) or {}
+    crafts = _amounts(data.get("receitas"))
+    return {
+        "receitas": crafts,
+        "jornada": data.get("jornada"),
+        "lista": data.get("lista"),
+        "itens": [card(i) for i in crafts],
+    }
+
+
+def calculate(data: dict) -> dict:
+    """Price everything the crafts take, compare it with a journey when one is given."""
+    from bdo_empire import journey_plan, journeys
+
+    crafts, journey = _amounts(data.get("receitas")), data.get("jornada") or None
+    if not crafts:
+        raise ValueError("diga quantos vai fazer de pelo menos uma receita")
+    shares = {}
+    if journey:
+        shares = journey_plan.goal_shares(journey_plan.load(journeys.path(journey)))
+    region = (character.load() or character.empty())["servidor"]
+    recipes = journey_plan.game()["recipes"]["recipes"]
+    result = build_shopping({int(i): q for i, q in crafts.items()}, recipes, shares, region=region)
+    for line in (*result["buy"], *result["nodes"]):
+        line["nome"] = journey_plan.name(line["item"])
+    listed = {k: result[k] for k in ("buy", "nodes", "total")}
+    progress.save(SAVED, {"receitas": crafts, "jornada": journey, "lista": listed})
+    return listed

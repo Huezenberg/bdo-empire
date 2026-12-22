@@ -61,7 +61,8 @@ def drop_items() -> list[str]:
     )
 
 
-def _arsha(region: str, ids: list[str]) -> dict[str, int]:
+def _arsha(region: str, ids: list[str]) -> dict[str, tuple[int, int]]:
+    """{item: (base price, units for sale)} of the ones the market lists."""
     query = "&".join(f"id={i}" for i in ids)
     url = f"https://api.arsha.io/v2/{ARSHA_REGION.get(region, region)}/item?{query}&lang=en"
     req = urllib.request.Request(url, headers={"User-Agent": "bdo-empire"})
@@ -70,7 +71,7 @@ def _arsha(region: str, ids: list[str]) -> dict[str, int]:
     out = {}
     for e in data if isinstance(data, list) else [data]:
         if isinstance(e, dict) and e.get("basePrice", 0) > 0:
-            out[str(e["id"])] = int(e["basePrice"])
+            out[str(e["id"])] = int(e["basePrice"]), int(e.get("currentStock", 0))
     return out
 
 
@@ -109,11 +110,11 @@ def fetch_prices(
         except ValueError:
             cache = {}
     market: dict[str, int] = cache.get("prices", {})
-    fresh = time.time() - cache.get("time", 0) < max_age_h * 3600
+    fresh = "stock" in cache and time.time() - cache.get("time", 0) < max_age_h * 3600
     if not fresh:
         from concurrent.futures import ThreadPoolExecutor
 
-        market = {}
+        found: dict[str, tuple[int, int]] = {}
         batches = [need[k : k + 10] for k in range(0, len(need), 10)]
         done = 0
 
@@ -125,16 +126,17 @@ def fetch_prices(
 
         with ThreadPoolExecutor(max_workers=6) as pool:
             for part in pool.map(get, batches):
-                market.update(part)
+                found.update(part)
                 done += 1
                 report(
                     "prices",
                     f"Consultando o mercado: {min(done * 10, len(need))} de {len(need)} itens",
                 )
-        missing = [i for i in need if i not in market]
+        missing = [i for i in need if i not in found]
         with ThreadPoolExecutor(max_workers=6) as pool:
             for part in pool.map(get, [[i] for i in missing]):
-                market.update(part)
+                found.update(part)
+        market = {i: price for i, (price, _) in found.items()}
         if len(market) < len(need) * 0.5:
             old = cache.get("prices", {})
             if not old:
@@ -147,7 +149,14 @@ def fetch_prices(
             market = old
         else:
             cache_file.write_text(
-                json.dumps({"time": time.time(), "prices": market}), encoding="utf-8"
+                json.dumps(
+                    {
+                        "time": time.time(),
+                        "prices": market,
+                        "stock": {i: n for i, (_, n) in found.items()},
+                    }
+                ),
+                encoding="utf-8",
             )
 
     prices: dict[str, float] = {}
@@ -171,6 +180,25 @@ def fetch_prices(
     return {i: prices.get(i, 0) for i in items} | {i: prices[i] for i in calculated}
 
 
+def scarce_items(region: str, wanted: dict[int, float]) -> set[int]:
+    """Items that can't simply be bought: no NPC sells them, and the market, as fetch_prices
+    last saw it, has less for sale than the `wanted` units a day."""
+    from bdo_empire.shopping import npc_prices
+
+    try:
+        cache = json.loads(
+            (ds.path() / f"market_prices_{region}.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return set()  # unknown stock: judge by silver alone
+    stock = cache.get("stock")
+    if stock is None:
+        return set()
+    short = [i for i, qty in wanted.items() if stock.get(str(i), 0) < qty]
+    npc = npc_prices(short) if short else {}
+    return {i for i in short if not npc[str(i)]["npc"]}
+
+
 def run(
     budget: int,
     shares: dict,
@@ -180,8 +208,16 @@ def run(
     time_limit: float = 900,
     lodging: dict | None = None,
     on_improve: Callable[[float], None] | None = None,
+    worth: dict | None = None,
+    region: str | None = None,
+    named: list[int] | None = None,
 ) -> dict:
-    """Optimize the empire. Returns workerman json, value per day and the goals report."""
+    """Optimize the empire. Returns workerman json, value per day and the goals report.
+
+    `worth` turns on viability.py for the items asked from all nodes:
+    {"fator": ..., "prata": ..., "forcados": [node, ...]}. With `region`, goals of items the
+    market can't supply come before the others, and so do the `named` ones, which the player picked.
+    """
     from bdo_empire import main as M
     from bdo_empire.generate_graph_data import generate_graph_data
     from bdo_empire.generate_reference_data import generate_reference_data
@@ -215,6 +251,26 @@ def run(
     report("graph", "Montando o mapa de nodes, cidades e caminhos...")
     data = generate_graph_data(data)
 
+    viable = None
+    full = [int(k) for k, v in shares.items() if float(v) >= 1]
+    best = max_item_yields(data["solver_graph"])
+    scarce = scarce_items(region, {int(i): best.get(int(i), 0.0) for i in shares}) if region else set()
+    config["scarce_goals"] = data["config"]["scarce_goals"] = sorted(scarce)
+    config["named_goals"] = data["config"]["named_goals"] = list(named or [])
+    if worth and full:
+        from bdo_empire.viability import assess
+
+        report("graph", "Separando os nodes que não valem o CP...")
+        viable = assess(
+            data["solver_graph"],
+            full,
+            scarce,
+            budget,
+            worth["fator"],
+            worth["prata"],
+            {int(n) for n in worth.get("forcados", [])},
+        )
+
     if on_improve:  # set after value generation: callables can't go to the worker pool
         data["config"]["on_improve"] = on_improve
     report("solve", "Procurando a melhor combinação de nodes...")
@@ -235,13 +291,17 @@ def run(
     best = max_item_yields(G)
     got: dict[int, float] = {}
     silver_day = 0.0
+    taken = set()
     for (t, r), var in variables["x_t_r"].items():
         if round(model.variableValue(var)) == 1:
+            taken.add(G[t]["waypoint_key"])
             silver_day += G[t].get("prizes", {}).get(r, 0.0)
             for item, q in G[t].get("yields", {}).get(r, {}).items():
                 got[int(item)] = got.get(int(item), 0) + q
+    for row in viable["cortados"] if viable else []:
+        row["usado"] = row["node"] in taken
     goals = [
-        {"item": k, "target": v, "got": got.get(k, 0.0), "max": best.get(k, 0.0)}
+        {"item": k, "escasso": k in scarce, "target": v, "got": got.get(k, 0.0), "max": best.get(k, 0.0)}
         for k, v in sorted(targets.items(), key=lambda kv: -kv[1])
     ]
     return {
@@ -252,6 +312,7 @@ def run(
         "status": model.modelStatusToString(status),
         "seconds": time.time() - t0,
         "goals": goals,
+        "viabilidade": viable,
         "nodes": sum(
             1 for w in wm.get("userWorkers", []) if isinstance(w.get("job"), dict)
         ),

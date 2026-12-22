@@ -1,8 +1,8 @@
 # launcher.py
 """Entry point of the portable Windows build (one .exe for every tool).
 
-    BDO Empire.exe                         -> the app's window (Meu personagem, Workerman, guide)
-    BDO Empire.exe jornada                 -> guided journey (goals -> optimizer -> Workerman)
+    BDO Empire.exe                         -> the app's window, with everything in it
+    BDO Empire.exe otimizar-jornada ...    -> the optimizer, run hidden by the app (optimize_job.py)
     BDO Empire.exe otimizador              -> the original Empire Optimizer window
     bdo-empire.exe craft_goals metas.json goals.json [--refresh]
     bdo-empire.exe trade_crates rank --level 91 --region sa [--out ranking.json]
@@ -26,11 +26,27 @@ def selftest() -> None:
     data = ds.path()
     assert data.is_dir(), f"data folder missing: {data}"
     assert ds.is_file("plantzone_drops.json"), "bundled plantzone_drops.json missing"
-    from bdo_empire import app, character  # noqa: F401
+    for name in ("nodes_pt", "npcs_pt", "skills_pt", "cultivos", "calculated_prices"):
+        assert ds.is_file(f"{name}.json"), f"bundled {name}.json missing"
+    from bdo_empire import app, character, journey_plan, optimize_job, report_page  # noqa: F401
+    from bdo_empire.deco import assets_dir
     from bdo_empire.workerman_server import web_dir
 
-    for page in ("index.html", "app.css", "app.js"):
+    for page in (
+        "index.html",
+        "app.css",
+        "app.js",
+        "jornada.js",
+        "utilidades.js",
+        "inicio.js",
+        "culinaria/index.html",
+        "culinaria/receitas.js",
+    ):
         assert (web_dir() / page).is_file(), f"page missing: {page}"
+    assert (assets_dir() / "guia.html").is_file(), "guide template missing"
+    from PIL import features
+
+    assert features.check("webp"), "no WebP support for the icons"
     if app.has_webview2():
         import clr  # noqa: F401
         import webview  # noqa: F401
@@ -66,19 +82,19 @@ def run() -> None:
         main()
     elif command == "selftest":
         selftest()
-        from bdo_empire.wizard import selftest as wizard_selftest
-
-        sys.exit(wizard_selftest())
     elif command in ("-h", "--help", "help"):
         print(__doc__)
     elif command == "teste-janela":
         from bdo_empire.app import window_test
 
         sys.exit(window_test(sys.argv[2] if len(sys.argv) > 2 else None))
-    elif command == "jornada":
-        from bdo_empire.wizard import main
+    elif command == "otimizar-jornada":
+        import json
+        from pathlib import Path
 
-        main()
+        from bdo_empire.optimize_job import run as optimize
+
+        sys.exit(optimize(Path(sys.argv[2]), json.loads(sys.argv[3])))
     else:
         from bdo_empire.app import main
 

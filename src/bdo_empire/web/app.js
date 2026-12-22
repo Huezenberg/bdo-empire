@@ -1,6 +1,6 @@
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
-const TELAS = ['inicio', 'personagem', 'lucro', 'jornada', 'workerman', 'guia'];
+const TELAS = ['inicio', 'personagem', 'jornada', 'cercas', 'workerman', 'guia', 'lucro', 'compras', 'culinaria'];
 const SERVIDORES = {
   sa: 'América do Sul', na: 'América do Norte', eu: 'Europa', sea: 'Sudeste Asiático', kr: 'Coreia',
   jp: 'Japão', tw: 'Taiwan', th: 'Tailândia', mena: 'Oriente Médio e Turquia', ru: 'Rússia',
@@ -54,7 +54,9 @@ function numero(caminho, rotulo, { dica, exemplo, valor, oculto } = {}) {
   });
   const falha = el('p', { class: 'falha', id: id + '-falha', hidden: true });
   if (oculto) return [input, falha];
-  return el('div', { class: 'campo' }, el('label', { for: id }, rotulo), input,
+  const deve = OP.obrigatorios.includes(caminho);
+  if (deve) input.setAttribute('aria-required', 'true');
+  return el('div', { class: 'campo' }, el('label', { for: id }, rotulo, deve ? marca() : null), input,
     dica ? el('p', { class: 'dica', id: id + '-dica' }, dica) : null, falha);
 }
 function opcoes(nome, rotulo, lista, atual, dica) {
@@ -70,6 +72,7 @@ function marcar(nome, texto) {
 function lista(props, itens, atual) {
   return el('select', props, ...itens.map(([v, t]) => el('option', { value: v, selected: v === (atual ?? '') }, t)));
 }
+const marca = () => el('span', { class: 'obrigatorio', title: 'Obrigatório' }, ' *');
 function grupo(titulo, ...filhos) {
   return el('fieldset', {}, el('legend', {}, titulo), ...filhos);
 }
@@ -78,8 +81,8 @@ function desenhar() {
   const vidas = OP.vidas.map(v => {
     const s = P.vidas[v.id], tempo = { culinaria: 'tempo_culinaria', alquimia: 'tempo_alquimia' }[v.id];
     return el('tr', {},
-      el('th', { scope: 'row' }, v.nome),
-      el('td', {}, lista({ 'data-grau': v.id, 'aria-label': `Grau de ${v.nome}` },
+      el('th', { scope: 'row' }, v.nome, OP.obrigatorios.includes('vidas.' + v.id) ? marca() : null),
+      el('td', {}, lista({ 'data-grau': v.id, 'aria-label': `Grau de ${v.nome}`, 'aria-required': String(OP.obrigatorios.includes('vidas.' + v.id)) },
         [['', 'Escolher'], ...OP.graus.map(g => [g.id, g.nome])], s.grau)),
       el('td', {}, ...numero(`vidas.${v.id}.nivel`, `Nível de ${v.nome}`, { valor: s.nivel, oculto: true })),
       el('td', {}, ...(v.maestria ? numero(`vidas.${v.id}.maestria`, `Maestria de ${v.nome}`, { valor: s.maestria, oculto: true })
@@ -198,7 +201,9 @@ async function abrirPersonagem() {
   await carregarPerfil();
   desenhar();
   contas();
-  const mudou = () => { travarNiveis(); contas(); clearTimeout(espera); espera = setTimeout(gravar, 500); };
+  conferir();
+  $('#seguir').hidden = false;
+  const mudou = e => { e.target.classList.remove('falta'); travarNiveis(); contas(); conferir(); clearTimeout(espera); espera = setTimeout(gravar, 500); };
   $('#campos').addEventListener('input', mudou);
   $('#campos').addEventListener('submit', e => e.preventDefault());
 }
@@ -210,6 +215,38 @@ addEventListener('pagehide', () => {
     fetch('/api/personagem', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) });
   }
 });
+
+/* the end of the page: what is still missing, and on to the next step */
+const NOMES = { cp: 'Pontos de contribuição', peso_total: 'Peso total', peso_usado: 'Peso utilizado' };
+function campoDe(caminho) {
+  return caminho.startsWith('vidas.') ? $(`[data-grau=${caminho.slice(6)}]`) : $(`[data-campo=${caminho}]`);
+}
+function faltando() {
+  return OP.obrigatorios.filter(c => {
+    const campo = campoDe(c);
+    return c.startsWith('vidas.') ? !campo.value : ler(campo.value) == null || Number.isNaN(ler(campo.value));
+  });
+}
+function conferir() {
+  const faltam = faltando();
+  $('#conferencia').replaceChildren(...(faltam.length ? [
+    el('p', {}, `${faltam.length === 1 ? 'Falta 1 campo obrigatório' : `Faltam ${faltam.length} campos obrigatórios`}:`),
+    el('ul', {}, ...faltam.map(c => {
+      const b = el('button', { type: 'button', class: 'ligacao' }, NOMES[c] || 'Grau de ' + OP.vidas.find(v => 'vidas.' + v.id === c).nome);
+      b.addEventListener('click', () => campoDe(c).focus());
+      return el('li', {}, b);
+    }))] : [el('p', { class: 'ganho' }, 'Tudo o que é obrigatório está preenchido.')]));
+  if (!faltam.length) for (const c of OP.obrigatorios) campoDe(c).classList.remove('falta');
+  return faltam;
+}
+async function seguir() {
+  const faltam = conferir();
+  for (const c of OP.obrigatorios) campoDe(c).classList.toggle('falta', faltam.includes(c));
+  if (faltam.length) { campoDe(faltam[0]).focus(); return; }
+  await gravarPendente();
+  if ($('#campos [aria-invalid=true]')) { $('#campos [aria-invalid=true]').focus(); return; }
+  mostrar('jornada');
+}
 
 /* ---------- Lucro líquido ---------- */
 function contaVenda() {
@@ -261,9 +298,10 @@ function perguntar({ titulo, texto = '', nome, sim, fazer }) {
 }
 const frase = e => e.message.charAt(0).toUpperCase() + e.message.slice(1) + '.';
 
-function cartao(j, aberta) {
-  const minha = aberta === j.nome, ocupada = !!aberta && !minha;
-  const parou = j.parou ? `Parou em ${j.parou.nome}, etapa ${j.parou.etapa + 1} de 7${j.parou.salvo_em ? `, em ${j.parou.salvo_em}` : ''}.` : 'Ainda não começou.';
+function cartao(j, calculando) {
+  const ocupada = calculando === j.nome;
+  const parou = ocupada ? 'Calculando o império agora.'
+    : j.parou ? `Parou em ${j.parou.nome}${j.parou.salvo_em ? `, em ${j.parou.salvo_em}` : ''}.` : 'Ainda não começou.';
   const botao = (texto, fazer, props = {}) => {
     const b = el('button', { type: 'button', 'aria-label': `${texto}: ${j.nome}`, ...props }, texto);
     b.addEventListener('click', fazer);
@@ -272,27 +310,40 @@ function cartao(j, aberta) {
   return el('li', { class: 'placa jornada' },
     el('div', {},
       el('h2', {}, j.nome),
-      el('p', {}, minha ? 'Aberta na outra janela. O resultado aparece no Workerman.' : parou),
+      el('p', {}, parou),
       j.imperio ? el('p', {}, `Império calculado em ${j.imperio}.`) : null),
     el('div', { class: 'acoes' },
-      botao(minha ? 'Aberta' : j.parou ? 'Continuar' : 'Começar', () => iniciarJornada(j.nome), { class: 'cheio', disabled: minha || ocupada }),
+      botao(j.parou ? 'Continuar' : 'Começar', () => iniciarJornada(j.nome), { class: 'cheio' }),
       j.imperio ? botao('Ver no Workerman', () => carregarImperio(j.nome)) : null,
       el('a', { class: 'botao', href: '/api/jornada-exportar?nome=' + encodeURIComponent(j.nome), download: j.nome + '.zip', 'aria-label': `Exportar: ${j.nome}` }, 'Exportar'),
       botao('Renomear', () => perguntar({
         titulo: 'Renomear jornada', nome: j.nome, sim: 'Renomear',
-        fazer: async novo => { await api('jornada-renomear', { nome: j.nome, novo }); await abrirJornada(); },
-      }), { disabled: minha }),
+        fazer: async novo => { await salvando; await api('jornada-renomear', { nome: j.nome, novo }); await listarJornadas(); },
+      }), { disabled: ocupada }),
       botao('Excluir', () => perguntar({
         titulo: `Excluir ${j.nome}?`, texto: 'Ela sai da lista e vai para a pasta jornadas-excluidas, dentro da pasta do progresso.', sim: 'Excluir',
-        fazer: async () => { await api('jornada-excluir', { nome: j.nome }); await abrirJornada(); },
-      }), { disabled: minha })));
+        fazer: async () => { await salvando; await api('jornada-excluir', { nome: j.nome }); await listarJornadas(); },
+      }), { disabled: ocupada })));
 }
-async function abrirJornada() {
-  const { jornadas, jornada_aberta: aberta } = await api('estado');
-  $('#jornadas').replaceChildren(...jornadas.map(j => cartao(j, aberta)));
+async function listarJornadas() {
+  const { jornadas, calculando } = await api('estado');
+  $('#jornadas').replaceChildren(...jornadas.map(j => cartao(j, calculando)));
   $('#sem-jornada').hidden = jornadas.length > 0;
   $('#acoes-jornada').hidden = !jornadas.length;
-  avisar('#jornada-aviso', aberta && jornadas.length > 1 ? `Feche a janela de ${aberta} para abrir outra jornada.` : '');
+}
+/** The screen shows the open journey, or the list when none is. */
+async function abrirJornada(nome) {
+  if (nome) await iniciarJornada(nome);
+  else if (J) await atualizarPersonagem(); else await listarJornadas();
+}
+/** Meu personagem may have changed while a journey is open. */
+async function atualizarPersonagem() {
+  await gravarPendente();
+  const minha = J, r = await api('jornada-abrir', { nome: minha.nome });
+  if (J !== minha) return;
+  minha.personagem = r.personagem;
+  minha.cercas_cp = r.cercas_cp;
+  if (['Caravana', 'Império'].includes(minha.plano.etapa)) irPara(minha.plano.etapa);
 }
 async function novaJornada() {
   const { jornadas } = await api('estado'), usados = jornadas.map(j => j.nome.toLowerCase());
@@ -302,25 +353,24 @@ async function novaJornada() {
     titulo: 'Nova jornada', texto: 'As outras jornadas continuam guardadas.', nome, sim: 'Criar',
     fazer: async escolhido => {
       const criada = (await api('jornada-criar', { nome: escolhido })).nome;
-      await abrirJornada();
       await iniciarJornada(criada);
     },
   });
 }
 async function iniciarJornada(nome) {
-  avisar('#jornada-aviso', 'Abrindo a janela do Blight...');
+  avisar('#jornada-aviso', '');
   try {
     await gravarPendente();
-    await api('jornada', { nome });
-    await abrirJornada();
+    await entrarNaJornada(nome);
   } catch (e) {
-    avisar('#jornada-aviso', `Não consegui abrir a jornada: ${e.message}`, true);
+    await listarJornadas().catch(() => {});
+    avisar('#jornada-aviso', `Não consegui abrir a jornada: ${e.message}.`, true);
   }
 }
 async function importarJornada(arquivo) {
   try {
     const { nome } = await api('jornada-importar', await arquivo.arrayBuffer(), 'application/zip', { 'X-Nome': encodeURIComponent(arquivo.name) });
-    await abrirJornada();
+    await listarJornadas();
     avisar('#jornada-aviso', `Jornada importada: ${nome}.`);
   } catch (e) {
     avisar('#jornada-aviso', `Não consegui importar: ${e.message}.`, true);
@@ -362,21 +412,85 @@ function carregarImperio(jornada) {
     fazer: () => mostrar('workerman', jornada),
   });
 }
-async function abrirGuia() {
-  const { guia } = await api('estado');
-  $('#sem-guia').hidden = guia;
-  $('#barra-guia').hidden = !guia;
-  if (guia && !$('#tela-guia iframe')) quadro('guia', '/guia/', 'Guia de missões');
+const enderecoGuia = nome => nome ? `/guia/${encodeURIComponent(nome)}/` : '/guia/';
+async function abrirGuia(qual) {
+  const { guia, jornadas } = await api('estado'), s = $('#qual-guia');
+  const lista = [...(guia ? [['', 'O meu arquivo']] : []), ...jornadas.filter(j => j.guia).map(j => [j.nome, j.nome])];
+  $('#sem-guia').hidden = lista.length > 0;
+  $('#barra-guia').hidden = !lista.length;
+  if (!lista.length) { $('#tela-guia iframe')?.remove(); return; }
+  const nomes = lista.map(l => l[0]), lembrado = localStorage.getItem('bdo-guia');
+  const nome = [qual, $('#tela-guia iframe') && s.value, lembrado].find(n => typeof n === 'string' && nomes.includes(n)) ?? nomes[0];
+  s.replaceChildren(...lista.map(([v, t]) => el('option', { value: v, selected: v === nome }, t)));
+  localStorage.setItem('bdo-guia', nome);
+  const url = enderecoGuia(nome), f = $('#tela-guia iframe');
+  if (!f || qual != null || !f.src.endsWith(url)) quadro('guia', url, 'Guia de missões');
 }
 async function instalarGuia(arquivo) {
   avisar('#guia-aviso', '');
   try {
     await api('guia', await arquivo.arrayBuffer(), 'text/html');
-    $('#tela-guia iframe')?.remove();
-    await abrirGuia();
+    await abrirGuia('');
   } catch (e) {
     avisar('#guia-aviso', `Não consegui usar esse arquivo: ${e.message}.`, true);
   }
+}
+/** Which journey the guide comes from, when it wasn't said. */
+async function escolherParaGuia() {
+  const prontas = (await api('estado')).jornadas.filter(j => j.imperio), d = $('#escolha');
+  $('#escolha-titulo').textContent = 'Criar o guia de qual jornada?';
+  $('#escolha-texto').textContent = prontas.length ? '' : 'Nenhuma jornada tem um império calculado ainda. Calcule um em Jornadas.';
+  $('#escolha-lista').replaceChildren(...prontas.map(j => el('li', {}, acao(j.nome, () => { d.close(); criarGuia(j.nome); }, { class: 'botao' }))));
+  d.showModal();
+}
+function criarGuia(nome) {
+  perguntar({
+    titulo: `Criar o guia de ${nome}?`, texto: 'O império desta jornada substitui o que está agora no Workerman, porque é ele que escolhe as casas e os caminhos. As missões que você já marcou neste guia continuam marcadas.', sim: 'Criar guia',
+    fazer: async () => {
+      $('#pergunta-texto').textContent = 'Montando o império no Workerman e lendo casas, caminhos e trabalhadores. Leva até 2 minutos.';
+      await abrirWorkerman(nome);
+      await api('guia-criar', { nome, dados: await lerWorkerman() });
+      await mostrar('guia', nome);
+    },
+  });
+}
+const dorme = ms => new Promise(r => setTimeout(r, ms));
+/** Everything the guide needs, read from the open Workerman once it has finished its routes. */
+async function lerWorkerman() {
+  const f = $('#tela-workerman iframe'), limite = Date.now() + 150000;
+  const lojas = () => {
+    const pinia = f.contentDocument?.querySelector('#app')?.__vue_app__?.config.globalProperties.$pinia;
+    return pinia && ['game', 'user', 'routing', 'market'].every(n => pinia._s.get(n)) ? Object.fromEntries(['game', 'user', 'routing', 'market'].map(n => [n, pinia._s.get(n)])) : null;
+  };
+  await new Promise(r => { f.addEventListener('load', r, { once: true }); setTimeout(r, 30000); });
+  while (!lojas()?.game.ready) {
+    if (Date.now() > limite) throw new Error('o Workerman demorou demais para responder, tente de novo');
+    await dorme(500);
+  }
+  // prices only order the missions of each town: without them the guide is still right
+  await dorme(3000);
+  while (!lojas().market.ready && lojas().market.apiFetching && Date.now() < limite) await dorme(500);
+  await dorme(2000);
+  const { game: g, user: u, routing: r } = lojas(), rota = r.routing, nodes = {}, towns = {};
+  const tenta = fazer => { try { return fazer(); } catch { return null; } };
+  const workers = u.userWorkers.filter(w => g.jobIsPz(w.job)).map(w => {
+    const pzk = w.job.pzk, caminho = (rota.pzWsJobs.pz[pzk]?.usedPath || []).map(Number), st = tenta(() => g.workerStatsOnPlantzone(w));
+    for (const n of caminho) nodes[n] = { cp: g.nodes[n]?.CP ?? 0 };
+    return { pzk, tnk: w.tnk, tk: g.tnk2tk(w.tnk), charkey: Number(w.charkey), charName: g.uloc.char[w.charkey], skills: (w.skills || []).map(String),
+      storageTk: g.tnk2tk(w.job.storage), path: caminho, income: tenta(() => u.workerIncome(w)), stats: st && { wspd: st.wspd, mspd: st.mspd, luck: st.luck } };
+  });
+  for (const [tk, i] of Object.entries(u.townsInfra)) {
+    towns[tk] = { tnk: g.tk2tnk(tk), name: g.uloc.town[tk], wantLodging: i.wantLodging, wantStorage: i.wantStorage, lodging: i.lodging, storage: i.storage, success: i.success,
+      p2wLodging: u.lodgingP2W[tk] || 0, houses: (i.indices || []).map((hk, n) => ({ hk, state: i.states[n], name: g.uloc.char[hk], cp: g.houseInfo[hk]?.CP, need: g.houseInfo[hk]?.needHouseKey, lodging: g.houseLodging(hk), storage: g.houseStorage(hk) })) };
+  }
+  return { settings: { region: u.selectedRegion }, totals: { cp: u.totalCP, lodgage: u.lodgage, nodesCP: rota.autotakenNodesCP, profit: u.allJobsTotalDailyProfit },
+    autotaken: [...rota.autotakenNodes].map(Number), workers, nodes, towns };
+}
+
+/* ---------- Ciclos de culinária ---------- */
+async function abrirCulinaria() {
+  await gravarPendente(); // drawn again each time, so what changed in Meu personagem is there
+  quadro('culinaria', '/culinaria/', 'Ciclos de culinária');
 }
 
 /* ---------- choosing files ---------- */
@@ -418,38 +532,24 @@ async function copiarDiscord() {
 }
 
 /* ---------- menu ---------- */
-const ABRIR = { inicio: () => {}, lucro: abrirLucro, personagem: abrirPersonagem, jornada: abrirJornada, workerman: abrirWorkerman, guia: abrirGuia };
+const ABRIR = {
+  inicio: () => {}, personagem: abrirPersonagem, jornada: abrirJornada, cercas: () => abrirCercas(), workerman: abrirWorkerman, guia: abrirGuia,
+  lucro: abrirLucro, compras: () => abrirCompras(), culinaria: abrirCulinaria,
+};
 let atual;
 async function mostrar(tela, jornada = null) {
   if (!TELAS.includes(tela)) tela = 'inicio';
   atual = tela;
+  avisar('#geral', '');
   if (location.hash !== '#' + tela) history.replaceState(null, '', '#' + tela);
   for (const t of TELAS) $(`#tela-${t}`).hidden = t !== tela;
   for (const a of document.querySelectorAll('.menu a')) {
     if (a.hash === '#' + tela) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
-  try { if (tela === 'lucro') await gravarPendente(); await ABRIR[tela](jornada); } catch (e) { console.error(e); if (tela === 'personagem') avisar('#salvo', 'Não consegui carregar seus dados. Feche e abra o BDO Empire.', true); }
+  try { if (tela === 'lucro') await gravarPendente(); await ABRIR[tela](jornada); } catch (e) { console.error(e); avisar('#geral', `Não consegui abrir esta tela: ${e.message}.`, true); }
 }
 function recolher(fechado) {
   document.body.classList.toggle('fechado', fechado);
   $('#recolher').setAttribute('aria-expanded', String(!fechado));
   localStorage.setItem('bdo-menu', fechado ? 'fechado' : 'aberto');
 }
-window.BDO = { mostrar };
-
-addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
-addEventListener('focus', () => { if (atual === 'jornada') abrirJornada().catch(() => {}); });
-$('#recolher').addEventListener('click', () => recolher(!document.body.classList.contains('fechado')));
-$('#carregar-imperio').addEventListener('click', () => carregarImperio($('#qual-imperio').value));
-$('#campos-venda').addEventListener('input', contaVenda);
-$('#campos-venda').addEventListener('submit', e => e.preventDefault());
-$('#campos-venda').addEventListener('change', e => { const v = ler(e.target.value); if (v) e.target.value = nf(v); });
-$('#copiar-discord').addEventListener('click', copiarDiscord);
-$('#pergunta-nao').addEventListener('click', () => $('#pergunta').close());
-for (const b of document.querySelectorAll('.nova-jornada')) b.addEventListener('click', () => novaJornada().catch(e => avisar('#jornada-aviso', frase(e), true)));
-for (const b of document.querySelectorAll('.importar-jornada')) b.addEventListener('click', () => $('#arquivo-jornada').click());
-$('#arquivo-jornada').addEventListener('change', e => { if (e.target.files[0]) importarJornada(e.target.files[0]); e.target.value = ''; });
-for (const b of document.querySelectorAll('.escolher-guia')) b.addEventListener('click', () => $('#arquivo-guia').click());
-$('#arquivo-guia').addEventListener('change', e => { if (e.target.files[0]) instalarGuia(e.target.files[0]); e.target.value = ''; });
-recolher(localStorage.getItem('bdo-menu') === 'fechado');
-mostrar(location.hash.slice(1) || 'inicio');

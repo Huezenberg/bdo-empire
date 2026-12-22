@@ -47,13 +47,6 @@ def path() -> Path:
         return path
 
 
-def plans_dir() -> Path:
-    """Where goals, empires and shopping lists are written: the folder of the journey."""
-    from bdo_empire import progress
-
-    return progress.journey_folder or progress.folder()
-
-
 def is_file(filename: str) -> bool:
     return path().joinpath(filename).is_file()
 

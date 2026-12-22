@@ -10,6 +10,8 @@ from bdo_empire.solver_highspy import SolverController, solve
 SUPER_ROOT = 99999
 # Objective penalty (in millions of silver/day) for missing an item goal entirely.
 GOAL_PENALTY = 1e5
+SCARCE_WEIGHT = 5
+NAMED_WEIGHT = 5
 
 
 def create_model(
@@ -110,12 +112,23 @@ def create_model(
             x_t_r[(t, r)] * G[t]["yields"][r][item]
             for t in terminal_indices
             for r in G[t]["prizes"]
-            if item in G[t].get("yields", {}).get(r, {})
+            if item in G[t].get("yields", {}).get(r, {}) and item not in G[t].get("cut_items", ())
         )
         shortfall = model.addVariable(lb=0, ub=target, name=f"goal_shortfall_{item}")
         goal_shortfall[item] = shortfall
         model.addConstr(produced + shortfall >= target, name=f"goal_{item}")
-    goal_penalty = model.qsum(goal_shortfall[i] * (GOAL_PENALTY / item_goals[i]) for i in item_goals)
+    # an item that can't be bought ("scarce_goals") comes before the ones that can
+    # and what the player asked for by name comes before the ingredients of the rest
+    scarce = set(config.get("scarce_goals") or ())
+    named = set(config.get("named_goals") or ())
+    weight = {
+        i: (SCARCE_WEIGHT if i in scarce else 1) * (NAMED_WEIGHT if i in named else 1)
+        for i in item_goals
+    }
+    goal_penalty = model.qsum(
+        goal_shortfall[i] * (GOAL_PENALTY * weight[i] / item_goals[i])
+        for i in item_goals
+    )
 
     model.setObjective(prizes + farm_prizes - goal_penalty, sense=ObjSense.kMaximize)
 
@@ -282,7 +295,10 @@ def create_model(
 
 
 def max_item_yields(G: PyDiGraph) -> dict[int, float]:
-    """Daily quantity of each item if every node that drops it had a worker (best town per node)."""
+    """Daily quantity of each item if every node that drops it had a worker (best town per node).
+
+    Nodes that viability.py cut for an item don't count for it.
+    """
     best: dict[int, float] = {}
     for t in G.node_indices():
         per_item: dict[int, float] = {}
@@ -290,6 +306,8 @@ def max_item_yields(G: PyDiGraph) -> dict[int, float]:
             for item, qty in yields.items():
                 per_item[item] = max(per_item.get(item, 0.0), qty)
         for item, qty in per_item.items():
+            if item in G[t].get("cut_items", ()):
+                continue
             best[item] = best.get(item, 0.0) + qty
     return best
 

@@ -7,6 +7,9 @@
 <link rel="icon" href="arte/logo.png">
 <link rel="stylesheet" href="app.css">
 <script src="app.js" defer></script>
+<script src="jornada.js" defer></script>
+<script src="utilidades.js" defer></script>
+<script src="inicio.js" defer></script>
 </head>
 <body>
 <svg hidden>
@@ -16,6 +19,9 @@
   <symbol id="i-jornada" viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a4 4 0 0 0 0-8H9a3 3 0 0 1 0-6h8"/></symbol>
   <symbol id="i-workerman" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></symbol>
   <symbol id="i-guia" viewBox="0 0 24 24"><path d="M12 6c-2-2-5-2.5-9-2.5v15c4 0 7 .5 9 2.5 2-2 5-2.5 9-2.5v-15c-4 0-7 .5-9 2.5zM12 6v15"/></symbol>
+  <symbol id="i-cercas" viewBox="0 0 24 24"><path d="M4 21V7l2-3 2 3v14M10 21V7l2-3 2 3v14M16 21V7l2-3 2 3v14M2 11h20M2 17h20"/></symbol>
+  <symbol id="i-compras" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6"/></symbol>
+  <symbol id="i-culinaria" viewBox="0 0 24 24"><path d="M4 11h16v4a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6zM2 11h20M9 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
 </svg>
 
@@ -24,15 +30,20 @@
   <ul>
     <li><a href="#inicio" title="Início"><svg><use href="#i-inicio"/></svg><span>Início</span></a></li>
     <li><a href="#personagem" title="Meu personagem"><svg><use href="#i-personagem"/></svg><span>Meu personagem</span></a></li>
-    <li><a href="#lucro" title="Lucro líquido"><svg><use href="#i-lucro"/></svg><span>Lucro líquido</span></a></li>
     <li><a href="#jornada" title="Jornadas"><svg><use href="#i-jornada"/></svg><span>Jornadas</span></a></li>
+    <li><a href="#cercas" title="Cercas"><svg><use href="#i-cercas"/></svg><span>Cercas</span></a></li>
     <li><a href="#workerman" title="Workerman"><svg><use href="#i-workerman"/></svg><span>Workerman</span></a></li>
     <li><a href="#guia" title="Guia de missões"><svg><use href="#i-guia"/></svg><span>Guia de missões</span></a></li>
+    <li class="secao" id="h-utilidades">Utilidades</li>
+    <li><a href="#lucro" title="Lucro líquido"><svg><use href="#i-lucro"/></svg><span>Lucro líquido</span></a></li>
+    <li><a href="#compras" title="Lista de compras"><svg><use href="#i-compras"/></svg><span>Lista de compras</span></a></li>
+    <li><a href="#culinaria" title="Ciclos de culinária"><svg><use href="#i-culinaria"/></svg><span>Ciclos de culinária</span></a></li>
   </ul>
   <button type="button" class="recolher" id="recolher" aria-expanded="true"><svg><use href="#i-menu"/></svg><span>Recolher menu</span></button>
 </nav>
 
 <main>
+  <p class="aviso" id="geral" role="alert"></p>
   <section id="tela-inicio" class="tela rola" hidden aria-labelledby="h-inicio">
     <div class="texto">
       <header class="boas-vindas">
@@ -48,7 +59,8 @@
         <ol class="passos">
           <li><a href="#personagem">Preencha o seu personagem</a> para os cálculos usarem os seus pontos e o seu imposto.</li>
           <li><a href="#jornada">Crie uma jornada</a> e escolha com o Blight o que produzir.</li>
-          <li><a href="#workerman">Veja o império no Workerman</a> e monte no jogo.</li>
+          <li><a href="#cercas">Monte as suas cercas</a> para o que os nodes e o mercado não dão.</li>
+          <li><a href="#workerman">Veja o império no Workerman</a> e siga o <a href="#guia">guia de missões</a> para montar no jogo.</li>
         </ol>
       </section>
 
@@ -68,7 +80,7 @@
         <dl class="creditos">
           <div><dt><a href="https://github.com/shrddr/workermanjs" target="_blank" rel="noopener">Workerman</a>, de shrddr</dt><dd>O mapa, os dados dos nodes e anos de medição de drops. É a base do Workerman que abre aqui dentro.</dd></div>
           <div><dt><a href="https://github.com/Thell/bdo-empire" target="_blank" rel="noopener">bdo-empire</a>, de Thell</dt><dd>O otimizador que calcula o melhor império para os seus pontos, e o <a href="https://github.com/Thell/bdo-noderouter" target="_blank" rel="noopener">bdo-noderouter</a>, que traça os caminhos entre os nodes.</dd></div>
-          <div><dt><a href="https://discord.gg/xs6Bf9w5" target="_blank" rel="noopener">Discord de lifeskill do BDO</a></dt><dd>A comunidade do canal #worker-empire, que testa, mede e tira dúvidas todos os dias. Entre e agradeça também.</dd></div>
+          <div><dt><a href="https://discord.com/invite/lifeskill-chat-371035077037129729" target="_blank" rel="noopener">Discord de lifeskill do BDO</a></dt><dd>A comunidade do canal #worker-empire, que testa, mede e tira dúvidas todos os dias. Entre e agradeça também.</dd></div>
           <div><dt>Aman, Sbreeng, thirtyeight, Yura e Summer</dt><dd>Citados pelo Workerman por ajudarem a ler os trabalhadores do jogo e pelos vídeos que ensinam a usar a ferramenta.</dd></div>
           <div><dt><a href="https://bdocodex.com" target="_blank" rel="noopener">BDO Codex</a>, <a href="https://www.arsha.io" target="_blank" rel="noopener">arsha.io</a> e <a href="https://bdolytics.com" target="_blank" rel="noopener">BDOlytics</a></dt><dd>Itens, receitas e preços do mercado.</dd></div>
           <div><dt><a href="https://highs.dev" target="_blank" rel="noopener">HiGHS</a></dt><dd>O programa de matemática que resolve o cálculo do império.</dd></div>
@@ -81,11 +93,17 @@
   <section id="tela-personagem" class="tela rola" hidden aria-labelledby="h-personagem">
     <header class="topo">
       <h1 id="h-personagem">Meu personagem</h1>
-      <p>Preencha o que souber. As outras telas usam estes dados.</p>
+      <p>As outras telas usam estes dados. Os campos com <span class="obrigatorio">*</span> são obrigatórios.</p>
       <p class="aviso" id="salvo" role="status"></p>
     </header>
     <div class="duas">
-      <form id="campos" autocomplete="off" novalidate></form>
+      <div>
+        <form id="campos" autocomplete="off" novalidate></form>
+        <div class="fim">
+          <div id="conferencia" role="status"></div>
+          <button type="button" class="principal" id="seguir" hidden>Continuar: Jornadas</button>
+        </div>
+      </div>
       <aside class="contas">
         <section class="placa" aria-labelledby="h-peso">
           <h2 id="h-peso">Peso para carregar</h2>
@@ -115,10 +133,11 @@
   </section>
 
   <section id="tela-jornada" class="tela rola" hidden aria-labelledby="h-jornada">
+    <div id="lista-jornadas">
     <header class="topo com-acoes">
       <div>
         <h1 id="h-jornada">Jornadas</h1>
-        <p>Cada jornada tem a própria pasta, com escolhas, império e lista de compras.</p>
+        <p>Cada jornada tem a própria pasta, com escolhas, império, relatório e guia.</p>
       </div>
       <div class="acoes" id="acoes-jornada">
         <button type="button" class="importar-jornada">Importar</button>
@@ -137,6 +156,41 @@
       </div>
     </div>
     <input type="file" id="arquivo-jornada" accept=".zip" hidden>
+    </div>
+    <div id="jornada-aberta" hidden>
+      <header class="caminho">
+        <button type="button" class="ligacao" id="voltar-jornadas">Todas as jornadas</button>
+        <h1 id="nome-jornada"></h1>
+        <ol id="etapas"></ol>
+      </header>
+      <div class="fala"><img src="arte/normal.png" alt="" width="76" height="88" id="blight"><p id="fala-blight" aria-live="polite"></p></div>
+      <div id="etapa"></div>
+      <footer class="passo">
+        <button type="button" class="botao" id="etapa-anterior">Voltar</button>
+        <p class="aviso" id="etapa-aviso" role="status"></p>
+        <button type="button" class="principal" id="etapa-proxima"></button>
+      </footer>
+    </div>
+  </section>
+
+  <section id="tela-cercas" class="tela rola" hidden aria-labelledby="h-cercas">
+    <header class="topo">
+      <h1 id="h-cercas">Cercas</h1>
+      <p>Diga quais cercas você tem e o que quer produzir. O programa escolhe o que plantar, onde, e desenha cada cerca.</p>
+    </header>
+    <p class="premissa"><strong>Partimos da premissa de que toda cerca tem um trabalhador.</strong> Ele poda e rega. Colher e plantar continua com você, uma vez por dia.</p>
+    <div class="duas-cercas">
+      <form id="campos-cercas" autocomplete="off" novalidate>
+        <fieldset><legend>Suas cercas</legend><div id="tipos-cerca"></div><p class="dica" id="total-cercas"></p></fieldset>
+        <fieldset><legend>O que você quer produzir por dia</legend>
+          <div class="atalhos" id="cercas-atalhos"></div>
+          <div id="cercas-busca"></div>
+          <ul class="quantos" id="cercas-receitas"></ul>
+        </fieldset>
+        <fieldset><legend>Preferências</legend><div class="campos" id="cercas-gostos"></div></fieldset>
+      </form>
+      <section id="plano-cercas" aria-live="polite"></section>
+    </div>
   </section>
 
   <section id="tela-workerman" class="tela quadro" hidden aria-label="Workerman">
@@ -153,20 +207,53 @@
   <section id="tela-guia" class="tela quadro" hidden aria-label="Guia de missões">
     <div class="barra" id="barra-guia" hidden>
       <p>As missões marcadas são salvas neste computador.</p>
-      <button type="button" class="escolher-guia">Trocar guia</button>
+      <div class="acoes">
+        <label for="qual-guia">Guia</label>
+        <select id="qual-guia"></select>
+        <button type="button" class="criar-guia">Criar de uma jornada</button>
+        <button type="button" class="escolher-guia">Abrir arquivo</button>
+      </div>
     </div>
     <div class="convite" id="sem-guia" hidden>
       <img src="arte/judge.png" alt="Blight, desconfiado" width="132" height="152">
       <div>
         <h1>Guia de missões</h1>
-        <p>Escolha o arquivo questline_imperio.html. Ele fica guardado no programa, e as missões que você marcar também.</p>
-        <button type="button" class="principal escolher-guia">Escolher o arquivo do guia</button>
+        <p>O império de uma jornada vira uma lista de missões, cidade por cidade: que casas comprar, em que nodes investir e que trabalhador pôr em cada um.</p>
+        <button type="button" class="principal criar-guia">Criar o guia de uma jornada</button>
+        <p>Já tem um guia em arquivo? <button type="button" class="ligacao escolher-guia">Abra o arquivo</button></p>
       </div>
     </div>
     <p class="aviso" id="guia-aviso" role="alert"></p>
     <input type="file" id="arquivo-guia" accept=".html" hidden>
   </section>
+
+  <section id="tela-compras" class="tela rola" hidden aria-labelledby="h-compras">
+    <header class="topo">
+      <h1 id="h-compras">Lista de compras</h1>
+      <p>Diga quantos vai fazer. A lista soma os ingredientes, com o preço do NPC ou do mercado.</p>
+    </header>
+    <div class="compras-topo">
+      <div id="compras-busca"></div>
+      <ul class="quantos" id="compras-receitas"></ul>
+      <div class="acoes">
+        <label for="compras-jornada">Comparar com a jornada</label>
+        <select id="compras-jornada"></select>
+        <button type="button" class="cheio" id="calcular-compras">Montar a lista</button>
+      </div>
+      <p class="aviso" id="compras-aviso" role="status"></p>
+    </div>
+    <div id="lista-compras"></div>
+  </section>
+
+  <section id="tela-culinaria" class="tela quadro" hidden aria-label="Ciclos de culinária"></section>
 </main>
+
+<dialog id="escolha" aria-labelledby="escolha-titulo">
+  <h2 id="escolha-titulo"></h2>
+  <p id="escolha-texto"></p>
+  <ul id="escolha-lista"></ul>
+  <div class="acoes"><button type="button" id="escolha-nao">Cancelar</button></div>
+</dialog>
 
 <dialog id="pergunta" aria-labelledby="pergunta-titulo">
   <form method="dialog" novalidate>

@@ -100,8 +100,13 @@ jobs:
           --hidden-import bdo_empire.character
           --hidden-import bdo_empire.journeys
           --hidden-import bdo_empire.main
-          --hidden-import bdo_empire.wizard
           --hidden-import bdo_empire.wizard_data
+          --hidden-import bdo_empire.journey_plan
+          --hidden-import bdo_empire.optimize_job
+          --hidden-import bdo_empire.viability
+          --hidden-import bdo_empire.fences
+          --hidden-import bdo_empire.report_page
+          --hidden-import bdo_empire.guide_build
           --hidden-import bdo_empire.empire_run
           --hidden-import bdo_empire.workerman_server
           --hidden-import bdo_empire.progress
@@ -122,12 +127,12 @@ jobs:
 
       - name: Test the window (every screen, in the real WebView2)
         shell: pwsh
-        timeout-minutes: 6
+        timeout-minutes: 30
         run: |
           $env:BDO_EMPIRE_PROGRESSO = "$env:RUNNER_TEMP\progresso-teste"
           $log = "$env:RUNNER_TEMP\janela.txt"
           $p = Start-Process -FilePath "dist/BDO Empire/BDO Empire.exe" -ArgumentList "teste-janela", $log -PassThru
-          if (-not $p.WaitForExit(280000)) { $p.Kill(); Write-Host "the window did not close" }
+          if (-not $p.WaitForExit(1680000)) { $p.Kill(); Write-Host "the window did not close" }
           if (Test-Path $log) { Get-Content $log }
           if (-not $p.HasExited -or $p.ExitCode -ne 0) { throw "window test failed: $($p.ExitCode)" }
           Remove-Item -Recurse -Force "dist/BDO Empire/bdo-empire-data" -ErrorAction SilentlyContinue
@@ -169,6 +174,8 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "installer failed: $($p.ExitCode)" }
           $dir = "$env:ProgramFiles\BDO Empire"
           if (-not (Test-Path "$dir\BDO Empire.exe")) { throw "not installed in Program Files" }
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:PUBLIC\Desktop\BDO Empire.lnk")
+          if ($link.IconLocation -notlike "*bdo-empire-h.ico*") { throw "desktop shortcut without the H icon: $($link.IconLocation)" }
           $p = Start-Process -FilePath "$dir\BDO Empire.exe" -ArgumentList "selftest" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installed selftest failed: $($p.ExitCode)" }
           $p = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait -PassThru

@@ -59,6 +59,10 @@ NUMBERS = {
 }
 MASTERY = (0, 5000, True)
 
+# what the calculations can't do without; the rest is optional
+REQUIRED = ["cp", "peso_total", "peso_usado"]
+REQUIRED_SKILLS = ["culinaria", "alquimia", "cultivo", "comercio"]
+
 
 class Invalid(ValueError):
     """Refused values, as {field: message for the player}."""
@@ -208,6 +212,12 @@ def level_label(skill: dict) -> str | None:
     return f"Nível {keys.index(skill['grau']) * 10 + skill['nivel']}"
 
 
+def missing(profile: dict) -> list[str]:
+    """The required fields still blank, as the page names them."""
+    skills = [f"vidas.{k}" for k in REQUIRED_SKILLS if not profile["vidas"][k]["grau"]]
+    return [k for k in REQUIRED if profile[k] is None] + skills
+
+
 def options() -> dict:
     """Everything the page needs to draw the form and preview the tax."""
     return {
@@ -220,5 +230,6 @@ def options() -> dict:
             "pacote": VALUE_PACK_BONUS,
             "anel": MERCHANT_RING_BONUS,
         },
+        "obrigatorios": [*REQUIRED, *(f"vidas.{k}" for k in REQUIRED_SKILLS)],
         "fada": {"niveis": FAIRY_LEVELS, "passo": FAIRY_STEP},
     }

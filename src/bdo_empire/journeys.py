@@ -2,19 +2,19 @@
 """Each journey in its own folder, so that everything about it travels together.
 
     progresso/jornadas/<name>/
-        jornada.json, resultado.json     what the wizard needs to continue (see progress.py)
-        metas.json, goals.json           the goals
+        jornada.json, resultado.json     choices and result (see journey_plan.py)
+        goals.json                       the goals, as the original optimizer reads them
         optimized_empire.json            the empire, for Workerman
-        lista_de_compras.csv, *.log      shopping list and optimizer log
+        relatorio.html                   what was left out and why
+        guia_dados.json, guia.json       its mission guide and the missions done
+        metas.json, lista_de_compras.csv, *.log
         copias/                          earlier versions; not exported
 
-The folder's name is the journey's name. One journey at a time is in use by a process:
-progress.py and plans_dir() read and write inside its folder.
+The folder's name is the journey's name.
 """
 
 import io
 import json
-import os
 import re
 import shutil
 import sys
@@ -25,17 +25,19 @@ from pathlib import Path
 
 from bdo_empire import progress
 
-ENV = "BDO_EMPIRE_JORNADA"  # tells the journey's process which one to open
 DEFAULT = "Minha jornada"
 EMPIRE_FILE = "optimized_empire.json"
 JOURNEY_FILE = f"{progress.JOURNEY}.json"
-# what an imported file may bring; anything else in it is refused
+# what an imported file may bring; anything else in it is refused. No pages: one made by
+# someone else would run with the program's own rights. They are drawn again from the data.
 FILES = {
     JOURNEY_FILE,
     f"{progress.RESULT}.json",
     "metas.json",
     "goals.json",
     EMPIRE_FILE,
+    "guia_dados.json",
+    "guia.json",
     "lista_de_compras.csv",
     "otimizacao.log",
 }
@@ -84,17 +86,6 @@ def _free_name(name: str) -> str:
     return f"{name[: MAX_NAME - 5]} {n}"
 
 
-# ---------- the one in use ----------
-def use(name: str) -> Path:
-    folder = path(name)
-    progress.journey_folder = folder
-    return folder
-
-
-def current() -> str | None:
-    return progress.journey_folder.name if progress.journey_folder else None
-
-
 # ---------- list and changes ----------
 def _info(folder: Path) -> dict:
     empire = folder / EMPIRE_FILE
@@ -122,11 +113,6 @@ def create(name) -> str:
         raise ValueError("já existe uma jornada com esse nome")
     (root() / name).mkdir(parents=True)
     return name
-
-
-def create_next() -> str:
-    """A new journey with the first free default name."""
-    return create(_free_name(DEFAULT))
 
 
 def rename(name, new) -> str:
@@ -209,15 +195,3 @@ def migrate() -> None:
         _fill(DEFAULT, lambda folder: [shutil.copy2(p, folder / p.name) for p in found])
     else:
         root().mkdir(parents=True, exist_ok=True)
-
-
-def open_for_process() -> bool:
-    """Choose the journey of a process that runs the wizard. True when the app chose it."""
-    migrate()
-    chosen = os.environ.get(ENV)
-    if chosen:
-        use(chosen)
-        return True
-    journeys = all_journeys()
-    use(journeys[0]["nome"] if journeys else create_next())
-    return False

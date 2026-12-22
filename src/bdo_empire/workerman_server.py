@@ -5,13 +5,17 @@ The site (a static build of workermanjs plus its data folder) ships inside the a
 so nothing has to be installed. Workerman keeps its settings in the browser's local
 storage, which is tied to the address, so the port is fixed when possible.
 
-    /app/        the app's window: menu, Meu personagem and the frames below
+    /app/        the app's window: menu, every screen of its own and the frames below
     /api/        what those pages read and save (see _API)
+    /icone/      item icons, downloaded once
     /workerman/  Workerman, with /workerman/imports/<journey>/ for the empire of each one
-    /guia/       the mission guide, whose progress goes to a file
+    /guia/       the player's own mission guide, and /guia/<journey>/ the one made from it
+    /relatorio/  the report of each journey
+    /culinaria/  the cooking cycles calculator, filled in from Meu personagem
 
-Only pages served from this address may read or change anything: every request to /api/
-and /guia/ is checked for it, because any site open in a browser can reach 127.0.0.1.
+Only pages served from this address may read or change anything: every request that shows
+or saves something of the player is checked for it, because any site open in a browser can
+reach 127.0.0.1.
 """
 
 import base64
@@ -23,34 +27,42 @@ import re
 import subprocess
 import sys
 import threading
-import time
 import urllib.request
-import webbrowser
 from collections.abc import Callable
 from functools import cache, partial
 from pathlib import Path
-from urllib.parse import parse_qs, quote, unquote, urlencode
+from urllib.parse import parse_qs, quote, unquote
 
-from bdo_empire import character, guide_page, journeys, progress
+from bdo_empire import (
+    character,
+    fences,
+    guide_build,
+    guide_page,
+    journey_plan,
+    journeys,
+    optimize_job,
+    progress,
+    report_page,
+    shopping,
+)
 
 PORTS = range(47833, 47843)
 PREFIX = "/workerman/"
 GUIDE = "/guia/"
 APP = "/app/"
 API = "/api/"
+ICONS = "/icone/"
+REPORT = "/relatorio/"
+COOKING = "/culinaria/"
 EMPIRE_FILE = journeys.EMPIRE_FILE
 MAX_PROGRESS = 5_000_000  # bytes; a finished guide is about 100 KB, its page 500 KB
 MAX_JOURNEY = 50_000_000  # bytes, of an exported journey
-SCREENS = ("inicio", "personagem", "lucro", "jornada", "workerman", "guia")
-# set for the journey's process: the address of the app whose window should show things
-APP_ENV = "BDO_EMPIRE_APP"
+SCREENS = (
+    "inicio", "personagem", "jornada", "cercas", "workerman", "guia", "lucro", "compras", "culinaria",
+)  # fmt: skip
 MOODS = ("normal", "judge", "happy", "wow", "wink", "blink")
 
 _server: http.server.ThreadingHTTPServer | None = None
-_journey: subprocess.Popen | None = None
-_journey_name: str | None = None
-_journey_lock = threading.Lock()
-journey_here = False  # the journey's window runs in this same process
 # how to show a screen in the app's window; None when this process has no window
 show_screen: Callable[[str, str | None], None] | None = None
 # asks for a file in the window's own dialog, as (title, extensions) -> path or None
@@ -77,9 +89,12 @@ def web_dir() -> Path:
 def _state(_data) -> dict:
     return {
         "app": "BDO Empire",
-        "janela": show_screen is not None,
-        "jornadas": journeys.all_journeys(),
-        "jornada_aberta": journey_open(),
+        "janela": choose_file is not None,
+        "jornadas": [
+            {**j, "guia": (journeys.root() / j["nome"] / f"{guide_build.DATA}.json").is_file()}
+            for j in journeys.all_journeys()
+        ],
+        "calculando": optimize_job.running(),
         "guia": progress.guide_file().is_file(),
     }
 
@@ -91,6 +106,7 @@ def _profile(profile: dict | None) -> dict:
         "personagem": data,
         "recebe": character.market_kept(data),
         "limite_peso": character.weight_limit(data),
+        "faltam": character.missing(data),
     }
 
 
@@ -103,52 +119,79 @@ def _show(data: dict) -> dict:
     return {}
 
 
-def journey_open() -> str | None:
-    """The name of the journey whose window is open."""
-    if journey_here:
-        return journeys.current()
-    return _journey_name if _journey is not None and _journey.poll() is None else None
-
-
-def open_journey(data: dict) -> dict:
-    """Open a journey's window in its own process, one at a time."""
-    global _journey, _journey_name
-    with _journey_lock:
-        name = journeys.path(data.get("nome")).name
-        busy = journey_open()
-        if busy == name:
-            return {"ja_aberta": True}
-        if busy:
-            raise ValueError(f"feche antes a janela da jornada {busy}")
-        frozen = getattr(sys, "frozen", False)
-        command = [sys.executable] if frozen else [sys.executable, "-m", "bdo_empire.launcher"]
-        env = {
-            **os.environ,
-            APP_ENV: _root(),
-            journeys.ENV: name,
-            "PYINSTALLER_RESET_ENVIRONMENT": "1",
-        }
-        _journey = subprocess.Popen([*command, "jornada"], env=env)
-        _journey_name = name
-    return {"ja_aberta": False}
-
-
 def _closed(name) -> str:
-    """The name, refused while the journey's window is open and writing to its folder."""
-    if name == journey_open():
-        raise ValueError("feche a janela desta jornada antes")
+    """The name, refused while the optimizer writes to the journey's folder."""
+    if name == optimize_job.running():
+        raise ValueError("espere o cálculo desta jornada terminar")
     return name
 
 
 def _rename(data: dict) -> dict:
-    with _journey_lock:
-        return {"nome": journeys.rename(_closed(data.get("nome")), data.get("novo"))}
+    return {"nome": journeys.rename(_closed(data.get("nome")), data.get("novo"))}
 
 
 def _remove(data: dict) -> dict:
-    with _journey_lock:
-        journeys.remove(_closed(data.get("nome")))
+    journeys.remove(_closed(data.get("nome")))
     return {}
+
+
+def _folder(data: dict) -> Path:
+    return journeys.path(data.get("nome"))
+
+
+def _crates(data: dict) -> dict:
+    level = journey_plan.trade_level(journey_plan.clean(data.get("plano") or {}))
+    region = (character.load() or character.empty())["servidor"]
+    return {"nivel": level, "caixas": journey_plan.crates(level, region)}
+
+
+def _optimize(data: dict) -> dict:
+    folder = _folder(data)
+    journey_plan.save(folder, data.get("plano") or {})
+    optimize_job.start(folder)
+    return optimize_job.status(folder)
+
+
+def _optimizing(data: dict) -> dict:
+    folder = _folder(data)
+    state = optimize_job.status(folder)
+    if state["estado"] == optimize_job.DONE:
+        result = progress.load(progress.RESULT, folder)
+        state["resultado"] = journey_plan.present(result) if result else None
+    return state
+
+
+def _open_folder(data: dict) -> dict:
+    folder = _folder(data)
+    if sys.platform == "win32":
+        os.startfile(folder)
+    else:
+        subprocess.Popen(["xdg-open", str(folder)])
+    return {}
+
+
+def _make_guide(data: dict) -> dict:
+    home = _folder(data)
+    guide = guide_build.build(data.get("dados") or {})
+    if not guide["totals"]["profit"]:  # Workerman had no market prices
+        guide["totals"]["profit"] = (progress.load(progress.RESULT, home=home) or {}).get("value", 0) / 1e6
+    progress.save(guide_build.DATA, guide, home=home)
+    return {}
+
+
+def _fences(_data) -> dict:
+    owned = fences.load()
+    return {
+        **owned,
+        "opcoes": fences.options(),
+        "custo": fences.cost(),
+        "itens": [journey_plan.card(i) for i in owned["receitas"]],
+    }
+
+
+def _save_fences(data: dict) -> dict:
+    fences.save(data)
+    return {"custo": fences.cost()}
 
 
 def _choose_file(data: dict) -> dict:
@@ -175,10 +218,30 @@ _API: dict[tuple[str, str], Callable] = {
         "opcoes": character.options(),
     },
     ("POST", "personagem"): lambda d: _profile(character.save(d)),
-    ("POST", "jornada"): open_journey,
+    ("POST", "jornada-abrir"): lambda d: journey_plan.opened(_folder(d)),
+    ("POST", "jornada-salvar"): lambda d: {
+        "plano": journey_plan.save(_folder(d), d.get("plano") or {})
+    },
     ("POST", "jornada-criar"): lambda d: {"nome": journeys.create(d.get("nome"))},
     ("POST", "jornada-renomear"): _rename,
     ("POST", "jornada-excluir"): _remove,
+    ("POST", "jornada-pasta"): _open_folder,
+    ("POST", "materiais"): lambda d: journey_plan.materials(
+        d.get("itens") or [], d.get("comprar") or []
+    ),
+    ("POST", "busca"): lambda d: {
+        "itens": journey_plan.search(str(d.get("texto") or ""), str(d.get("categoria") or ""))
+    },
+    ("POST", "caixas"): _crates,
+    ("POST", "otimizar"): _optimize,
+    ("POST", "otimizar-estado"): _optimizing,
+    ("POST", "otimizar-parar"): lambda d: optimize_job.stop(_folder(d)) or {},
+    ("POST", "guia-criar"): _make_guide,
+    ("GET", "cercas"): _fences,
+    ("POST", "cercas"): _save_fences,
+    ("POST", "cercas-plano"): fences.plan,
+    ("GET", "compras"): lambda _d: shopping.saved(),
+    ("POST", "compras"): shopping.calculate,
     ("POST", "escolher-arquivo"): _choose_file,
     ("POST", "mostrar"): _show,
 }
@@ -189,7 +252,8 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
     def end_headers(self):
-        self.send_header("Cache-Control", "no-cache")
+        kept = self.path.startswith(ICONS) or "/icons/" in self.path
+        self.send_header("Cache-Control", "max-age=604800" if kept else "no-cache")
         super().end_headers()
 
     def translate_path(self, path):
@@ -205,6 +269,8 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             if name.startswith("fonts/"):
                 return str(web_dir().parent / "assets" / "fonts" / Path(name).name)
             return str(web_dir() / Path(name).name)
+        if path.startswith(COOKING):
+            return str(web_dir() / "culinaria" / Path(path).name)
         if path.startswith(PREFIX):
             path = "/" + path[len(PREFIX) :]
         return super().translate_path(path)
@@ -250,18 +316,19 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             status, json.dumps(data, ensure_ascii=False).encode(), "application/json"
         )
 
-    def _send_guide(self):
+    def _send_page(self, draw: Callable[[], bytes]):
+        """A page made on request, only for this address. `draw` raises when there is none."""
         if not self._from_here():
             self.send_error(403)
             return
         try:
-            body = guide_page.render()
+            body = draw()
         except (OSError, ValueError):
             self.send_error(404)
             return
         self._reply(200, body, "text/html")
 
-    def _save_guide_progress(self, force: bool):
+    def _save_guide_progress(self, journey: str, force: bool):
         if not self._from_here("application/json"):
             self.send_error(403)
             return
@@ -270,7 +337,10 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             return
         try:
             rev = progress.save_guide_state(
-                json.loads(body), self.headers.get("X-Rev", ""), force=force
+                json.loads(body),
+                self.headers.get("X-Rev", ""),
+                force=force,
+                home=journeys.path(journey) if journey else None,
             )
         except progress.Conflict:
             self._json(409, {})
@@ -280,6 +350,18 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             self._json(500, {})
         else:
             self._json(200, {"rev": rev})
+
+    def _send_icon(self, name: str):
+        item = name.removesuffix(".webp")
+        icon = _icon(int(item)) if item.isascii() and item.isdigit() else None
+        if icon is None:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "image/webp")
+        self.send_header("Content-Length", str(len(icon)))
+        self.end_headers()
+        self.wfile.write(icon)
 
     def _receive(self, kind: str, limit: int, save: Callable[[bytes], dict | None]):
         """Hand a posted file to `save` and answer with what it returns."""
@@ -357,8 +439,9 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path, _, query = self.path.partition("?")
-        if path == GUIDE + "progresso":
-            self._save_guide_progress(query == "forcar=1")
+        if path.startswith(GUIDE) and path.endswith("progresso"):
+            journey = unquote(path[len(GUIDE) : -len("progresso")]).strip("/")
+            self._save_guide_progress(journey, query == "forcar=1")
         elif path == API + "guia":
             self._receive("text/html", MAX_PROGRESS, progress.install_guide_page)
         elif path == API + "jornada-importar":
@@ -370,8 +453,19 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         raw, _, query = self.path.partition("?")
-        if raw == GUIDE:
-            self._send_guide()
+        if raw.startswith(GUIDE) and raw.endswith("/"):
+            journey = unquote(raw[len(GUIDE) :]).strip("/")
+            self._send_page(lambda: guide_page.render(journeys.path(journey) if journey else None))
+            return
+        if raw.startswith(REPORT):
+            name = unquote(raw[len(REPORT) :]).strip("/")
+            self._send_page(lambda: report_page.page(journeys.path(name)).encode())
+            return
+        if raw == COOKING:
+            self._send_page(_cooking)
+            return
+        if raw.startswith(ICONS) or raw.startswith(COOKING + "icons/"):
+            self._send_icon(raw.rpartition("/")[2])
             return
         if raw == API + "jornada-exportar":
             self._export_journey(query)
@@ -387,7 +481,7 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Location", APP if raw == "/" else PREFIX)
             self.end_headers()
             return
-        if raw.startswith(APP):
+        if raw.startswith((APP, COOKING)):
             super().do_GET()
             return
         if not raw.startswith(PREFIX):
@@ -398,6 +492,30 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             # client-side routes (/workerman/settings...) all load the app
             self.path = PREFIX + "index.html"
         super().do_GET()
+
+
+def _icon(item: int) -> bytes | None:
+    from bdo_empire.wizard_data import icon_path
+
+    try:
+        file = icon_path(item, journey_plan.game()["catalog"])
+        return file.read_bytes() if file else None
+    except OSError:
+        return None
+
+
+def _cooking() -> bytes:
+    """The calculator, with weight, fairy and cooking time already filled in."""
+    profile = character.load() or character.empty()
+    known = {
+        "pesoMax": profile["peso_total"],
+        "fixo": profile["peso_usado"],
+        "fada": 100 + round(character.FAIRY_STEP * 100) * profile["passos_leves"],
+        "seg": profile["tempo_culinaria"],
+    }
+    known = {k: str(v) for k, v in known.items() if v}
+    page = (web_dir() / "culinaria" / "index.html").read_text(encoding="utf-8")
+    return page.replace("__PERSONAGEM__", json.dumps(known)).encode()
 
 
 @cache
@@ -487,26 +605,3 @@ def find_app() -> str | None:
 
 # never through the system's proxy: these calls stay on this computer
 _direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-
-
-def _show_in_app(screen: str, journey: str | None = None) -> bool:
-    root = os.environ.get(APP_ENV)
-    return bool(root) and post(root, "mostrar", {"tela": screen, "jornada": journey})
-
-
-def open_empire(journey: str) -> str:
-    """Show a journey's empire in the app's Workerman, or in the browser when there is none."""
-    if _show_in_app("workerman", journey):
-        return "na janela do BDO Empire"
-    file = f"imports/{quote(journey)}/{EMPIRE_FILE}"
-    base = start()
-    webbrowser.open(f"{base}?{urlencode({'import': file, 't': int(time.time())})}")
-    return f"no navegador: {base}"
-
-
-def open_guide() -> str:
-    """Show the mission guide in the app's window, or in the browser when there is none."""
-    if _show_in_app("guia"):
-        return "na janela do BDO Empire"
-    webbrowser.open(start().removesuffix(PREFIX) + GUIDE)
-    return "no navegador"

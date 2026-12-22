@@ -1,0 +1,438 @@
+'use strict';
+/* A journey, from the backpack to the result, inside the Jornadas screen. */
+const ETAPAS = ['Mochila', 'Ritmo', 'Caravana', 'Império', 'Otimizar', 'Resultado'];
+const ROMANOS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+let J = null; // the open journey: its name, plano, and what the server sent with it
+let salvando = Promise.resolve(), esperaSalvar;
+
+/* ---------- pieces that other screens use too ---------- */
+function icone(item) {
+  const i = el('img', { src: `/icone/${item}.webp`, alt: '', width: '40', height: '40', loading: 'lazy' });
+  i.addEventListener('error', () => { i.style.visibility = 'hidden'; });
+  return i;
+}
+function itemBotao(c, marcado, fazer) {
+  const b = el('button', { type: 'button', class: 'item g' + c.grau, 'aria-pressed': String(marcado), 'data-item': String(c.item) },
+    icone(c.item), el('span', {}, el('strong', {}, c.nome), c.dica ? el('small', {}, c.dica) : null));
+  b.addEventListener('click', () => fazer(c, b));
+  return b;
+}
+/** A search over the game's items. `marcado(id)` says which are chosen, `escolher(card)` toggles. */
+function buscador(alvo, { id, marcado, escolher, categorias = { '': 'Tudo', culinaria: 'Culinária', alquimia: 'Alquimia', materiais: 'Materiais de node' } }) {
+  const campo = el('input', { id, type: 'search', placeholder: 'ex.: valência' });
+  const tipo = el('select', { 'aria-label': 'Tipo de item' }, ...Object.entries(categorias).map(([v, t]) => el('option', { value: v }, t)));
+  const saida = el('div', { class: 'itens' }), aviso = el('p', { class: 'dica', role: 'status' });
+  let vez = 0, demora;
+  async function procurar() {
+    const minha = ++vez, texto = campo.value.trim();
+    if (!texto && !tipo.value) { saida.replaceChildren(); aviso.textContent = ''; return; }
+    aviso.textContent = 'Procurando...';
+    try {
+      const { itens } = await api('busca', { texto, categoria: tipo.value });
+      if (minha !== vez) return;
+      aviso.textContent = itens.length ? '' : 'Nenhum item com esse nome.';
+      saida.replaceChildren(...itens.map(c => itemBotao(c, marcado(c.item), async (item, b) => {
+        await escolher(item);
+        b.setAttribute('aria-pressed', String(marcado(item.item)));
+      })));
+    } catch (e) { if (minha === vez) aviso.textContent = frase(e); }
+  }
+  campo.addEventListener('input', () => { clearTimeout(demora); demora = setTimeout(procurar, 250); });
+  tipo.addEventListener('change', procurar);
+  alvo.replaceChildren(el('div', { class: 'busca' },
+    el('div', { class: 'campo' }, el('label', { for: id }, 'Buscar item'), campo), tipo), aviso, saida);
+}
+function caixa(nome, texto, marcada, mudar, dica) {
+  const c = el('input', { type: 'checkbox', name: nome, checked: marcada });
+  c.addEventListener('change', () => mudar(c.checked));
+  return el('div', { class: 'caixa' }, el('label', { class: 'marcar' }, c, texto), dica ? el('p', { class: 'dica' }, dica) : null);
+}
+function acao(texto, fazer, props = {}) {
+  const b = el('button', { type: 'button', ...props }, texto);
+  b.addEventListener('click', () => fazer(b));
+  return b;
+}
+function tabela(cabecas, linhas, classe = '') {
+  const num = c => typeof c === 'object' && c !== null && 'n' in c;
+  return el('div', { class: 'quadro-tabela' }, el('table', { class: 'dados ' + classe },
+    el('thead', {}, el('tr', {}, ...cabecas.map((c, i) => el('th', { scope: 'col', class: linhas[0] && num(linhas[0][i]) ? 'num' : undefined }, c)))),
+    el('tbody', {}, ...linhas.map(l => el('tr', {}, ...l.map(c => num(c) ? el('td', { class: 'num' }, c.n) : el('td', {}, c)))))));
+}
+
+/* ---------- open, save, move ---------- */
+function falar(tipo, humor) {
+  const falas = J.falas[tipo];
+  if (!falas) return;
+  $('#fala-blight').textContent = falas[Math.floor(Math.random() * falas.length)];
+  $('#blight').src = `arte/${humor || 'normal'}.png`;
+}
+function mudou() {
+  clearTimeout(esperaSalvar);
+  esperaSalvar = setTimeout(salvarJornada, 500);
+}
+function salvarJornada() {
+  clearTimeout(esperaSalvar);
+  if (!J) return salvando;
+  const nome = J.nome, plano = structuredClone(J.plano);
+  salvando = salvando.then(() => api('jornada-salvar', { nome, plano })).then(
+    () => avisar('#etapa-aviso', ''),
+    e => avisar('#etapa-aviso', `Não consegui salvar: ${e.message}`, true));
+  return salvando;
+}
+async function entrarNaJornada(nome) {
+  await salvarJornada();
+  J = null;
+  $('#lista-jornadas').hidden = true;
+  $('#jornada-aberta').hidden = false;
+  $('#nome-jornada').textContent = nome;
+  $('#etapas').replaceChildren();
+  $('#fala-blight').textContent = 'Abrindo a jornada. Na primeira vez eu baixo a lista de itens do jogo, e isso leva cerca de um minuto.';
+  $('#etapa').replaceChildren();
+  $('.passo').hidden = true;
+  let r;
+  try { r = await api('jornada-abrir', { nome }); } catch (e) {
+    sairDaJornada();
+    throw e;
+  }
+  J = { nome, ...r, cartoes: new Map(r.itens.map(c => [c.item, c])) };
+  $('.passo').hidden = false;
+  const { calculando } = await api('estado');
+  let etapa = calculando === nome ? 'Otimizar' : J.plano.etapa;
+  if (etapa === 'Resultado' && !J.resultado) etapa = 'Otimizar';
+  irPara(etapa);
+}
+function sairDaJornada() {
+  salvarJornada();
+  J = null;
+  $('#jornada-aberta').hidden = true;
+  $('#lista-jornadas').hidden = false;
+}
+function irPara(etapa) {
+  if (!J) return;
+  if (etapa === 'Resultado' && !J.resultado) return;
+  J.plano.etapa = etapa;
+  const n = ETAPAS.indexOf(etapa);
+  $('#etapas').replaceChildren(...ETAPAS.map((e, i) => el('li', {}, acao('', () => irPara(e), {
+    'aria-current': e === etapa ? 'step' : undefined, disabled: e === 'Resultado' && !J.resultado,
+  }))));
+  $('#etapas').querySelectorAll('button').forEach((b, i) => b.append(el('span', { 'aria-hidden': 'true' }, ROMANOS[i]), ETAPAS[i]));
+  const volta = $('#etapa-anterior'), vai = $('#etapa-proxima');
+  volta.hidden = n === 0;
+  vai.hidden = n >= ETAPAS.length - 1 || (etapa === 'Otimizar' && !J.resultado);
+  vai.textContent = n < ETAPAS.length - 1 ? 'Continuar: ' + ETAPAS[n + 1] : '';
+  avisar('#etapa-aviso', '');
+  falar(etapa);
+  $('#etapa').replaceChildren(...DESENHO[etapa]());
+  $('#tela-jornada').scrollTop = 0;
+  mudou();
+}
+
+/* ---------- I Mochila ---------- */
+const FOCOS = {
+  culinaria: ['Culinária', 'Refeições de Balenos e de Valência.'],
+  alquimia: ['Alquimia', 'Fármaco da Harmonia de Edania e Vestígio da Natureza.'],
+  misto: ['Misto', 'Um pouco dos dois.'],
+  prata: ['100% prata', 'Sem metas: os nodes que mais rendem.'],
+};
+function focar(foco) {
+  const p = J.plano, antes = J.focos[p.foco] || [];
+  if (foco === p.foco) return;
+  if (foco === 'prata') {
+    J.guardado = { backpack: p.backpack, crates: p.crates, extra: p.extra };
+    Object.assign(p, { backpack: {}, crates: {}, extra: {} });
+  } else {
+    if (p.foco === 'prata' && J.guardado) Object.assign(p, J.guardado);
+    for (const i of [...antes, ...Object.values(J.focos).flat()]) if (!J.focos[foco].includes(i)) delete p.backpack[i];
+    for (const i of J.focos[foco]) p.backpack[i] ??= 0.5;
+  }
+  p.foco = foco;
+  irPara('Mochila');
+}
+function alternar(c) {
+  const p = J.plano;
+  J.cartoes.set(c.item, c);
+  if (c.item in p.backpack) {
+    delete p.backpack[c.item];
+    p.buy = p.buy.filter(i => i !== c.item);
+    falar('remove', 'judge');
+  } else {
+    if (p.foco === 'prata') { p.foco = null; marcarFoco(); }
+    p.backpack[c.item] = 0.5;
+    falar('add', 'happy');
+  }
+  desenharMochila();
+  mudou();
+}
+const nomeDe = i => J.cartoes.get(Number(i))?.nome || `Item ${i}`;
+function marcarFoco() {
+  for (const b of document.querySelectorAll('#etapa .foco')) b.setAttribute('aria-pressed', String(b.dataset.foco === J.plano.foco));
+}
+function desenharMochila() {
+  const p = J.plano, ids = Object.keys(p.backpack);
+  $('#etapa .na-mochila').replaceChildren(...(ids.length ? ids.map(i => el('li', {}, icone(i), el('span', {}, nomeDe(i)),
+    acao('Tirar', () => alternar(J.cartoes.get(Number(i)) || { item: Number(i) }), { 'aria-label': `Tirar ${nomeDe(i)}` })))
+    : [el('li', { class: 'vazio' }, p.foco === 'prata' ? 'Vazia, porque o foco é 100% prata.' : 'Vazia. Escolha um foco, uma sugestão ou busque um item.')]));
+  for (const b of document.querySelectorAll('#etapa .item')) b.setAttribute('aria-pressed', String(b.dataset.item in p.backpack));
+}
+function mochila() {
+  const p = J.plano, tem = i => i in p.backpack;
+  const focos = Object.entries(FOCOS).map(([id, [nome, texto]]) => {
+    const b = acao('', () => focar(id), { class: 'foco', 'data-foco': id, 'aria-pressed': String(p.foco === id) });
+    b.append(el('strong', {}, nome), el('span', {}, texto));
+    return b;
+  });
+  const busca = el('div');
+  buscador(busca, { id: 'busca-mochila', marcado: tem, escolher: alternar });
+  queueMicrotask(desenharMochila);
+  return [
+    el('h2', {}, 'Qual é o foco do seu império?'),
+    el('div', { class: 'focos' }, ...focos),
+    el('div', { class: 'mochila' },
+      el('div', {},
+        el('h2', {}, 'Sugestões'), el('div', { class: 'itens' }, ...J.sugestoes.map(c => itemBotao(c, tem(c.item), alternar))),
+        el('h2', {}, 'Outros itens'), busca),
+      el('section', { class: 'placa', 'aria-label': 'Na mochila' }, el('h2', {}, 'Na mochila'), el('ul', { class: 'na-mochila' }))),
+  ];
+}
+
+/* ---------- II Ritmo ---------- */
+const parte = s => s <= 0 ? 'Nenhum' : s >= 1 ? 'TODOS os nodes' : `${Math.round(s * 100)}% dos nodes`;
+function ritmo() {
+  const p = J.plano, ids = Object.keys(p.backpack), v = p.viavel;
+  if (!ids.length) {
+    return [el('p', { class: 'vazio' }, p.foco === 'prata' ? 'Com foco em prata não há ritmo para definir. Continue para a Caravana.' : 'A mochila está vazia. Volte e escolha um item, ou continue para usar todo o CP em prata.')];
+  }
+  const linhas = ids.map(i => {
+    const texto = el('output', { for: 'r-' + i }, parte(p.backpack[i])), mats = el('p', { class: 'dica', 'data-mats': i }, 'Vendo os materiais...');
+    const barra = el('input', { type: 'range', id: 'r-' + i, min: '0', max: '100', step: '5', value: String(p.backpack[i] * 100) });
+    const por = s => {
+      const antes = p.backpack[i];
+      p.backpack[i] = s; barra.value = s * 100; texto.textContent = parte(s);
+      texto.classList.toggle('todos', s >= 1);
+      if (s >= 1 && antes < 1) falar('huge', 'wow'); else if (s > 0 && s <= 0.15 && antes > 0.15) falar('tiny', 'judge');
+      mudou();
+    };
+    texto.classList.toggle('todos', p.backpack[i] >= 1);
+    barra.addEventListener('input', () => por(Number(barra.value) / 100));
+    const linhaRitmo = el('li', { class: 'ritmo' }, icone(i),
+      el('div', {}, el('label', { for: 'r-' + i }, nomeDe(i)), mats),
+      el('div', { class: 'barra-ritmo' }, texto, barra, acao('TODOS', () => por(1), { class: 'botao', 'aria-label': `Pegar todos os nodes para ${nomeDe(i)}` })),
+      caixa('comprar', 'Vou comprar pronto', p.buy.includes(Number(i)), sim => {
+        p.buy = p.buy.filter(x => x !== Number(i));
+        if (sim) { p.buy.push(Number(i)); falar('buy', 'wink'); }
+        linhaRitmo.classList.toggle('comprado', sim);
+        verMateriais();
+        mudou();
+      }));
+    linhaRitmo.classList.toggle('comprado', p.buy.includes(Number(i)));
+    return linhaRitmo;
+  });
+  const fator = el('select', { id: 'fator', disabled: !v.ligado }, ...J.fatores.map(f => el('option', { value: String(f), selected: f === v.fator },
+    `Até ${nf(f, 1)} vezes o custo típico${f === 2 ? ' (recomendado)' : ''}`)));
+  fator.addEventListener('change', () => { v.fator = Number(fator.value); mudou(); });
+  queueMicrotask(verMateriais);
+  return [
+    el('section', { class: 'placa viavel' },
+      caixa('viavel', 'Só nodes que valem o CP', v.ligado, sim => { v.ligado = sim; fator.disabled = !sim; mudou(); },
+        'Vale para os itens marcados em TODOS. Antes de calcular, o programa mede quanto CP cada node custa, contando o caminho até ele, e deixa de fora os caros demais. No fim, um relatório mostra quais foram e por quê.'),
+      el('div', { class: 'campo' }, el('label', { for: 'fator' }, 'Limite para itens que faltam no mercado'), fator,
+        el('p', { class: 'dica' }, 'O custo típico é o CP por unidade do node do meio da lista. Itens que o mercado vende saem quando rendem menos de 70% da prata que o mesmo CP renderia em outro node.'))),
+    el('ul', { class: 'ritmos' }, ...linhas),
+  ];
+}
+async function verMateriais() {
+  const alvo = document.querySelectorAll('[data-mats]');
+  try {
+    const todos = await api('materiais', { itens: Object.keys(J.plano.backpack), comprar: [] });
+    for (const m of alvo) {
+      const mats = todos[m.dataset.mats] || [];
+      const nomes = mats.slice(0, 4).map(x => `${x.nome} (${x.nodes})`).join(', ');
+      m.textContent = J.plano.buy.includes(Number(m.dataset.mats)) ? 'Comprado pronto, não ocupa nodes.'
+        : mats.length ? `${mats.length === 1 ? 'Material' : `${mats.length} materiais`} de node: ${nomes}${mats.length > 4 ? ` e mais ${mats.length - 4}` : ''}`
+        : 'Nenhum node dá esse item nem os materiais dele.';
+    }
+  } catch (e) { for (const m of alvo) m.textContent = frase(e); }
+}
+
+/* ---------- III Caravana ---------- */
+const TRABALHO = [['Fácil', 'ganho'], ['Médio', 'medio'], ['Trabalhoso', 'perda']];
+function caravana() {
+  const nivel = J.personagem.comercio;
+  const lista = el('ul', { class: 'caixas' }), busca = el('input', { type: 'search', id: 'busca-caixa', placeholder: 'ex.: madeira' });
+  const aviso = el('p', { class: 'aviso', role: 'status' });
+  const desenhar = () => {
+    const semAcento = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), q = semAcento(busca.value.trim());
+    const vistas = J.caixas.filter(c => q ? semAcento(c.nome).includes(q) : c.lucro > 0 || c.receita in J.plano.crates).slice(0, 40);
+    lista.replaceChildren(...(vistas.length ? vistas.map(linhaCaixa) : [el('li', { class: 'vazio' }, 'Nenhuma caixa encontrada.')]));
+  };
+  const calcular = acao('Calcular o lucro das caixas', async () => {
+    calcular.disabled = true;
+    avisoEm(aviso, 'Vendo os preços do mercado e o lucro de cada caixa. Leva até 3 minutos.');
+    const minha = J;
+    try {
+      minha.caixas = (await api('caixas', { plano: minha.plano })).caixas;
+      if (J !== minha) return;
+      avisoEm(aviso, `${minha.caixas.filter(c => c.lucro > 0).length} caixas dão lucro.`);
+      falar('rank', 'judge');
+      calcular.hidden = true;
+      campoBusca.hidden = false;
+      desenhar();
+    } catch (e) { avisoEm(aviso, frase(e), true); }
+    calcular.disabled = false;
+  }, { class: 'botao' });
+  const campoBusca = el('div', { class: 'campo', hidden: !J.caixas }, el('label', { for: 'busca-caixa' }, 'Buscar caixa'), busca);
+  busca.addEventListener('input', desenhar);
+  calcular.hidden = !!J.caixas;
+  if (J.caixas) desenhar();
+  return [
+    el('p', {}, 'Se quiser também fazer caixas de comércio, escolha aqui. Esta etapa é opcional.'),
+    el('p', { class: 'dica' }, nivel ? `Usando o seu Comércio: ${nivel}. ` : 'Você não informou o nível de Comércio, então a conta usa Guru 1. ', el('a', { href: '#personagem' }, 'Mudar em Meu personagem')),
+    calcular, aviso, campoBusca, lista,
+  ];
+}
+function avisoEm(p, texto, erro = false) { p.textContent = texto; p.classList.toggle('erro', erro); }
+function linhaCaixa(c) {
+  const [texto, classe] = TRABALHO[c.trabalho];
+  return el('li', {}, icone(c.item),
+    el('div', {}, el('strong', {}, `${c.lugar}. ${c.nome}`),
+      el('p', { class: 'dica' }, `Fazer em ${c.fazer} e entregar em ${c.entregar}, +${nf(c.bonus * 100)}% pela distância.`),
+      el('p', { class: 'dica' }, el('span', { class: classe }, texto), `: ${c.materiais} materiais de node, ${c.etapas} etapas de processamento e ${c.comprar} itens comprados.`)),
+    el('div', { class: 'lucro-caixa' }, el('strong', { class: c.lucro > 0 ? 'ganho' : 'perda' }, nf(c.lucro)), el('span', {}, 'prata por caixa')),
+    caixa('caixa', 'Nas metas', c.receita in J.plano.crates, sim => {
+      const p = J.plano;
+      if (sim) {
+        if (p.foco === 'prata') p.foco = null;
+        p.crates[c.receita] = 0.5; p.crate_materials[c.receita] = c.mats; falar('crate', 'wink');
+      } else { delete p.crates[c.receita]; delete p.crate_materials[c.receita]; falar('remove', 'judge'); }
+      mudou();
+    }));
+}
+
+/* ---------- IV Império ---------- */
+function imperio() {
+  const p = J.plano, eu = J.personagem, c = J.cercas_cp;
+  const cp = el('input', { id: 'cp', inputmode: 'numeric', placeholder: 'ex.: 300', value: p.budget ?? eu.cp ?? '', 'aria-describedby': 'cp-dica' });
+  const sobra = el('p', { class: 'dica', id: 'cp-dica' });
+  const contar = () => {
+    const n = ler(cp.value);
+    p.budget = Number.isInteger(n) ? n : null;
+    cp.setAttribute('aria-invalid', String(cp.value.trim() !== '' && !(n >= 10 && n <= 2000)));
+    const livre = n - (p.cercas ? c.cp : 0);
+    sobra.textContent = c.cercas && p.cercas && n ? `Menos ${c.cp} das cercas, sobram ${nf(livre)} para nodes e alojamentos.` : 'De 10 a 2.000. Guarde uma parte se usa CP em outras coisas.';
+  };
+  cp.addEventListener('input', () => { contar(); mudou(); });
+  const tempo = el('select', { id: 'tempo' }, ...J.tempos.map(t => el('option', { value: String(t.segundos), selected: t.segundos === p.time }, t.nome)));
+  tempo.addEventListener('change', () => { p.time = Number(tempo.value); mudou(); });
+  contar();
+  return [
+    el('div', { class: 'imperio' },
+      el('div', { class: 'campo' }, el('label', { for: 'cp' }, 'Pontos de contribuição para o império'), cp, sobra),
+      el('div', { class: 'campo' }, el('label', { for: 'tempo' }, 'Tempo para calcular'), tempo, el('p', { class: 'dica' }, 'Mais tempo pode achar um império um pouco melhor.')),
+      c.cercas ? caixa('cercas', `Descontar as minhas ${c.cercas} cercas`, p.cercas, sim => { p.cercas = sim; contar(); mudou(); },
+        `${c.aluguel} CP de aluguel e 1 CP para alojar cada trabalhador.`) : null,
+      caixa('guardar', 'Não vou vender nada, quero guardar tudo', p.guardar, sim => { p.guardar = sim; mudou(); }, 'A prata é contada sem o imposto do mercado.')),
+    el('p', { class: 'dica' }, `Servidor: ${SERVIDORES[eu.servidor]}. Você recebe ${nf(eu.recebe * 100, 3)}% do que vende. `, el('a', { href: '#personagem' }, 'Mudar em Meu personagem')),
+  ];
+}
+
+/* ---------- V Otimizar ---------- */
+const PASSOS = { prices: 'Ver os preços do mercado', values: 'Calcular quanto cada node rende em cada cidade', graph: 'Montar o mapa e separar os nodes caros demais', solve: 'Escolher a melhor combinação de nodes', export: 'Gerar o império para o Workerman' };
+const relogio = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+let olhando;
+function otimizar() {
+  const passos = el('ol', { class: 'passos-calculo' }, ...Object.entries(PASSOS).map(([id, t]) => el('li', { 'data-passo': id }, t)));
+  const aviso = el('p', { class: 'aviso', id: 'calculo', role: 'status' });
+  const parar = acao('Parar e usar o melhor até agora', async () => {
+    parar.disabled = true;
+    await api('otimizar-parar', { nome: J.nome });
+    avisoEm(aviso, 'Parando. O programa vai usar o melhor império que encontrou.');
+  }, { class: 'botao', id: 'parar', hidden: true });
+  const iniciar = acao(J.resultado ? 'Calcular de novo' : 'Calcular o império', async () => {
+    iniciar.disabled = true;
+    falar('optimize_start', 'judge');
+    clearTimeout(esperaSalvar);
+    await salvando;
+    try {
+      await api('otimizar', { nome: J.nome, plano: J.plano });
+      acompanhar();
+    } catch (e) { avisoEm(aviso, frase(e), true); iniciar.disabled = false; }
+  }, { class: 'principal', id: 'iniciar' });
+  queueMicrotask(acompanhar);
+  return [
+    el('p', {}, 'O cálculo leva alguns minutos e usa bastante o processador. Você pode usar as outras telas enquanto isso, só não feche o programa.'),
+    passos, aviso, el('div', { class: 'acoes' }, iniciar, parar),
+  ];
+}
+/** Follow the optimizer of the open journey, and show the result when it ends. */
+async function acompanhar() {
+  clearTimeout(olhando);
+  const minha = J;
+  if (!minha) return;
+  let r;
+  try { r = await api('otimizar-estado', { nome: minha.nome }); } catch { olhando = setTimeout(acompanhar, 3000); return; }
+  if (J !== minha) return;
+  const iniciar = $('#iniciar'), rodando = r.estado === 'rodando';
+  if (r.estado === 'pronto' && minha.rodava) {
+    minha.rodava = false;
+    minha.resultado = r.resultado;
+    irPara('Resultado');
+    falar('optimize_done', 'happy');
+    return;
+  }
+  minha.rodava = rodando;
+  if (rodando) olhando = setTimeout(acompanhar, 1000);
+  if (!iniciar) return;
+  iniciar.disabled = rodando;
+  iniciar.hidden = rodando;
+  $('#parar').hidden = !(rodando && r.passo === 'solve' && r.achados);
+  const ordem = Object.keys(PASSOS), n = ordem.indexOf(r.passo);
+  for (const li of document.querySelectorAll('[data-passo]')) {
+    const i = ordem.indexOf(li.dataset.passo);
+    li.className = !rodando ? '' : i < n ? 'feito' : i === n ? 'agora' : '';
+  }
+  if (rodando) {
+    const achou = r.achados ? ` Já encontrou ${nf(r.achados)} ${r.achados === 1 ? 'império' : 'impérios, cada um melhor que o anterior'}.` : '';
+    if (!$('#parar').disabled) avisoEm($('#calculo'), `${relogio(r.segundos)}. ${r.texto || 'Começando...'}${achou}`);
+  } else {
+    $('#parar').disabled = false;
+    avisoEm($('#calculo'), r.estado === 'falhou' ? `Não deu certo: ${r.erro}. O arquivo otimizacao.log, na pasta da jornada, tem os detalhes.` : '', r.estado === 'falhou');
+    if (r.estado === 'falhou') falar('error', 'judge');
+  }
+}
+
+/* ---------- VI Resultado ---------- */
+function resultado() {
+  const r = J.resultado, v = r.viavel, p = J.plano;
+  const fatos = [['Rende por dia', nf(r.prata) + ' de prata'], ['Trabalhadores em nodes', nf(r.nodes)],
+    ...(r.cp ? [['CP para os nodes', nf(r.cp)]] : []),
+    ['Qualidade da solução', r.folga < 0.002 ? 'ótima' : `até ${nf(r.folga * 100)}% a melhorar`]];
+  const recalcular = acao('Calcular de novo com esses nodes', () => irPara('Otimizar'), { class: 'botao', hidden: true });
+  const cortes = !v ? [el('p', { class: 'vazio' }, 'Nada foi cortado: o check "Só nodes que valem o CP" estava desligado, ou nenhum item pedia TODOS os nodes.')]
+    : !v.cortados.length ? [el('p', { class: 'vazio' }, 'Todos os nodes dos itens em TODOS valem o CP que custam.')]
+    : [tabela(['Node', 'O que dá por dia', 'CP a mais', 'Por que ficou de fora', ''], v.cortados.map(c => [
+      el('strong', {}, c.nome), c.itens.map(i => `${i.nome}: ${nf(i.por_dia)}`).join(', '), { n: nf(c.cp) },
+      c.motivo + (c.usado && !c.forcado ? ' Entrou mesmo assim, só pela prata.' : ''),
+      caixa('forcar', 'Quero mesmo assim', p.viavel.forcados.includes(c.node), sim => {
+        p.viavel.forcados = p.viavel.forcados.filter(n => n !== c.node);
+        if (sim) p.viavel.forcados.push(c.node);
+        recalcular.hidden = false;
+        mudou();
+      })])), recalcular];
+  const semNode = v ? v.itens.filter(i => !i.mantidos).map(i => i.nome) : [];
+  return [el('div', { class: 'resultado' },
+    el('dl', { class: 'fatos' }, ...fatos.map(([k, x]) => el('div', {}, el('dt', {}, k), el('dd', {}, x)))),
+    el('div', { class: 'acoes' },
+      acao('Ver no Workerman', () => carregarImperio(J.nome), { class: 'cheio' }),
+      acao('Criar guia de missões', () => criarGuia(J.nome)),
+      el('a', { class: 'botao', href: '/relatorio/' + encodeURIComponent(J.nome), target: '_blank', rel: 'noopener' }, 'Abrir relatório'),
+      acao('Abrir a pasta', () => api('jornada-pasta', { nome: J.nome }))),
+    el('h2', {}, 'Metas'),
+    r.metas.length ? tabela(['Material', 'Pedido por dia', 'Produz por dia', 'Meta'], r.metas.map(g => [el('span', {}, g.nome, g.escasso ? el('small', { class: 'dica' }, ' falta no mercado, tem prioridade') : null), { n: nf(g.pedido) }, { n: nf(g.produz) },
+      el('span', { class: g.ok ? 'ganho' : 'perda' }, g.ok ? 'Atingida' : 'Faltou CP')]))
+      : el('p', { class: 'vazio' }, 'Sem metas: todo o CP foi para prata.'),
+    el('h2', {}, 'Nodes que ficaram de fora'),
+    semNode.length ? el('p', {}, el('strong', {}, `Nenhum node vale a pena para: ${semNode.join(', ')}.`), ' Compre no mercado ou veja se dá para plantar em ', el('a', { href: '#cercas' }, 'Cercas'), '.') : null,
+    ...cortes)];
+}
+
+const DESENHO = { Mochila: mochila, Ritmo: ritmo, Caravana: caravana, 'Império': imperio, Otimizar: otimizar, Resultado: resultado };

@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questline do Império</title>
+<style>
+@font-face{font-family:"Marcellus SC";src:url(/app/fonts/MarcellusSC-Regular.ttf) format("truetype");font-display:block}
+@font-face{font-family:"Jost";font-weight:400;src:url(/app/fonts/Jost-Regular.ttf) format("truetype");font-display:block}
+@font-face{font-family:"Jost";font-weight:600;src:url(/app/fonts/Jost-Bold.ttf) format("truetype");font-display:block}
+:root{
+  --ink:#0c0b09;--panel:#15130f;--raised:#1d1a15;--raised-hi:#27231b;--line:#3a3226;
+  --gold:#b8964f;--gold-hi:#dcc07e;--gold-lo:#6e5a30;--gold-deep:#4a3c20;
+  --ivory:#ece3cf;--taupe:#a2967e;--dim:#6f6656;--gain:#8fb39a;--amber:#d2a54a;--loss:#c8644e;
+  --display:"Marcellus SC",Georgia,serif;--body:"Jost",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{color-scheme:dark;scrollbar-color:var(--gold-lo) var(--ink)}
+body{margin:0;background:var(--ink);color:var(--ivory);font:15px/1.5 var(--body);font-variant-numeric:tabular-nums}
+::selection{background:var(--gold-deep);color:var(--gold-hi)}
+:focus-visible{outline:2px solid var(--gold-hi);outline-offset:2px}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--gold-hi)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* ---------- top band ---------- */
+header.band{position:sticky;top:0;z-index:20;background:var(--panel);border-bottom:1px solid var(--gold-lo)}
+.band-row{display:flex;align-items:center;gap:20px;padding:14px 28px 10px}
+.band-row>div:first-child{min-width:0;flex:1 1 auto}
+.tabs,.tools{flex:none}
+.title{font:26px/1.1 var(--display);color:var(--gold-hi);letter-spacing:.04em;margin:0;white-space:nowrap}
+.subtitle{color:var(--taupe);font-size:13px;margin-top:3px}
+.tabs{display:flex;gap:4px;margin-left:auto}
+.tab{background:transparent;border:1px solid transparent;color:var(--taupe);font:14px var(--display);letter-spacing:.05em;padding:8px 12px;cursor:pointer;white-space:nowrap}
+.tab[aria-selected=true]{color:var(--gold-hi);border-color:var(--gold-lo);background:var(--raised)}
+.tab:hover{color:var(--ivory)}
+.btn{white-space:nowrap;background:transparent;border:1px solid var(--gold-lo);color:var(--ivory);padding:7px 14px;cursor:pointer;font-size:14px}
+.btn:hover{background:var(--raised-hi);border-color:var(--gold)}
+.btn.primary{background:var(--gold);color:var(--ink);border-color:var(--gold-hi);font:15px var(--display);letter-spacing:.06em}
+.btn.primary:hover{background:var(--gold-hi)}
+.btn.small{padding:3px 10px;font-size:13px}
+.tools{display:flex;gap:8px}
+
+/* signature: the gold thread — every chapter a diamond on one straight line */
+.thread{position:relative;display:flex;align-items:center;gap:0;padding:6px 28px 14px;overflow-x:auto}
+.thread::before{content:"";position:absolute;left:28px;right:28px;top:calc(6px + 11px);height:1px;background:var(--gold-lo)}
+.thread .fill{position:absolute;left:28px;top:calc(6px + 10px);height:3px;background:linear-gradient(90deg,var(--gold),var(--gold-hi));transition:width .6s cubic-bezier(.16,1,.3,1)}
+.stop{position:relative;flex:1 0 34px;display:flex;flex-direction:column;align-items:center;background:none;border:0;padding:0;cursor:pointer;color:var(--dim)}
+.stop .dia{width:14px;height:14px;margin:4px 0;transform:rotate(45deg);background:var(--ink);border:1px solid var(--gold-lo)}
+.stop .num{font:11px var(--display);margin-top:5px;letter-spacing:.04em}
+.stop.part .dia{background:var(--gold-deep);border-color:var(--gold)}
+.stop.done .dia{background:var(--gold);border-color:var(--gold-hi)}
+.stop.done .num{color:var(--gold)}
+.stop.current .dia{background:var(--gold-hi);border-color:var(--ivory);box-shadow:0 0 0 4px rgba(220,192,126,.18)}
+.stop.current .num{color:var(--gold-hi)}
+.stop:hover .num{color:var(--ivory)}
+.stop .tip{position:absolute;top:44px;white-space:nowrap;background:var(--raised);border:1px solid var(--gold-lo);color:var(--ivory);font:13px var(--body);padding:4px 8px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:5}
+.stop:hover .tip,.stop:focus-visible .tip{opacity:1}
+
+/* ---------- layout ---------- */
+.view{display:none}
+.view.on{display:block}
+.quest{display:grid;grid-template-columns:310px 1fr;min-height:calc(100vh - 120px)}
+nav.rail{border-right:1px solid var(--line);background:var(--panel);padding:16px 0;position:sticky;top:118px;height:calc(100vh - 118px);overflow-y:auto}
+.terr{font:12px var(--display);color:var(--gold-lo);letter-spacing:.12em;padding:14px 20px 4px}
+.chap{display:grid;grid-template-columns:58px 1fr auto;gap:0 8px;align-items:baseline;width:100%;text-align:left;background:none;border:1px solid transparent;border-width:1px 0;padding:7px 20px 7px 14px;cursor:pointer;color:var(--ivory)}
+.chap:hover{background:var(--raised)}
+.chap[aria-current=true]{background:var(--raised);border-color:var(--gold-lo)}
+.chap .n{font:13px var(--display);color:var(--gold-lo);text-align:right;padding-right:12px}
+.chap[aria-current=true] .n{color:var(--gold-hi)}
+.chap .c{font-size:12px;color:var(--taupe)}
+.chap.done .nm{color:var(--taupe)}
+.chap.done .c{color:var(--gain)}
+main.page{padding:28px 40px 80px;max-width:1120px}
+
+/* plates with stepped gold corners */
+.plate{position:relative;background:var(--panel);border:1px solid var(--gold-lo);padding:22px 24px}
+.plate::before,.plate::after{content:"";position:absolute;width:14px;height:14px;border:2px solid var(--gold);pointer-events:none}
+.plate::before{top:-3px;left:-3px;border-right:0;border-bottom:0}
+.plate::after{bottom:-3px;right:-3px;border-left:0;border-top:0}
+
+.chead{display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:end;margin-bottom:28px}
+.bignum{font:64px/0.9 var(--display);color:var(--gold)}
+.chead h2{font:34px/1.1 var(--display);color:var(--gold-hi);margin:0;letter-spacing:.02em}
+.chead .en{color:var(--taupe);font-size:15px}
+.chead .terrline{color:var(--taupe);font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px}
+.facts{display:flex;gap:28px;margin:0}
+.facts div{display:flex;flex-direction:column}
+.facts dt{font-size:12px;color:var(--taupe);order:2}
+.facts dd{margin:0;font:600 22px var(--body);color:var(--ivory)}
+.facts dd small{font-weight:400;font-size:14px;color:var(--taupe)}
+
+.divider{display:flex;align-items:center;gap:12px;margin:34px 0 16px;color:var(--gold)}
+.divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--gold-lo)}
+.divider h3{margin:0;font:18px var(--display);letter-spacing:.08em;color:var(--gold-hi)}
+
+/* missions */
+.mission{border:1px solid var(--line);background:var(--raised);margin-bottom:10px}
+.mission.next{border-color:var(--gold)}
+.mission.done{background:transparent}
+.mhead{display:grid;grid-template-columns:28px 1fr auto auto 22px;gap:14px;align-items:center;width:100%;padding:12px 16px;background:none;border:0;text-align:left;cursor:pointer}
+.mhead:hover{background:var(--raised-hi)}
+.mstate{width:16px;height:16px;transform:rotate(45deg);border:1px solid var(--gold-lo);justify-self:center}
+.mission.part .mstate{background:var(--gold-deep);border-color:var(--gold)}
+.mission.done .mstate{background:var(--gold);border-color:var(--gold-hi)}
+.mission.next .mstate{border-color:var(--gold-hi);box-shadow:0 0 0 3px rgba(220,192,126,.2)}
+.mtitle{font-weight:600;font-size:16px}
+.mission.done .mtitle{color:var(--taupe)}
+.mtitle .en{font-weight:400;color:var(--taupe);font-size:13px}
+.mlabel{font:12px var(--display);color:var(--gold);letter-spacing:.1em;display:block;margin-bottom:1px}
+.mission.next .mlabel::after{content:" · próxima";color:var(--gold-hi)}
+.mmeta{color:var(--taupe);font-size:13px;text-align:right;white-space:nowrap}
+.mmeta b{color:var(--ivory);font-weight:600}
+.chev{width:10px;height:10px;border-right:1.5px solid var(--gold);border-bottom:1.5px solid var(--gold);transform:rotate(45deg);transition:transform .2s;justify-self:center;margin-top:-4px}
+.mission.open .chev{transform:rotate(225deg);margin-top:4px}
+.mbody{display:none;padding:4px 16px 18px 58px}
+.mission.open .mbody{display:block}
+.steps{list-style:none;margin:0;padding:0;counter-reset:st}
+.steps>li{position:relative;padding:10px 0 10px 0;border-top:1px solid var(--line)}
+.steps>li:first-child{border-top:0}
+.sh{font:14px var(--display);color:var(--gold-hi);letter-spacing:.06em;margin-bottom:6px}
+.check{display:flex;gap:10px;align-items:flex-start;cursor:pointer;padding:3px 0}
+.check input{appearance:none;width:16px;height:16px;margin:3px 0 0;border:1px solid var(--gold-lo);background:var(--ink);flex:none;cursor:pointer;display:grid;place-content:center}
+.check input:checked{background:var(--gold);border-color:var(--gold-hi)}
+.check input:checked::after{content:"";width:5px;height:9px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.check input:checked+span{color:var(--taupe);text-decoration:line-through;text-decoration-color:var(--gold-lo)}
+.check .cp{color:var(--gold);font-weight:600;margin-left:6px;white-space:nowrap}
+.muted{color:var(--taupe)}
+.note{color:var(--taupe);font-size:13px}
+.skills{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.chip{border:1px solid var(--gold-lo);padding:2px 9px;font-size:13px;background:var(--ink)}
+.chip .en{color:var(--taupe)}
+.chip.miss{border-color:var(--loss);color:#e8b3a6}
+.chip.have{border-color:var(--gain)}
+.namebox{display:inline-flex;align-items:center;gap:10px;border:1px solid var(--gold);background:var(--ink);padding:5px 8px 5px 12px;font:600 16px var(--body);color:var(--gold-hi);letter-spacing:.02em}
+.namebox .len{font:400 12px var(--body);color:var(--taupe)}
+.wline{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.wline b{font-weight:600}
+.pill{display:inline-block;font:12px var(--display);letter-spacing:.08em;padding:2px 9px;border:1px solid}
+.pill.ok{color:var(--gain);border-color:var(--gain)}
+.pill.bad{color:var(--loss);border-color:var(--loss)}
+.pill.promo{color:var(--amber);border-color:var(--amber)}
+.pill.none{color:var(--dim);border-color:var(--line)}
+
+table{border-collapse:collapse;width:100%}
+th{font:12px var(--display);letter-spacing:.1em;color:var(--gold);text-align:left;padding:8px 10px;border-bottom:1px solid var(--gold-lo);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+td.num,th.num{text-align:right}
+.houses td{vertical-align:middle}
+.uso{font-size:13px}
+.uso.alo{color:var(--gold-hi)}
+.uso.arm{color:var(--taupe)}
+
+/* panel */
+.pwrap{padding:24px 28px 80px}
+.pbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:16px}
+.pbar select,.pbar input[type=search]{background:var(--ink);border:1px solid var(--gold-lo);padding:6px 10px}
+.counts{display:flex;gap:18px;margin-left:auto;font-size:14px}
+.counts b{font-weight:600;font-size:18px;margin-right:4px}
+.ptable td{font-size:14px}
+.ptable .nodecell .en{color:var(--taupe);font-size:12px}
+.ptable select{background:var(--ink);border:1px solid var(--gold-lo);padding:4px 6px}
+.ptable input.nm{background:var(--ink);border:1px solid var(--gold-lo);padding:4px 8px;width:16ch;color:var(--gold-hi);font-weight:600}
+.ptable input.nm.over{border-color:var(--loss)}
+.sk{display:flex;flex-wrap:wrap;gap:4px;max-width:520px}
+.sk label{display:inline-flex;gap:5px;align-items:center;border:1px solid var(--line);padding:1px 7px;font-size:12px;cursor:pointer;background:var(--ink)}
+.sk label.on{border-color:var(--gain);color:var(--ivory)}
+.sk label.off{color:#e8b3a6;border-color:rgba(200,100,78,.5)}
+.sk input{accent-color:var(--gold)}
+.reg{margin:8px 0 4px}
+.tierpick{display:flex;gap:10px;align-items:center;margin-bottom:8px;font-size:14px}
+.tierpick select{background:var(--ink);border:1px solid var(--gold-lo);padding:4px 8px}
+.reg .sk{max-width:none}
+.reg .sk label{font-size:13px;padding:3px 9px}
+.sk.disabled label{opacity:.45;cursor:not-allowed}
+.sk label .en{color:var(--taupe)}
+.sk.locked{color:var(--dim);font-size:13px}
+.why.warn{color:var(--amber)}
+.why{font-size:12px;color:var(--taupe);margin-top:4px}
+.prod{display:block;font-size:13px;color:var(--taupe);margin-top:1px}
+.prod .en{font-size:12px}
+.sib{font:12px var(--body);color:var(--amber);border:1px solid rgba(210,165,74,.45);padding:0 6px;margin-left:6px;white-space:nowrap}
+.nodecell .sib{margin-left:0;display:inline-block;margin-top:3px}
+.slots{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;border:1px solid var(--line);background:var(--raised);padding:12px 16px;margin:-8px 0 8px;font-size:14px;color:var(--taupe)}
+.slots label{display:flex;gap:10px;align-items:center;color:var(--ivory)}
+.slots input,.ctable input{width:5.5em;background:var(--ink);border:1px solid var(--gold-lo);padding:4px 8px;color:var(--ivory)}
+.slots b{color:var(--ivory)}
+.slots .stxt{flex-basis:100%;margin:0;font-weight:600}
+.slots.over{border-color:var(--loss)}.slots.over .stxt{color:var(--loss)}
+.slots.under{border-color:var(--amber)}.slots.under .stxt{color:var(--amber)}
+.slots.ok{border-color:var(--gain)}.slots.ok .stxt{color:var(--gain)}
+.ctable td{vertical-align:middle}
+.arm{border:1px solid var(--line);background:var(--panel);padding:14px 18px;margin-bottom:12px}
+.arm.chg{border-color:var(--amber)}
+.armh{display:flex;align-items:baseline;gap:16px;margin-bottom:6px;color:var(--taupe);font-size:14px}
+.armh h3{margin:0;font:18px var(--display);color:var(--gold-hi);letter-spacing:.04em}
+.armh b{color:var(--ivory)}
+.arm td{font-size:14px}
+.empty{padding:40px;text-align:center;color:var(--taupe)}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--raised);border:1px solid var(--gold);padding:10px 18px;transition:all .3s cubic-bezier(.16,1,.3,1);z-index:50}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.overview{display:grid;grid-template-columns:repeat(4,auto);gap:4px 36px;justify-content:start}
+@media (max-width:900px){.quest{grid-template-columns:1fr}nav.rail{position:static;height:auto;max-height:240px}main.page{padding:20px}.band-row{flex-wrap:wrap}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="band-row">
+    <div>
+      <h1 class="title">Questline do Império</h1>
+      <div class="subtitle" id="sub"></div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-q" aria-selected="true" aria-controls="v-q">Questline</button>
+      <button class="tab" role="tab" id="tab-p" aria-selected="false" aria-controls="v-p">Painel de Workers</button>
+      <button class="tab" role="tab" id="tab-c" aria-selected="false" aria-controls="v-c">Limites por cidade</button>
+      <button class="tab" role="tab" id="tab-a" aria-selected="false" aria-controls="v-a">Armazéns</button>
+    </div>
+    <div class="tools">
+      <button class="btn primary" id="go-next">Próxima missão</button>
+      <button class="btn" id="exp" title="Baixa um arquivo com todo o seu progresso e o painel">Exportar progresso</button>
+      <button class="btn" id="imp">Importar</button>
+      <input type="file" id="impf" accept=".json" hidden>
+    </div>
+  </div>
+  <div class="thread" id="thread" aria-label="Capítulos"><div class="fill" id="fill"></div></div>
+</header>
+
+<section class="view on" id="v-q" role="tabpanel" aria-labelledby="tab-q">
+  <div class="quest">
+    <nav class="rail" id="rail" aria-label="Capítulos"></nav>
+    <main class="page" id="page"></main>
+  </div>
+</section>
+
+<section class="view" id="v-p" role="tabpanel" aria-labelledby="tab-p">
+  <div class="pwrap">
+    <div class="pbar">
+      <label>Status
+        <select id="f-status">
+          <option value="">Todos</option>
+          <option value="bad">Errados (todos)</option>
+          <option value="promo">Promover para Artesão</option>
+          <option value="skills">Skills erradas</option>
+          <option value="ok">Perfeitos</option>
+          <option value="none">Sem registro</option>
+        </select>
+      </label>
+      <label>Cidade <select id="f-town"><option value="">Todas</option></select></label>
+      <input type="search" id="f-q" placeholder="Buscar node ou nome" aria-label="Buscar node ou nome">
+      <div class="counts" id="counts"></div>
+    </div>
+    <table class="ptable">
+      <thead><tr><th>Cidade</th><th>Node</th><th>Worker ideal</th><th>Nome no jogo</th><th>Tier</th><th>Skills ideais (marque as que ele tem)</th><th>Status</th></tr></thead>
+      <tbody id="ptbody"></tbody>
+    </table>
+    <div class="empty" id="pempty" hidden>Nenhum node com esse filtro.</div>
+  </div>
+</section>
+<section class="view" id="v-c" role="tabpanel" aria-labelledby="tab-c">
+  <div class="pwrap">
+    <div class="pbar"><p class="note" style="margin:0;max-width:70ch">O máximo de workers de cada cidade é o que o plano usa. Informe quantas vagas de alojamento você tem hoje: vagas sobrando são casas gastando CP que o plano não conta.</p><div class="counts" id="ccounts"></div></div>
+    <table class="ctable"><thead><tr><th></th><th>Cidade</th><th class="num">Máx. de workers</th><th class="num">Vagas no plano</th><th class="num">Alojamentos a comprar</th><th>Vagas que tenho</th><th>Situação</th></tr></thead><tbody id="ctbody"></tbody></table>
+  </div>
+</section>
+<section class="view" id="v-a" role="tabpanel" aria-labelledby="tab-a">
+  <div class="pwrap">
+    <div class="pbar"><p class="note" style="margin:0;max-width:75ch">O que chega em cada armazém, com as suas mudanças aplicadas. Use para centralizar itens: mude o armazém na missão do node e veja aqui como fica. Cada item diferente ocupa um slot.</p>
+      <label style="margin-left:auto">Mostrar <select id="f-arm"><option value="">Todos os armazéns</option><option value="chg">Só os que mudaram</option></select></label></div>
+    <div id="armlist"></div>
+  </div>
+</section>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const DATA = __DATA__;
+const KEY = 'questline-imperio-v1';
+const TIERS = ['', 'Iniciante', 'Treinado', 'Profissional', 'Artesão', 'Mestre'];
+let S = load();
+function load(){ try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.v===1) return s }catch(e){} return {v:1, done:{}, open:{}, panel:{}, chapter:null} }
+function save(){ localStorage.setItem(KEY, JSON.stringify(S)) }
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = (n, d=1) => Number(n).toLocaleString('pt-BR', {maximumFractionDigits:d, minimumFractionDigits:d});
+const both = (pt, en) => (en && en !== pt) ? `${esc(pt)} <span class="en">(${esc(en)})</span>` : esc(pt);
+
+const chapters = DATA.chapters;
+const townPt = tk => (DATA.towns.find(t => t.tk == tk) || {}).pt || String(tk);
+const storageOf = m => (S.storage && S.storage[m.id] != null) ? Number(S.storage[m.id]) : m.storageTk;
+const sib = m => m.siblings > 1 ? ` <span class="sib">node ${m.sibIndex} de ${m.siblings} nesta área · worker e skills próprios</span>` : '';
+const missionsById = {};
+chapters.forEach(c => c.missions.forEach(m => { m.tk = c.tk; m.town = c.pt; missionsById[m.id] = m }));
+
+/* ---------- step keys & progress ---------- */
+const prepKeys = c => c.houses.map(h => 'h' + h.hk);
+const missionKeys = m => [...m.invest.map(n => 'n' + n.nk), 'w' + m.id, 's' + m.id];
+const isDone = k => !!S.done[k];
+function keysDone(keys){ return keys.length === 0 ? 1 : keys.filter(isDone).length / keys.length }
+function chapterUnits(c){ const u = []; if (c.houses.length) u.push({kind:'prep', keys: prepKeys(c)}); c.missions.forEach(m => u.push({kind:'m', m, keys: missionKeys(m)})); return u }
+function chapterProgress(c){ const u = chapterUnits(c); const d = u.filter(x => keysDone(x.keys) === 1).length; return {d, t: u.length, any: u.some(x => keysDone(x.keys) > 0)} }
+function nextUnit(){
+  for (const c of chapters) for (const [i, u] of chapterUnits(c).entries()) if (keysDone(u.keys) < 1) return {c, u, id: u.kind === 'prep' ? 'prep-' + c.tk : 'm-' + u.m.id};
+  return null;
+}
+
+/* ---------- panel status ---------- */
+function panelOf(id){ return S.panel[id] || (S.panel[id] = {tier:'', skills:{}, name:null, updated:null}) }
+function status(m){
+  const p = S.panel[m.id];
+  if (!p || !p.tier) return {k:'none', label:'Sem registro'};
+  const ti = TIERS.indexOf(p.tier);
+  if (ti < 4) return {k:'promo', label:'Promover para Artesão', why: `Está como ${p.tier}. Promova antes de conferir as skills.`};
+  const miss = m.skills.filter(s => !p.skills[s]);
+  if (miss.length) return {k:'skills', label:'Skills erradas', why: 'Faltam: ' + miss.map(s => DATA.skills[s]?.pt || s).join(', '), miss};
+  return {k:'ok', label:'Perfeito'};
+}
+const pillCls = k => ({ok:'ok', promo:'promo', skills:'bad', none:'none'}[k]);
+
+/* ---------- header ---------- */
+function renderHeader(){
+  const t = DATA.totals;
+  let cpDone = 0;
+  chapters.forEach(c => { c.houses.forEach(h => { if (isDone('h'+h.hk)) cpDone += h.cp||0 }); c.missions.forEach(m => m.invest.forEach(n => { if (isDone('n'+n.nk)) cpDone += n.cp })) });
+  const all = chapters.flatMap(chapterUnits); const done = all.filter(u => keysDone(u.keys) === 1).length;
+  $('#sub').textContent = `${t.workers} workers em ${t.chapters} cidades · ${done} de ${all.length} missões · ${cpDone} de ${t.cpNodes + t.cpHouses} CP investidos · plano rende ${fmt(t.profit)} M/dia`;
+  const th = $('#thread'); th.querySelectorAll('.stop').forEach(e => e.remove());
+  const nx = nextUnit();
+  let lastDone = -1;
+  chapters.forEach((c, i) => {
+    const p = chapterProgress(c);
+    const b = document.createElement('button');
+    b.className = 'stop' + (p.d === p.t ? ' done' : p.any ? ' part' : '') + (nx && nx.c === c ? ' current' : '');
+    if (p.d === p.t) lastDone = i;
+    b.innerHTML = `<span class="dia"></span><span class="num">${c.numeral}</span><span class="tip">${esc(c.pt)} · ${p.d}/${p.t}</span>`;
+    b.setAttribute('aria-label', `Capítulo ${c.numeral}, ${c.pt}, ${p.d} de ${p.t} missões`);
+    b.onclick = () => { showTab('q'); openChapter(c.tk) };
+    th.appendChild(b);
+  });
+  const stops = th.querySelectorAll('.stop'); const fill = $('#fill');
+  if (lastDone >= 0 && stops[lastDone]) { const r = stops[lastDone]; fill.style.width = (r.offsetLeft + r.offsetWidth/2 - 28) + 'px' } else fill.style.width = '0';
+}
+
+/* ---------- rail ---------- */
+function renderRail(){
+  const r = $('#rail'); let html = '', terr = null;
+  chapters.forEach(c => {
+    if (c.territory !== terr) { terr = c.territory; html += `<div class="terr">${esc(terr || 'Outros')}</div>` }
+    const p = chapterProgress(c);
+    html += `<button class="chap${p.d===p.t?' done':''}" data-tk="${c.tk}" aria-current="${S.chapter==c.tk}"><span class="n">${c.numeral}</span><span class="nm">${esc(c.pt)}</span><span class="c">${p.d}/${p.t}</span></button>`;
+  });
+  r.innerHTML = html;
+  r.querySelectorAll('.chap').forEach(b => b.onclick = () => openChapter(+b.dataset.tk));
+}
+
+/* ---------- chapter page ---------- */
+function openChapter(tk, focusId){
+  S.chapter = tk; save();
+  renderRail(); renderPage(focusId);
+  if (!focusId) window.scrollTo({top:0});
+}
+function renderPage(focusId){
+  const c = chapters.find(x => x.tk == S.chapter) || chapters[0]; S.chapter = c.tk;
+  const nx = nextUnit();
+  const lodging = c.lodgingHouses ?? 0;
+  const cpN = c.missions.reduce((a, m) => a + m.cp, 0);
+  let h = `<div class="chead"><div class="bignum">${c.numeral}</div><div>
+    <div class="terrline">${esc(c.territory)}</div>
+    <h2>${esc(c.pt)} ${c.en && c.en!==c.pt ? `<span class="en">(${esc(c.en)})</span>`:''}</h2></div>
+    <dl class="facts">
+      <div><dt>máximo de workers</dt><dd>${c.workers}</dd></div>
+      <div><dt>alojamentos a comprar</dt><dd>${c.lodgingWanted}</dd></div>
+      <div><dt>CP em casas</dt><dd>${c.cpHouses}</dd></div>
+      <div><dt>CP em nodes</dt><dd>${cpN}</dd></div>
+    </dl></div>${slotsBox(c)}`;
+
+  // prep mission
+  if (c.houses.length){
+    const keys = prepKeys(c), f = keysDone(keys), id = 'prep-' + c.tk;
+    const open = S.open[id] ?? (nx && nx.id === id);
+    const lodg = c.houses.filter(x => x.uso === 'Alojamento'), stor = c.houses.filter(x => x.uso === 'Armazém');
+    const vagas = lodg.reduce((a, x) => a + (x.vagas||0), 0);
+    h += `<div class="divider"><h3>Missão de abertura</h3></div>`;
+    h += `<article class="mission${f===1?' done':f>0?' part':''}${nx&&nx.id===id?' next':''}${open?' open':''}" id="${id}">
+      <button class="mhead" data-id="${id}" aria-expanded="${!!open}"><span class="mstate"></span>
+        <span><span class="mlabel">Preparar a cidade</span><span class="mtitle">Comprar ${c.houses.length} casa${c.houses.length>1?'s':''} em ${esc(c.pt)}</span></span>
+        <span class="mmeta"><b>${lodg.length}</b> alojamento · <b>${stor.length}</b> armazém</span>
+        <span class="mmeta"><b>${c.cpHouses}</b> CP</span><span class="chev"></span></button>
+      <div class="mbody">
+        <p class="note">Compre na ordem da lista: casas com requisito exigem a anterior. ${c.workers ? `Os ${c.workers} workers de ${esc(c.pt)} cabem em ${vagas} vagas das casas + ${c.p2w} de pérola + 1 vaga grátis da cidade.` : 'Esta cidade não tem workers próprios: as casas aqui são armazém para workers de outras cidades.'}
+        ${c.storesFor.length ? ` Recebe a produção de: ${c.storesFor.map(esc).join(', ')}.` : ''}</p>
+        <table class="houses"><thead><tr><th></th><th>Casa</th><th>Usar como</th><th class="num">Vagas</th><th class="num">CP</th><th>Requisito</th></tr></thead><tbody>
+        ${c.houses.map(x => `<tr><td><label class="check"><input type="checkbox" data-k="h${x.hk}" ${isDone('h'+x.hk)?'checked':''} aria-label="Comprei ${esc(x.pt)}"></label></td>
+          <td>${both(x.pt, x.en)}</td><td class="uso ${x.uso==='Alojamento'?'alo':'arm'}">${x.uso}</td>
+          <td class="num">${x.vagas ?? ''}</td><td class="num">${x.cp ?? ''}</td><td class="muted">${x.needPt ? esc(x.needPt) : '—'}</td></tr>`).join('')}
+        </tbody></table>
+      </div></article>`;
+  }
+
+  if (c.missions.length) h += `<div class="divider"><h3>Missões de node</h3></div>`;
+  c.missions.forEach((m, i) => {
+    const keys = missionKeys(m), f = keysDone(keys), id = 'm-' + m.id;
+    const open = S.open[id] ?? (nx && nx.id === id);
+    const st = status(m), p = S.panel[m.id];
+    const name = (p && p.name) || m.name;
+    h += `<article class="mission${f===1?' done':f>0?' part':''}${nx&&nx.id===id?' next':''}${open?' open':''}" id="${id}">
+      <button class="mhead" data-id="${id}" aria-expanded="${!!open}"><span class="mstate"></span>
+        <span><span class="mlabel">Missão ${i+1}</span><span class="mtitle">${esc(m.parentPt)} · ${esc(m.activity)} <span class="en">(${esc(m.parentEn)} · ${esc(m.pzEn)})</span></span>
+          <span class="prod">Produz ${both(m.productPt, m.productEn)}${sib(m)}</span></span>
+        <span class="mmeta">${esc(m.race)} · <b>${fmt(m.income,2)}</b> M/dia</span>
+        <span class="mmeta"><b>${m.cp}</b> CP</span><span class="chev"></span></button>
+      <div class="mbody"><ol class="steps">
+        <li><div class="sh">Investir nos nodes</div>
+          ${m.invest.length ? m.invest.map(n => `<label class="check"><input type="checkbox" data-k="n${n.nk}" ${isDone('n'+n.nk)?'checked':''}><span>${both(n.pt, n.en)}<span class="cp">${n.cp} CP</span></span></label>`).join('')
+            : `<p class="note">Nenhum node novo: o caminho até ${esc(m.parentPt)} já foi aberto numa missão anterior.</p>`}
+        </li>
+        <li><div class="sh">Designar o worker</div>
+          <div class="wline"><span>Ideal: <b>${esc(m.charPt)}</b> <span class="muted">(${esc(m.charEn)})</span></span>
+            <span class="pill ${pillCls(st.k)}" title="${esc(st.why||'')}">${st.label}</span></div>
+          <div class="reg">
+            <label class="tierpick">Tier do worker que está aqui <select data-tier="${m.id}" aria-label="Tier do worker em ${esc(m.parentPt)}">${TIERS.map(t => `<option value="${t}" ${t===(p?.tier||'')?'selected':''}>${t||'— escolha —'}</option>`).join('')}</select></label>
+            ${(() => { const ok = p && TIERS.indexOf(p.tier) >= 4; return `<div class="sk${ok?'':' disabled'}" role="group" aria-label="Skills ideais">${m.skills.map(s => { const sk = DATA.skills[s]||{}; const on = ok && !!p.skills[s]; return `<label class="${ok ? (on?'on':'off') : ''}" title="${esc(sk.en||'')} · ${esc(sk.fx||'')}"><input type="checkbox" data-sk="${s}" data-id="${m.id}" ${on?'checked':''} ${ok?'':'disabled'}>${esc(sk.pt||s)} <span class="en">(${esc(sk.en||'')})</span></label>` }).join('')}</div>
+            <p class="why">${!p || !p.tier ? 'Escolha o tier para registrar o worker. As skills só contam a partir de Artesão.' : ok ? 'Marque as skills ideais que ele já tem.' : `Como ${esc(p.tier)}, as skills não importam: promova para Artesão e depois marque as skills.`}</p>` })()}
+          </div>
+          <div style="margin-top:10px" class="wline"><span class="namebox">${esc(name)} <span class="len">${name.length}/16</span></span>
+            <button class="btn small" data-copy="${esc(name)}">Copiar nome</button></div>
+          <label class="check" style="margin-top:8px"><input type="checkbox" data-k="w${m.id}" ${isDone('w'+m.id)?'checked':''}><span>Worker contratado ou escolhido em ${esc(c.pt)} e renomeado</span></label>
+        </li>
+        <li><div class="sh">Enviar ao trabalho</div>
+          ${(() => { const st = storageOf(m), changed = st != m.storageTk; return `<label class="tierpick">Armazém de entrega <select data-store="${m.id}" aria-label="Armazém de entrega de ${esc(m.parentPt)}">${DATA.towns.map(t => `<option value="${t.tk}" ${t.tk==st?'selected':''}>${esc(t.pt)}${t.tk==m.storageTk?' (plano)':''}${t.tk==c.tk?' · cidade do worker':''}</option>`).join('')}</select>
+            ${changed ? `<button class="btn small" data-restore="${m.id}">Voltar ao plano (${esc(m.storagePt)})</button>` : ''}</label>
+            ${changed ? `<p class="why warn">Você mudou o armazém do plano (${esc(m.storagePt)}) para ${esc(townPt(st))}. As casas de armazém do guia foram calculadas para o plano: confira se ${esc(townPt(st))} tem espaço para ${esc(m.productPt)}.</p>` : ''}
+          <label class="check"><input type="checkbox" data-k="s${m.id}" ${isDone('s'+m.id)?'checked':''}><span>Worker enviado para trabalhar em <b>${esc(m.parentPt)}</b> (${esc(m.pzPt)}), entregando em <b>${esc(townPt(st))}</b>${st!=c.tk?` <span class="muted">(fora de ${esc(c.pt)})</span>`:''}</span></label>` })()}
+        </li>
+      </ol></div></article>`;
+  });
+  $('#page').innerHTML = h;
+  $('#page').querySelectorAll('.mhead').forEach(b => b.onclick = () => {
+    const art = b.closest('.mission'); const o = !art.classList.contains('open');
+    art.classList.toggle('open', o); b.setAttribute('aria-expanded', o); S.open[b.dataset.id] = o; save();
+  });
+  $('#page').querySelectorAll('input[data-k]').forEach(i => i.onchange = () => { S.done[i.dataset.k] = i.checked; if(!i.checked) delete S.done[i.dataset.k]; save(); refresh(i.closest('.mission').id) });
+  bindSlots($('#page'));
+  $('#page').querySelectorAll('select[data-store]').forEach(el => el.onchange = () => { S.storage = S.storage || {}; const m = missionsById[el.dataset.store]; if (Number(el.value) === m.storageTk) delete S.storage[m.id]; else S.storage[m.id] = Number(el.value); save(); refresh() });
+  $('#page').querySelectorAll('[data-restore]').forEach(el => el.onclick = () => { delete S.storage[el.dataset.restore]; save(); refresh() });
+  $('#page').querySelectorAll('select[data-tier]').forEach(el => el.onchange = () => { const q = panelOf(el.dataset.tier); q.tier = el.value; q.updated = Date.now(); save(); refresh() });
+  $('#page').querySelectorAll('input[data-sk]').forEach(el => el.onchange = () => { const q = panelOf(el.dataset.id); q.skills[el.dataset.sk] = el.checked; q.updated = Date.now(); save(); refresh() });
+  $('#page').querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(b.dataset.copy));
+  if (focusId){ const el = document.getElementById(focusId); if (el){ el.scrollIntoView({block:'center'}) } }
+}
+function refresh(keepId){
+  const y = window.scrollY; renderHeader(); renderRail(); renderPage(); window.scrollTo({top:y});
+}
+
+/* ---------- city limits ---------- */
+function slotsInfo(c){
+  const have = S.slots?.[c.tk];
+  if (have == null || have === '') return {k:'none'};
+  const n = Number(have);
+  if (n > c.slotsPlan) return {k:'over', n, txt:`Você tem ${n} vagas e o plano usa ${c.slotsPlan} (${c.workers} workers). Sobram ${n - c.slotsPlan}: venda ou devolva casas de alojamento que não estão na lista para recuperar CP.`};
+  if (n < c.slotsPlan) return {k:'under', n, txt:`Você tem ${n} vagas e o plano precisa de ${c.slotsPlan}. Faltam ${c.slotsPlan - n}: siga a missão de abertura.`};
+  return {k:'ok', n, txt:`Vagas certas: ${n}, exatamente o que o plano usa.`};
+}
+function slotsBox(c){
+  const i = slotsInfo(c);
+  return `<div class="slots ${i.k}"><label>Vagas de alojamento que tenho hoje em ${esc(c.pt)}
+    <input type="number" min="0" max="99" inputmode="numeric" data-slots="${c.tk}" value="${S.slots?.[c.tk] ?? ''}"></label>
+    <span>O plano usa <b>${c.slotsPlan}</b> vagas: ${c.lodgingHouses ?? 0} das casas + ${c.p2w} de pérola + 1 grátis da cidade. ${c.slotsPlan > c.workers ? `As casas dão ${c.slotsPlan - c.workers} a mais que os ${c.workers} workers porque não existe combinação menor.` : ''}</span>
+    ${i.txt ? `<p class="stxt">${esc(i.txt)}</p>` : ''}</div>`;
+}
+function bindSlots(root){
+  root.querySelectorAll('input[data-slots]').forEach(i => i.onchange = () => { S.slots = S.slots || {}; if (i.value === '') delete S.slots[i.dataset.slots]; else S.slots[i.dataset.slots] = Math.max(0, parseInt(i.value)||0); save(); if ($('#v-c').classList.contains('on')) renderCities(); else refresh() });
+}
+function renderCities(){
+  let over = 0, under = 0, ok = 0;
+  const rows = chapters.map(c => { const i = slotsInfo(c); if (i.k==='over') over++; if (i.k==='under') under++; if (i.k==='ok') ok++;
+    return `<tr><td class="muted">${c.numeral}</td><td>${both(c.pt, c.en)}</td><td class="num"><b>${c.workers}</b></td><td class="num">${c.slotsPlan}</td><td class="num">${c.lodgingWanted}</td>
+      <td><input type="number" min="0" max="99" data-slots="${c.tk}" value="${S.slots?.[c.tk] ?? ''}" aria-label="Vagas que tenho em ${esc(c.pt)}"></td>
+      <td>${i.k==='none' ? '<span class="pill none">Não informado</span>' : i.k==='over' ? `<span class="pill bad">Sobram ${i.n - c.slotsPlan}</span>` : i.k==='under' ? `<span class="pill promo">Faltam ${c.slotsPlan - i.n}</span>` : '<span class="pill ok">Certo</span>'}</td></tr>` }).join('');
+  $('#ccounts').innerHTML = `<span style="color:var(--loss)"><b>${over}</b>com vagas sobrando</span><span style="color:var(--amber)"><b>${under}</b>com vagas faltando</span><span style="color:var(--gain)"><b>${ok}</b>certas</span>`;
+  $('#ctbody').innerHTML = rows; bindSlots($('#ctbody'));
+}
+
+/* ---------- storages ---------- */
+function renderStorages(){
+  const only = $('#f-arm').value;
+  const by = {};
+  chapters.forEach(c => c.missions.forEach(m => {
+    const st = storageOf(m); (by[st] = by[st] || {now: [], plan: new Set()}).now.push({m, c});
+    const pb = (by[m.storageTk] = by[m.storageTk] || {now: [], plan: new Set(), moved: 0}); pb.plan.add(m.productPt); if (st != m.storageTk) pb.moved = (pb.moved||0) + 1;
+  }));
+  let html = '';
+  DATA.towns.forEach(t => {
+    const b = by[t.tk]; if (!b) return;
+    const items = {}; b.now.forEach(({m, c}) => { (items[m.productPt] = items[m.productPt] || []).push({m, c}) });
+    const nowN = Object.keys(items).length, planN = b.plan.size;
+    const changed = (b.moved||0) > 0 || b.now.some(({m}) => storageOf(m) != m.storageTk) || nowN !== planN || [...b.plan].some(x => !(x in items));
+    if (only === 'chg' && !changed) return;
+    html += `<div class="arm${changed?' chg':''}"><div class="armh"><h3>${both(t.pt, t.en)}</h3><span><b>${nowN}</b> itens diferentes${nowN!==planN?` <span class="muted">(plano: ${planN})</span>`:''} · ${b.now.length} workers entregando${b.moved ? ` · <span style="color:var(--amber)">${b.moved} do plano saíram daqui</span>` : ''}</span></div>
+      <table><tbody>${Object.entries(items).sort().map(([it, ws]) => `<tr><td style="width:30%"><b>${esc(it)}</b>${b.plan.has(it)?'':' <span class="sib">novo aqui</span>'}</td><td>${ws.map(({m, c}) => `${esc(m.parentPt)} <span class="muted">(${esc(c.pt)}${storageOf(m)!=m.storageTk?', mudado':''})</span>`).join(' · ')}</td></tr>`).join('')}</tbody></table></div>`;
+  });
+  $('#armlist').innerHTML = html || '<div class="empty">Nenhum armazém mudou em relação ao plano.</div>';
+}
+
+/* ---------- panel ---------- */
+function renderPanelFilters(){
+  const sel = $('#f-town');
+  chapters.filter(c => c.missions.length).forEach(c => { const o = document.createElement('option'); o.value = c.tk; o.textContent = `${c.numeral} · ${c.pt}`; sel.appendChild(o) });
+}
+function renderPanel(){
+  const fs = $('#f-status').value, ft = $('#f-town').value, q = $('#f-q').value.trim().toLowerCase();
+  const rows = []; const cnt = {ok:0, promo:0, skills:0, none:0};
+  chapters.forEach(c => c.missions.forEach(m => {
+    const st = status(m); cnt[st.k]++;
+    if (fs && !(fs === st.k || (fs === 'bad' && (st.k === 'promo' || st.k === 'skills')))) return;
+    if (ft && ft != c.tk) return;
+    const p = S.panel[m.id]; const name = (p && p.name) || m.name;
+    if (q && !(`${m.parentPt} ${m.parentEn} ${m.pzPt} ${m.pzEn} ${name}`.toLowerCase().includes(q))) return;
+    rows.push({c, m, st, p, name});
+  }));
+  $('#counts').innerHTML = `<span style="color:var(--gain)"><b>${cnt.ok}</b>perfeitos</span><span style="color:var(--amber)"><b>${cnt.promo}</b>a promover</span><span style="color:var(--loss)"><b>${cnt.skills}</b>skills erradas</span><span class="muted"><b>${cnt.none}</b>sem registro</span>`;
+  $('#pempty').hidden = rows.length > 0;
+  $('#ptbody').innerHTML = rows.map(({c, m, st, p, name}) => {
+    const tier = p?.tier || ''; const ti = TIERS.indexOf(tier);
+    const sk = ti >= 4 ? `<div class="sk">${m.skills.map(s => { const on = !!p.skills[s]; const d = DATA.skills[s]||{}; return `<label class="${on?'on':'off'}" title="${esc(d.en)} · ${esc(d.fx)}"><input type="checkbox" data-sk="${s}" data-id="${m.id}" ${on?'checked':''}>${esc(d.pt||s)}</label>` }).join('')}</div>`
+      : `<div class="sk locked">${ti > 0 ? 'Promova para Artesão para conferir as skills.' : 'Escolha o tier primeiro.'}</div>`;
+    return `<tr>
+      <td>${esc(c.pt)}</td>
+      <td class="nodecell">${esc(m.parentPt)} · ${esc(m.activity)}<br><span class="prod">Produz ${esc(m.productPt)}</span>${m.siblings > 1 ? `<br><span class="sib">node ${m.sibIndex} de ${m.siblings} nesta área</span>` : ''}<br><span class="en">${esc(m.parentEn)} · ${esc(m.pzEn)}</span></td>
+      <td>${esc(m.race)}</td>
+      <td><input class="nm${name.length>16?' over':''}" maxlength="16" value="${esc(name)}" data-name="${m.id}" aria-label="Nome do worker em ${esc(m.parentPt)}"> <button class="btn small" data-copy="${esc(name)}">Copiar</button></td>
+      <td><select data-tier="${m.id}" aria-label="Tier do worker em ${esc(m.parentPt)}">${TIERS.map(t => `<option value="${t}" ${t===tier?'selected':''}>${t||'—'}</option>`).join('')}</select></td>
+      <td>${sk}</td>
+      <td><span class="pill ${pillCls(st.k)}">${st.label}</span>${st.why ? `<div class="why">${esc(st.why)}</div>` : ''}${p?.updated ? `<div class="why">Atualizado em ${new Date(p.updated).toLocaleDateString('pt-BR')}</div>` : ''}</td>
+    </tr>`;
+  }).join('');
+  const tb = $('#ptbody');
+  tb.querySelectorAll('select[data-tier]').forEach(s => s.onchange = () => { const p = panelOf(s.dataset.tier); p.tier = s.value; p.updated = Date.now(); save(); renderPanel() });
+  tb.querySelectorAll('input[data-sk]').forEach(i => i.onchange = () => { const p = panelOf(i.dataset.id); p.skills[i.dataset.sk] = i.checked; p.updated = Date.now(); save(); renderPanel() });
+  tb.querySelectorAll('input[data-name]').forEach(i => i.onchange = () => { const p = panelOf(i.dataset.name); const v = i.value.trim().slice(0,16); p.name = v && v !== missionsById[i.dataset.name].name ? v : null; p.updated = Date.now(); save(); renderPanel() });
+  tb.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy(b.closest('tr').querySelector('input.nm').value));
+}
+
+/* ---------- misc ---------- */
+function copy(t){ navigator.clipboard?.writeText(t).then(() => toast(`Copiado: ${t}`), () => toast('Não consegui copiar; selecione o nome manualmente')) }
+let tt; function toast(t){ const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 1800) }
+function showTab(w){
+  ['q','p','c','a'].forEach(x => { $('#tab-'+x).setAttribute('aria-selected', x===w); $('#v-'+x).classList.toggle('on', x===w) });
+  if (w === 'p') renderPanel(); else if (w === 'c') renderCities(); else if (w === 'a') renderStorages(); else renderPage();
+}
+$('#tab-q').onclick = () => showTab('q');
+$('#tab-p').onclick = () => showTab('p');
+$('#tab-c').onclick = () => showTab('c');
+$('#tab-a').onclick = () => showTab('a');
+$('#f-arm').onchange = renderStorages;
+$('#go-next').onclick = () => { const n = nextUnit(); if (!n) return toast('Império completo. Todas as missões concluídas.'); showTab('q'); S.open[n.id] = true; openChapter(n.c.tk, n.id) };
+['#f-status', '#f-town'].forEach(s => $(s).onchange = renderPanel);
+$('#f-q').oninput = renderPanel;
+$('#exp').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], {type:'application/json'})); a.download = `questline_progresso_${new Date().toISOString().slice(0,10)}.json`; a.click(); toast('Progresso exportado') };
+$('#imp').onclick = () => $('#impf').click();
+$('#impf').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { const s = JSON.parse(t); if (s.v !== 1) throw 0; S = s; save(); renderHeader(); renderRail(); showTab('q'); toast('Progresso importado') } catch(err){ toast('Arquivo inválido: use um arquivo exportado por este guia') } }) };
+
+renderHeader(); renderPanelFilters();
+if (S.chapter == null){ const n = nextUnit(); S.chapter = n ? n.c.tk : chapters[0].tk }
+renderRail(); renderPage();
+window.addEventListener('resize', renderHeader);
+</script>
+</body>
+</html>

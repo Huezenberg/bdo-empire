@@ -1,8 +1,8 @@
 # wizard_data.py
-"""Data helpers for the goals wizard: Portuguese item names, icons and categories.
+"""The game's items for the journeys: Portuguese item names, icons and categories.
 
 Everything is downloaded on demand from bdocodex and cached in the data folder
-(next to the exe in the portable build), so the wizard works offline afterwards.
+(next to the exe in the portable build), so the app works offline afterwards.
 """
 
 import json
@@ -28,18 +28,6 @@ CATEGORY_ICON_DIRS = {
     "culinaria": {"03_etc/07_productmaterial", "03_etc/08_potion", "03_etc"},
     "alquimia": {"03_etc/08_potion"},
 }
-
-# Popular picks shown before any search, with a one-line hint each.
-SUGGESTIONS = [
-    (1399, "o queridinho do PvE"),
-    (9601, "buff de comida barato"),
-    (9609, "buff forte de XP e defesa"),
-    (5960, "de escavação, vale ouro"),
-    (4601, "base das caixas de madeira"),
-    (4602, "madeira para compensado"),
-    (4604, "madeira para compensado"),
-    (5007, "vai nos sangues de alquimia"),
-]
 
 _ICON_RE = re.compile(r'img src="([^"]+\.webp)"')
 _NAME_RE = re.compile(r"<b>(?:<span></span>)?(.*?)</b>")
@@ -113,7 +101,7 @@ def icon_path(item: int | str, catalog: dict) -> Path | None:
 
 
 def load_everything(refresh: bool = False) -> dict:
-    """Catalog, recipes and the item lists of each wizard category."""
+    """Catalog, recipes and the item lists of each category."""
     catalog = load_catalog(refresh)
     recipes = load_recipes(refresh)
     categories: dict[str, list[int]] = {k: [] for k in CATEGORY_KINDS}

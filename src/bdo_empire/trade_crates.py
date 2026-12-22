@@ -48,6 +48,13 @@ def load_workerman() -> dict[str, Any]:
     return data
 
 
+def names_pt() -> dict[str, str]:
+    """{English node name: Portuguese name}, for the towns in the ranking."""
+    english = json.loads(ds.read_text("loc.json"))["en"]["node"]
+    portuguese = json.loads(ds.read_text("nodes_pt.json"))
+    return {en: portuguese.get(key, en) for key, en in english.items()}
+
+
 def distance_bonus(origin: list[float], destination: list[float]) -> float:
     dist = math.hypot(origin[0] - destination[0], origin[1] - destination[1])
     return min(dist * 68 / 1e8, MAX_DISTANCE_BONUS)

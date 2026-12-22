@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ciclos de Culinária</title>
+<style>
+:root{color-scheme:light dark;
+--glaze:light-dark(#f6f7fb,#0b1330);--card:light-dark(#ffffff,#121c42);--sunk:light-dark(#eef1f8,#0e173a);
+--ink:light-dark(#101a45,#eef1fb);--mute:light-dark(#4f5a80,#a9b3d6);--line:light-dark(#d9dfee,#263266);
+--cobalt:#1f3fa8;--cobalt-d:#13286f;--sky:light-dark(#dfe7fb,#1c2b66);--ochre:#d9962a;--ochre-bg:light-dark(#fdf2dc,#3a2d12);
+--mn:#6b3f69;--mn-bg:light-dark(#f2e8f1,#2e1c33);--bad:light-dark(#b3261e,#ff8a80);--bad-bg:light-dark(#fde7e5,#3b1515);
+--acc:light-dark(#1f3fa8,#8ea8ff);--t:30px;--r:10px;--f:"Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:80px}
+body{margin:0;background:var(--glaze);color:var(--ink);font:16px/1.5 var(--f);overflow-x:clip}
+[hidden]{display:none!important}
+::selection{background:var(--cobalt);color:#fff}
+h1,h2,h3,p{margin:0}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--ochre);outline-offset:2px}
+svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* top bar */
+.bar{background:var(--cobalt);color:#fff;display:flex;align-items:center;gap:14px;padding:12px 20px;position:sticky;top:0;z-index:20}
+.bar .mark{width:34px;height:34px;border-radius:6px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cg fill='%231f3fa8'%3E%3Ccircle cx='20' cy='11' r='6'/%3E%3Ccircle cx='20' cy='29' r='6'/%3E%3Ccircle cx='11' cy='20' r='6'/%3E%3Ccircle cx='29' cy='20' r='6'/%3E%3Cpath d='M0 0h7a7 7 0 0 1-7 7zM40 0v7a7 7 0 0 1-7-7zM0 40v-7a7 7 0 0 1 7 7zM40 40h-7a7 7 0 0 1 7-7z'/%3E%3C/g%3E%3Ccircle cx='20' cy='20' r='4' fill='%23fff'/%3E%3C/svg%3E") center/100%;flex:none}
+.bar h1{font-size:19px;font-weight:800;letter-spacing:-.01em}
+.bar p{font-size:14px;color:#cfd9fb}
+.tabs{display:flex;gap:4px;margin-inline-start:auto;background:var(--cobalt-d);border-radius:10px;padding:4px}
+.tabs a{color:#cfd9fb;text-decoration:none;font-weight:600;font-size:15px;padding:0 14px;min-height:38px;display:flex;align-items:center;border-radius:7px;white-space:nowrap}
+.tabs a[aria-current=page]{background:#fff;color:var(--cobalt-d)}
+.chipP{color:#fff;font-size:13px;text-decoration:none;border:1px solid #5a74c9;border-radius:999px;padding:6px 12px;white-space:nowrap}
+.chipP:hover{background:var(--cobalt-d)}
+.chipP.need{background:var(--ochre);border-color:var(--ochre);color:#1a1205;font-weight:700}
+.app.pf{grid-template-columns:minmax(0,1fr)}.app.pf .rail{display:none}
+.perf{display:grid;gap:20px}
+.perf-h h2{font-size:clamp(26px,3.2vw,36px);font-weight:800;letter-spacing:-.02em}
+.perf-h p{color:var(--mute);margin-top:4px}
+#calc{display:grid;gap:24px}
+#calc[hidden]{display:none}
+
+.app{display:grid;grid-template-columns:360px minmax(0,1fr);min-height:calc(100vh - 58px)}
+
+/* rail */
+.rail{background:var(--card);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;position:sticky;top:58px;height:calc(100vh - 58px)}
+.rail .top{padding:16px 16px 10px;display:grid;gap:10px;border-bottom:1px solid var(--line)}
+.rail h2{font-size:15px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline}
+.rail h2 span{font-weight:500;color:var(--mute);font-size:13px}
+.search{position:relative}
+.search svg{position:absolute;left:12px;top:50%;translate:0 -50%;color:var(--mute)}
+.search input{padding-inline-start:38px}
+input,select{background:var(--glaze);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-height:44px;font-size:16px}
+input:hover,select:hover{border-color:light-dark(#b7c3e3,#3a4a8c)}
+input::placeholder{color:light-dark(#7b84a6,#7d88b3)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:0 12px;min-height:34px;font-size:14px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
+#rl{list-style:none;margin:0;padding:6px 0;overflow-y:auto;flex:1;scrollbar-color:var(--line) transparent}
+#rl li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 12px;padding:9px 16px;cursor:pointer;border-inline-start:0}
+#rl li:hover{background:var(--sunk)}
+#rl li[aria-selected=true]{background:var(--sky)}
+#rl li:focus-visible{outline-offset:-3px}
+#rl .nm{font-weight:600;line-height:1.25;align-self:end}
+#rl .lv{font-size:13px;color:var(--mute)}
+#rl .its{grid-column:2;display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:2px}
+#rl .empty{display:block;color:var(--mute);cursor:default;padding:24px 16px}
+.ar{color:var(--mute);width:14px;height:14px}
+
+/* icons */
+.ic{--s:44px;width:var(--s);height:var(--s);border-radius:6px;border:2px solid #8b93ad;background-color:#1b2040;flex:none;display:block;grid-row:span 2}
+.ic.sm{--s:28px;border-width:1px;border-radius:4px;grid-row:auto}
+.ic.lg{--s:64px;border-radius:10px}
+.ic.g1{border-color:#5fae3a}.ic.g2{border-color:#3e8ff0}.ic.g3{border-color:#e6b422}.ic.g4{border-color:#e8702a}
+.sp{background-origin:border-box;background-repeat:no-repeat;background-size:calc(var(--s)*var(--cols)) calc(var(--s)*var(--rows));background-position:calc(var(--s)*var(--c)*-1) calc(var(--s)*var(--r)*-1)}
+img.ic{object-fit:cover}
+.qi{position:relative;display:inline-block}
+.qi b{position:absolute;right:1px;bottom:-3px;font-size:11px;font-weight:700;color:#fff;text-shadow:0 0 2px #000,0 0 3px #000}
+
+/* main */
+main{padding:24px clamp(16px,3vw,40px) 56px;display:grid;gap:24px;align-content:start;max-width:1280px;width:100%}
+.rhead{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.rhead h2{font-size:clamp(26px,3.2vw,36px);font-weight:800;letter-spacing:-.02em;line-height:1.05}
+.rhead .meta{color:var(--mute);font-size:15px;margin-top:4px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rhead .flow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-inline-start:auto}
+.rhead .swap{display:none}
+
+.answer{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,2.4vw,28px);display:grid;gap:18px}
+.big{display:flex;align-items:baseline;gap:10px 18px;flex-wrap:wrap}
+.big .n{font-size:clamp(44px,6vw,72px);font-weight:800;line-height:.95;letter-spacing:-.035em;color:var(--acc)}
+.big .u{font-size:clamp(20px,2.2vw,26px);font-weight:700;line-height:1.1}
+.facts{display:flex;flex-wrap:wrap;gap:8px 28px;color:var(--mute);font-size:15px}
+.facts b{color:var(--ink);font-weight:700}
+
+/* tile wall: the signature */
+.wall{display:flex;gap:6px;height:calc(var(--t)*2);}
+.pn{position:relative;border-radius:4px;overflow:hidden;min-width:28px;
+background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' fill='%23fff'/%3E%3Cg fill='%231f3fa8'%3E%3Ccircle cx='20' cy='11' r='6'/%3E%3Ccircle cx='20' cy='29' r='6'/%3E%3Ccircle cx='11' cy='20' r='6'/%3E%3Ccircle cx='29' cy='20' r='6'/%3E%3Cpath d='M0 0h7a7 7 0 0 1-7 7zM40 0v7a7 7 0 0 1-7-7zM0 40v-7a7 7 0 0 1 7 7zM40 40h-7a7 7 0 0 1 7-7z'/%3E%3C/g%3E%3Ccircle cx='20' cy='20' r='3.5' fill='%23d9962a'/%3E%3Cpath d='M0 .5h40M.5 0v40' stroke='%23c9d3ee'/%3E%3C/svg%3E") 0 0/var(--t) var(--t)}
+.pn.done{background-color:#fff;filter:grayscale(1) contrast(.6) brightness(1.15)}
+.pn.rest{background:var(--sunk) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M0 .5h40M.5 0v40' stroke='%23b9c4e4'/%3E%3C/svg%3E") 0 0/var(--t) var(--t)}
+.pn span{position:absolute;left:6px;bottom:6px;background:var(--cobalt-d);color:#fff;font-size:12px;font-weight:700;border-radius:4px;padding:1px 6px;white-space:nowrap}
+.pn.rest span{background:var(--card);color:var(--mute)}
+.pn.done span{background:var(--mn)}
+.wl{display:flex;justify-content:space-between;color:var(--mute);font-size:13px;margin-top:-10px}
+
+/* coupons */
+.coupons{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:14px}
+.cp{border:1px solid var(--line);border-radius:12px;background:var(--glaze);padding:16px;display:grid;gap:10px;align-content:start;position:relative}
+.cp.done{background:var(--mn-bg);border-color:light-dark(#d9c3d7,#4a2d4f)}
+.cp header{display:flex;justify-content:space-between;align-items:center}
+.cp h3{font-size:14px;font-weight:700;color:var(--mute)}
+.cp .rq{font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.cp .rq small{font-size:15px;font-weight:600;color:var(--mute);letter-spacing:0}
+.cp .sub{font-size:14px;color:var(--mute)}
+.cp ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cp li{display:flex;align-items:center;gap:8px;font-size:15px}
+.cp li span:not(.ic){flex:1}
+.cp li b{font-weight:700}
+.wt{display:grid;gap:6px;font-size:14px}
+.wt .row{display:flex;justify-content:space-between;color:var(--mute)}
+.wt .row b{color:var(--ink)}
+.gauge{position:relative;height:8px;border-radius:4px;background:var(--sky)}
+.gauge i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--cobalt)}
+.gauge s{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.stamp{position:absolute;top:12px;right:12px;border:2px solid var(--mn);color:var(--mn);font-weight:800;font-size:13px;letter-spacing:.04em;border-radius:6px;padding:0 8px;rotate:-6deg}
+:root[data-theme=dark] .stamp{color:#d7a6d4;border-color:#d7a6d4}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}
+.btn:hover{border-color:var(--cobalt)}
+.btn.pri{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
+.btn.pri:hover{background:var(--cobalt-d)}
+.btn.ghost{background:transparent}
+.cp .btn{width:100%}
+
+.note{border-radius:10px;padding:12px 14px;font-size:15px;display:flex;gap:10px;align-items:flex-start}
+.note.warn{background:var(--ochre-bg)}
+.note.bad{background:var(--bad-bg);color:var(--bad)}
+.note a,.lnk{color:inherit;font-weight:700;text-underline-offset:3px;cursor:pointer;background:none;border:0;padding:0;text-decoration:underline}
+
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:start;color:var(--mute);font-weight:600;font-size:13px;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line)}
+.alt td:not(:first-child),.alt th:not(:first-child){text-align:end}
+.alt tr.on td{font-weight:700;color:var(--acc)}
+.alt td{white-space:nowrap}
+.no{color:var(--bad)}
+
+/* settings */
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;display:grid;gap:12px;align-content:start}
+.panel h2{font-size:21px;font-weight:800;letter-spacing:-.01em}
+.panel .lead{font-size:14px;color:var(--mute);margin-top:-6px}
+.f{display:grid;gap:5px;align-content:start}
+.f label,.lab{font-size:14px;font-weight:600}
+.h{font-size:13px;color:var(--mute)}
+#novo{justify-self:start;font-weight:600}
+a.btn{text-decoration:none;justify-self:start}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.seg{display:flex;background:var(--sunk);border-radius:10px;padding:4px;gap:4px}
+.seg label{flex:1;display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:7px;cursor:pointer;font-size:15px;font-weight:600;color:var(--mute);text-align:center;padding:0 6px}
+.seg input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.seg label:has(input:checked){background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(16,26,69,.15)}
+.seg label:has(input:focus-visible){outline:3px solid var(--ochre)}
+.sum{background:var(--sunk);border-radius:10px;padding:12px 14px;font-size:14px;color:var(--mute)}
+.sum b{color:var(--ink)}
+td input{min-height:38px;padding:6px 9px;text-align:end}
+td input.edit{background:var(--ochre-bg);border-color:var(--ochre)}
+.wtab td:first-child{display:flex;align-items:center;gap:8px}
+.wtab td:last-child{width:120px}
+details.how{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 20px}
+details.how summary{cursor:pointer;font-weight:700;min-height:48px;display:flex;align-items:center}
+details.how ul{margin:0 0 16px;padding-inline-start:20px;color:var(--mute);display:grid;gap:6px;max-width:75ch}
+details.how b{color:var(--ink)}
+
+/* empty state */
+.empty-st{display:grid;gap:20px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(20px,3vw,36px)}
+.empty-st h2{font-size:clamp(28px,3.4vw,40px);font-weight:800;letter-spacing:-.02em;line-height:1.05;max-width:20ch}
+.empty-st p{color:var(--mute);max-width:60ch}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;list-style:none;margin:0;padding:0}
+.steps li{background:var(--glaze);border-radius:10px;padding:14px;display:grid;gap:4px}
+.steps b{font-size:16px}
+.steps span{font-size:14px;color:var(--mute)}
+.demo{height:var(--t);display:flex;gap:6px}
+
+@media (max-width:900px){
+ .app{grid-template-columns:minmax(0,1fr)}
+ .rail{position:static;height:auto;border-inline-end:0;border-bottom:1px solid var(--line)}
+ #rl{max-height:55vh}
+ .rail.closed .top,.rail.closed #rl{display:none}
+ .rhead .swap{display:inline-flex}
+ .bar p,.chipP{display:none}
+ .tabs a{padding:0 10px;font-size:14px}
+ .rhead .flow{margin-inline-start:0;width:100%}
+}
+@media (max-width:520px){.two{grid-template-columns:minmax(0,1fr)}:root{--t:24px}}
+@media (prefers-reduced-motion:no-preference){
+ .pn,.cp{transition:filter .5s cubic-bezier(.16,1,.3,1),background-color .5s cubic-bezier(.16,1,.3,1)}
+ .wall.enter .pn{animation:lay .6s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--k)*70ms)}
+ @keyframes lay{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+}
+</style>
+<style>
+/* the app's gold and black over the calculator's own colours */
+@font-face{font-family:"Marcellus SC";src:url(/app/fonts/MarcellusSC-Regular.ttf)}
+@font-face{font-family:Jost;src:url(/app/fonts/Jost-Regular.ttf)}
+@font-face{font-family:Jost;src:url(/app/fonts/Jost-Bold.ttf);font-weight:600 900}
+:root{color-scheme:dark;--glaze:#0c0b09;--card:#15130f;--sunk:#1d1a15;--ink:#ece3cf;--mute:#a2967e;--line:#3a3226;
+--cobalt:#6e5a30;--cobalt-d:#1d1a15;--sky:#27231b;--ochre:#dcc07e;--ochre-bg:#2a1d0b;--mn:#b8964f;--mn-bg:#27231b;
+--bad:#e08a74;--bad-bg:#2b1511;--acc:#dcc07e;--r:0px;--f:Jost,sans-serif}
+*{border-radius:0!important}
+.bar{background:var(--card);border-bottom:1px solid #6e5a30}.bar .mark{display:none}
+.bar h1,h2,h3{font-family:"Marcellus SC",serif;font-weight:400!important;letter-spacing:0!important;color:#dcc07e}
+.bar p,.tabs a,.chipP{color:#a2967e}.tabs a[aria-current=page]{background:#b8964f;color:#0c0b09}
+.chipP{border-color:#6e5a30}.chipP.need{background:#b8964f;color:#0c0b09}
+</style>
+<script src="receitas.js"></script>
+<script>
+// what Meu personagem already knows wins over what was typed here
+{
+  const chave = 'ciclos-culinaria-v3', sabe = __PERSONAGEM__;
+  let salvo = null;
+  try { salvo = JSON.parse(localStorage.getItem(chave)); } catch (e) {}
+  if (Object.keys(sabe).length) localStorage.setItem(chave, JSON.stringify({ ...salvo, ...sabe }));
+}
+</script>
+</head>
+<body>
+<header class="bar">
+<div class="mark" aria-hidden="true"></div>
+<div><h1>Ciclos de Culinária</h1><p>Divida a durabilidade do utensílio em ciclos que cabem no seu peso</p></div>
+<nav class="tabs" aria-label="Seções"><a href="#calc" id="tCalc">Calculadora</a><a href="#perfil" id="tPerf">Peso e utensílio</a></nav>
+<a href="#perfil" class="chipP" id="chipP"></a>
+</header>
+
+<div class="app" id="app">
+<aside class="rail" id="rail" aria-label="Receitas">
+<div class="top">
+<h2>Receitas <span id="cnt"></span></h2>
+<div class="search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+<input id="q" type="search" placeholder="Receita, ingrediente ou prato" autocomplete="off" aria-label="Buscar receita"></div>
+<div class="chips" id="chips" role="group" aria-label="Filtrar por nível"></div>
+</div>
+<ul id="rl" role="listbox" aria-label="Lista de receitas"></ul>
+</aside>
+
+<main id="main">
+<section id="perfil" class="perf" hidden aria-labelledby="hPerf">
+<div class="perf-h"><h2 id="hPerf">Peso e utensílio</h2><p>Preencha uma vez. Vale para todas as receitas e fica salvo neste navegador.</p></div>
+<div class="panels">
+<section class="panel" aria-labelledby="hPeso">
+<h2 id="hPeso">Peso</h2>
+<div class="two">
+<div class="f"><label for="pesoMax">Peso máximo (LT)</label><input id="pesoMax" type="number" inputmode="decimal" min="0" step="any" placeholder="ex.: 8000"><span class="h">O total da janela de peso, sem fada.</span></div>
+<div class="f"><label for="fada">Limite com a fada (%)</label><input id="fada" type="number" inputmode="decimal" min="100" step="any" placeholder="100"><span class="h">Passos Leves no máximo: 125</span></div>
+</div>
+<div class="f"><label for="fixo">Peso com o inventário livre (LT)</label><input id="fixo" type="number" inputmode="decimal" min="0" step="any" placeholder="ex.: 102,9"><span class="h">Esvazie receitas e comida e anote o peso que sobra na bolsa.</span></div>
+<div class="f"><label for="margem">Margem de segurança (%)</label><input id="margem" type="number" inputmode="decimal" min="0" max="50" step="any" placeholder="0"><span class="h">Folga para a sorte dos procs. 1 a 2% basta.</span></div>
+<div class="sum" id="sumPeso"></div>
+</section>
+<section class="panel" aria-labelledby="hMae">
+<h2 id="hMae">Maestria de culinária</h2>
+<p class="lead">Copie os três números da janela de maestria do jogo.</p>
+<div class="f"><label for="massa">Culinária em Massa (%)</label><input id="massa" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="100"><span class="h">Em 100%, cada cozimento usa 10 receitas.</span></div>
+<div class="two">
+<div class="f"><label for="pMax">Quantidade máxima (%)</label><input id="pMax" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="ex.: 76,45"></div>
+<div class="f"><label for="pSup">Prato superior (%)</label><input id="pSup" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="ex.: 24,2"></div>
+</div>
+<span class="h">As chances só entram no rendimento estimado. Quando você mede uma sessão, os procs já vêm na média.</span>
+</section>
+<section class="panel" aria-labelledby="hUt">
+<h2 id="hUt">Ritmo e utensílio</h2>
+<div class="f"><label for="seg">Segundos por cozimento</label><input id="seg" type="number" inputmode="decimal" min="0.1" step="any" placeholder="1,2"><span class="h">O mínimo atual é 1,2 s. Sessões medidas usam o tempo delas.</span></div>
+<div class="f"><label for="durMax">Durabilidade do utensílio novo</label><input id="durMax" type="number" inputmode="numeric" min="1" step="1" placeholder="ex.: 5000"><span class="h">Utensílio Supremo de Culinária: 5.000. Vira o padrão de cada sessão.</span></div>
+</section>
+</div>
+<div><a class="btn pri" href="#calc">Voltar para a calculadora</a></div>
+</section>
+<div id="calc">
+<div id="top"></div>
+<div id="out"></div>
+
+<div class="panels" id="panels">
+<section class="panel" aria-labelledby="hU">
+<h2 id="hU">Esta sessão</h2>
+<p class="lead">O que muda a cada vez que você cozinha.</p>
+<div class="two">
+<div class="f"><label for="dur">Durabilidade agora</label><input id="dur" type="number" inputmode="numeric" min="0" step="1"><button type="button" class="lnk h" id="novo">Utensílio novo</button></div>
+<div class="f"><label for="reserva">Deixar sobrando</label><input id="reserva" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></div>
+</div>
+<div class="f"><label for="ciclos">Número de ciclos</label><select id="ciclos"></select></div>
+<div class="f"><span class="lab" id="lSobra">Quando não divide certinho</span>
+<div class="seg" role="radiogroup" aria-labelledby="lSobra">
+<label><input type="radio" name="modo" id="modoTudo" value="tudo">Usar tudo</label>
+<label><input type="radio" name="modo" id="modoIgual" value="igual">Ciclos idênticos</label>
+</div></div>
+<div class="f"><label for="teste">Testar um ciclo de N cozimentos</label><input id="teste" type="number" inputmode="numeric" min="0" step="1" placeholder="ex.: 2500"><span class="h" id="calcTeste" aria-live="polite"></span></div>
+</section>
+
+<section class="panel" aria-labelledby="hR" id="pRend">
+<h2 id="hR">Rendimento desta receita</h2>
+<p class="lead" id="rendLead">Escolha uma receita para informar o rendimento.</p>
+<div class="seg" role="radiogroup" aria-label="Como informar o rendimento">
+<label><input type="radio" name="rend" id="rendMed" value="medido">Medido</label>
+<label><input type="radio" name="rend" id="rendEst" value="estimado">Estimado</label>
+<label><input type="radio" name="rend" id="rendMan" value="manual">Digitar</label>
+</div>
+<div id="bMed" class="f" style="gap:12px">
+<span class="h">Números de uma sessão sua com esta receita. Os procs de quantidade máxima e os pratos superiores já entram na média. Fica salvo só para esta receita.</span>
+<div class="two">
+<div class="f"><label for="medRec">Receitas feitas</label><input id="medRec" type="number" inputmode="numeric" min="0" step="1" placeholder="ex.: 22000"></div>
+<div class="f"><label for="medMin">Duração (min)</label><input id="medMin" type="number" inputmode="decimal" min="0" step="any" placeholder="ex.: 40"></div>
+<div class="f"><label for="medQn" id="lQn">Prato normal obtido</label><input id="medQn" type="number" inputmode="numeric" min="0" step="1"></div>
+<div class="f"><label for="medQs" id="lQs">Prato superior obtido</label><input id="medQs" type="number" inputmode="numeric" min="0" step="1"></div>
+</div>
+</div>
+<div id="bEst" class="f"><span class="h" id="estTxt"></span></div>
+<div id="bMan" class="two">
+<div class="f"><label for="manN">Normais por receita</label><input id="manN" type="number" inputmode="decimal" min="0" step="any"></div>
+<div class="f"><label for="manS">Superiores por receita</label><input id="manS" type="number" inputmode="decimal" min="0" step="any"></div>
+</div>
+<div class="sum" id="sumRend" aria-live="polite"></div>
+</section>
+
+<section class="panel" aria-labelledby="hW" id="pW">
+<h2 id="hW">Pesos dos itens</h2>
+<p class="lead">Do Codex. Corrija se o jogo mostrar outro valor; a correção fica salva.</p>
+<table class="wtab"><thead><tr><th>Item</th><th style="text-align:end">LT cada</th></tr></thead><tbody id="wtab"></tbody></table>
+<div class="sum" id="sumW"></div>
+</section>
+</div>
+
+<details class="how">
+<summary>Como a conta funciona</summary>
+<ul>
+<li>Cada cozimento consome as <b>receitas por cozimento</b> de uma vez e gasta 1 de durabilidade.</li>
+<li>Limite = peso máximo × limite da fada, menos a margem. Ex.: 8.000 × 125% = 10.000 LT.</li>
+<li>No ciclo, o peso vai do <b>início</b> (fixo + todos os ingredientes) ao <b>fim</b> (fixo + toda a comida). O maior dos dois decide quantos cozimentos cabem.</li>
+<li>Rendimento medido = pratos obtidos ÷ receitas feitas, com os procs incluídos. O tempo por cozimento também vem da sessão.</li>
+<li>Entre ciclos você guarda a comida e carrega os ingredientes do próximo.</li>
+<li>Ingredientes de grupo aceitam qualquer item do grupo; o peso usado é o do item mostrado.</li>
+<li id="fonte"></li>
+</ul>
+</details>
+</div>
+</main>
+</div>
+
+<script>
+{
+const DB=window.RECEITAS_DB||{fonte:"",atualizado:"",receitas:[],itens:{}};
+const SP=window.ICON_SPRITE;
+const BYID=new Map(DB.receitas.map(r=>[r.id,r]));
+const KEY="ciclos-culinaria-v3";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=v=>{if(v===""||v==null)return NaN;const n=parseFloat(String(v).replace(",","."));return Number.isFinite(n)?n:NaN};
+const nf=(x,d=0)=>Number.isFinite(x)?x.toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d}):"–";
+const tempo=s=>{if(!Number.isFinite(s))return"–";const m=Math.round(s/60);return m>=60?`${Math.floor(m/60)} h ${String(m%60).padStart(2,"0")} min`:`${m} min`};
+const norm=s=>String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const CHECK='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17 19 7"/></svg>';
+const UNDO='<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>';
+const ARROW='<svg class="i ar" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
+const PERFIL=["pesoMax","fada","fixo","margem","massa","pMax","pSup","seg","durMax"];
+const GLOBAL=[...PERFIL,"dur","reserva","teste"];
+const DEF={rec:null,pesoMax:"",fada:"",fixo:"",margem:"",massa:"100",pMax:"",pSup:"",seg:"1.2",durMax:"",dur:"",reserva:"",teste:"",
+  over:{},porRec:{},ciclos:"auto",modo:"tudo",feitos:{}};
+let S;
+
+function migrate(){
+  try{const o=JSON.parse(localStorage.getItem("calc-ciclos-culinaria-v2"));if(!o)return null;
+    const n=structuredClone(DEF);
+    for(const k of["pesoMax","fada","fixo","margem","dur","reserva","pMax","seg"])if(o[k]!=null&&o[k]!=="")n[k]=String(o[k]);
+    if(num(o.rpc)>=1)n.massa=String(Math.round((num(o.rpc)-1)/9*1000)/10);if(num(o.dur)>0)n.durMax=String(o.dur);
+    n.over=o.over||{};n.rec=o.rec??null;
+    for(const[id,m]of Object.entries(o.med||{}))n.porRec[id]={rend:"medido",med:{rec:String(m.rec??""),min:String(m.min??""),qn:String(m.qn??""),qs:String(m.qs??"")},manN:"",manS:""};
+    return n}catch(e){return null}
+}
+function load(d){
+  let saved=null;try{saved=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(saved&&saved.rpc!=null&&saved.massa==null){saved.massa=String(Math.round((num(saved.rpc)-1)/9*1000)/10);if(!saved.durMax&&num(saved.dur)>0)saved.durMax=saved.dur;delete saved.rpc}
+  S=Object.assign(structuredClone(DEF),saved||migrate()||{},d&&Object.keys(d).length?d:{});
+  if(S.rec!=null&&!BYID.has(S.rec))S.rec=null;
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}window.claude?.hot?.snapshot?.(()=>S)}
+
+const item=id=>DB.itens[id]||{nome:"Item "+id,peso:0.1,grade:0};
+const peso=id=>S.over[id]!=null?S.over[id]:item(id).peso;
+const R=()=>S.rec!=null?BYID.get(S.rec):null;
+const PR=()=>{const k=S.rec;return S.porRec[k]??={rend:"estimado",med:{rec:"",min:"",qn:"",qs:""},manN:"",manS:""}};
+const icon=(id,cls="")=>{const it=item(id),k=SP?.pos?.[id];
+  if(k!=null)return `<span class="ic sp ${cls} g${it.grade||0}" style="background-image:url(${SP.src});--c:${k%SP.cols};--r:${Math.floor(k/SP.cols)}" role="img" aria-label="${esc(it.nome)}"></span>`;
+  return it.icone?`<img class="ic ${cls} g${it.grade||0}" src="${esc(it.icone)}" alt="${esc(it.nome)}" loading="lazy">`:`<span class="ic ${cls}"></span>`};
+const qic=(id,q)=>`<span class="qi" title="${esc(item(id).nome)}">${icon(id,"sm")}<b>${esc(q)}</b></span>`;
+const qty=p=>p.min===p.max?p.min:p.min+"~"+p.max;
+const flow=r=>r.ingredientes.map(i=>qic(i.id,i.q)).join("")+ARROW+r.produtos.map(p=>qic(p.id,qty(p))).join("");
+if(SP)document.documentElement.style.cssText+=`--cols:${SP.cols};--rows:${SP.rows}`;
+
+/* ---------- rail ---------- */
+const ORD=["Novato","Aprendiz","Hábil","Profissional","Artesão","Mestre","Guru"];
+const nivOf=r=>String(r.nivel||"").split(".")[0];
+const NIV=["Todos",...ORD.filter(n=>DB.receitas.some(r=>nivOf(r)===n))];
+const IDX=DB.receitas.map(r=>({r,txt:norm([r.nome,...r.ingredientes.map(i=>item(i.id).nome),...r.produtos.map(p=>item(p.id).nome)].join(" ")),niv:nivOf(r)}));
+let fNiv="Todos";
+$("chips").innerHTML=NIV.map(n=>`<button type="button" class="chip" data-niv="${esc(n)}" aria-pressed="false">${esc(n)}</button>`).join("");
+function lista(){
+  const q=norm($("q").value.trim()).split(/\s+/).filter(Boolean);
+  const rs=IDX.filter(x=>(fNiv==="Todos"||x.niv===fNiv)&&q.every(w=>x.txt.includes(w)));
+  document.querySelectorAll(".chip").forEach(c=>c.setAttribute("aria-pressed",c.dataset.niv===fNiv));
+  $("cnt").textContent=rs.length===DB.receitas.length?`${rs.length}`:`${rs.length} de ${DB.receitas.length}`;
+  $("rl").innerHTML=rs.map(({r})=>`<li role="option" tabindex="-1" data-id="${r.id}" aria-selected="${r.id===S.rec}">${icon(r.produtos[0].id)}
+<div class="nm">${esc(r.nome)}</div><div class="lv">${esc(r.nivel||"")} · ${r.ingredientes.map(i=>esc(item(i.id).nome)).join(", ")}</div>
+<div class="its">${flow(r)}</div></li>`).join("")||`<li class="empty">Nenhuma receita com “${esc($("q").value)}”. <button class="lnk" type="button" id="limpar">Limpar busca</button></li>`;
+  const first=$("rl").querySelector("li[data-id]");if(first&&!$("rl").querySelector("[tabindex='0']"))(($("rl").querySelector("[aria-selected=true]"))||first).tabIndex=0;
+}
+function escolher(id){
+  if(!BYID.has(id))return;S.rec=id;
+  const pr=PR(),m=pr.med;if(pr.rend==="medido"&&!(num(m.rec)>0))pr.rend="estimado";
+  save();fillRec();render(true);
+  document.querySelectorAll("#rl li[data-id]").forEach(li=>li.setAttribute("aria-selected",+li.dataset.id===id));
+  if(matchMedia("(max-width:900px)").matches){$("rail").classList.add("closed");$("main").scrollIntoView({behavior:"smooth"})}
+}
+
+/* ---------- form fill ---------- */
+function fillGlobal(){GLOBAL.forEach(k=>$(k).value=S[k]??"");$("dur").placeholder=num(S.durMax)>0?nf(num(S.durMax))+" (utensílio novo)":"ex.: 5000";$(S.modo==="igual"?"modoIgual":"modoTudo").checked=true}
+function fillRec(){
+  const r=R(),on=!!r;
+  $("pRend").querySelectorAll("input").forEach(i=>{if(!["pMax","pSup","seg"].includes(i.id))i.disabled=!on});
+  $("pRend").hidden=$("pW").hidden=!on;
+  if(!on){$("rendLead").textContent="Escolha uma receita para informar o rendimento.";["bMed","bMan"].forEach(b=>$(b).hidden=true);$("bEst").hidden=false;$("rendEst").checked=true;$("wtab").innerHTML=`<tr><td colspan="2" style="color:var(--mute)">Escolha uma receita.</td></tr>`;return}
+  const pr=PR();
+  $("rendLead").textContent=`${r.nome}: como você quer informar quanto cada receita rende?`;
+  $({medido:"rendMed",estimado:"rendEst",manual:"rendMan"}[pr.rend]).checked=true;
+  $("bMed").hidden=pr.rend!=="medido";$("bEst").hidden=pr.rend!=="estimado";$("bMan").hidden=pr.rend!=="manual";
+  $("medRec").value=pr.med.rec;$("medMin").value=pr.med.min;$("medQn").value=pr.med.qn;$("medQs").value=pr.med.qs;$("manN").value=pr.manN;$("manS").value=pr.manS;
+  $("lQn").textContent=`${item(r.produtos[0].id).nome} obtido`;
+  $("lQs").textContent=r.produtos[1]?`${item(r.produtos[1].id).nome} obtido`:"Prato superior obtido";
+  {const E=estimar(r);
+  $("estTxt").innerHTML=E.ref?`Calculado pelas chances da sua maestria e ajustado pela sua sessão de <b>${esc(E.ref.r.nome)}</b>: ${nf(E.yn+E.ys,2)} pratos por receita em média.`
+  :`Calculado pelas chances da sua maestria: ${nf(E.yn+E.ys,2)} pratos por receita em média. Não precisa medir nada; se um dia medir uma sessão, ela refina a conta.`;}
+  $("medQs").closest(".f").hidden=$("manS").closest(".f").hidden=!r.produtos[1];
+  const row=(id,tag)=>`<tr><td>${icon(id,"sm")}<span>${esc(item(id).nome)}${tag?` <span style="color:var(--mute);font-size:13px">${tag}</span>`:""}</span></td><td><input id="w-${id}" type="number" inputmode="decimal" min="0" step="any" value="${esc(peso(id))}" class="${S.over[id]!=null?"edit":""}" aria-label="Peso de ${esc(item(id).nome)} em LT"></td></tr>`;
+  $("wtab").innerHTML=r.ingredientes.map(i=>row(i.id,i.grupo?"ou outro do grupo":"")).join("")+r.produtos.map((p,k)=>row(p.id,k?"superior":"prato")).join("");
+}
+
+/* ---------- math ---------- */
+// Estimativa: quantidades do Codex x chances da maestria, calibradas pelas sessões que o jogador mediu.
+// O Codex lista 1 por receita em várias receitas novas que no jogo rendem ~4,5; a calibração corrige isso.
+// O Codex mostra "1" (sem faixa) em boa parte das receitas; no jogo elas rendem como as demais: 1~4 normal e 1~2 superior.
+// Chance base de prato superior: 20%, somada ao bônus da maestria (sessão real: 24,2% de bônus deu 44% no total).
+const SUP_BASE=20;
+const faixa=(p,k)=>p&&p.min===1&&p.max===1?{min:1,max:k?2:4}:p;
+function codexEst(r){const pm=(Number.isFinite(num(S.pMax))?num(S.pMax):0)/100,ps=Math.min(100,SUP_BASE+(Number.isFinite(num(S.pSup))?num(S.pSup):0))/100;
+  const avg=p=>p?pm*p.max+(1-pm)*(p.min+p.max)/2:0;return {n:avg(faixa(r.produtos[0],0)),s:r.produtos[1]?ps*avg(faixa(r.produtos[1],1)):0}}
+const padrao=r=>r.produtos.map(p=>p.min+"~"+p.max).join("|");
+function medidas(){return Object.entries(S.porRec).map(([id,v])=>{const r=BYID.get(+id),m=v.med||{},rec=num(m.rec);
+  if(!r||!(rec>0)||!(num(m.qn)>0))return null;return {r,n:num(m.qn)/rec,s:(num(m.qs)||0)/rec}}).filter(Boolean)}
+function estimar(r){
+  const c=codexEst(r),ms=medidas().filter(x=>x.r.id!==r.id);
+  const ref=ms.find(x=>padrao(x.r)===padrao(r))||ms[0];
+  if(!ref)return {yn:c.n,ys:c.s,ref:null};
+  const cr=codexEst(ref.r),fN=cr.n>0?ref.n/cr.n:1,fS=cr.s>0?ref.s/cr.s:fN;
+  return {yn:c.n*fN,ys:c.s*fS,ref,fN};
+}
+function calc(){
+  const r=R();if(!r)return null;
+  const pr=PR(),p0=r.produtos[0],p1=r.produtos[1];
+  const ms=num(S.massa),rpc=1+9*(Number.isFinite(ms)?Math.min(100,Math.max(0,ms)):100)/100,fada=num(S.fada)||100,fixo=num(S.fixo)||0,margem=num(S.margem)||0;
+  const lim=num(S.pesoMax)*fada/100,limU=lim*(1-margem/100);
+  const inRec=r.ingredientes.reduce((a,i)=>a+i.q*peso(i.id),0),inCz=inRec*rpc;
+  let yn,ys,seg;const falta=[];
+  if(pr.rend==="medido"){const m=pr.med,rec=num(m.rec);yn=num(m.qn)/rec;ys=(num(m.qs)||0)/rec;seg=num(m.min)*60/(rec/rpc);
+    if(!(rec>0))falta.push(["medRec","receitas feitas na sessão"]);if(!(num(m.qn)>=0))falta.push(["medQn","quantos pratos saíram"]);if(!(num(m.min)>0))falta.push(["medMin","duração da sessão"])}
+  else if(pr.rend==="estimado"){const E=estimar(r);yn=E.yn;ys=E.ys;seg=num(S.seg);
+    if(!Number.isFinite(num(S.pMax)))falta.push(["pMax","a chance de quantidade máxima da sua maestria"]);if(p1&&!Number.isFinite(num(S.pSup)))falta.push(["pSup","a chance de prato superior da sua maestria"])}
+  else{yn=num(pr.manN);ys=p1?(num(pr.manS)||0):0;seg=num(S.seg);if(!(yn>=0))falta.push(["manN","quantos normais por receita"])}
+  if(pr.rend!=="medido"&&!(seg>0))falta.push(["seg","os segundos por cozimento"]);
+  if(!(num(S.pesoMax)>0))falta.unshift(["pesoMax","seu peso máximo"]);
+  const durEf=num(S.dur)>0?num(S.dur):num(S.durMax);
+  if(!(durEf>0))falta.push(["durMax","a durabilidade do utensílio"]);
+  const outRec=yn*peso(p0.id)+(p1?ys*peso(p1.id):0),outCz=outRec*rpc;
+  const pior=Math.max(inCz,outCz);
+  const nMax=Math.floor((limU-fixo)/pior);
+  const D=Math.max(0,Math.floor((durEf||0)-(num(S.reserva)||0)));
+  const cMin=nMax>0?Math.ceil(D/nMax):Infinity;
+  return {r,pr,p0,p1,rpc,fixo,lim,limU,inRec,inCz,yn,ys,seg,outRec,outCz,pior,nMax,D,cMin,falta,dur:durEf||0};
+}
+const pesoC=(C,n)=>({ini:C.fixo+n*C.inCz,fim:C.fixo+n*C.outCz});
+function plan(C,c){const base=Math.floor(C.D/c),extra=C.D-base*c,list=[];for(let i=0;i<c;i++)list.push(S.modo==="tudo"&&i<extra?base+1:base);return list}
+
+/* ---------- render ---------- */
+function renderTop(){
+  const r=R();
+  if(!r){$("top").innerHTML="";return}
+  $("top").innerHTML=`<div class="rhead">${icon(r.produtos[0].id,"lg")}<div><h2>${esc(r.nome)}</h2>
+<div class="meta">${esc(r.nivel||"")}${r.produtos[1]?` · superior: ${esc(item(r.produtos[1].id).nome)}`:""}</div></div>
+<div class="flow">${flow(r)}</div><button class="btn swap" type="button" id="trocar">Trocar receita</button></div>`;
+}
+function perfilOk(){return num(S.pesoMax)>0&&num(S.durMax)>0}
+function renderPerfil(){
+  const fada=num(S.fada)||100,lim=num(S.pesoMax)*fada/100,limU=lim*(1-(num(S.margem)||0)/100),livre=limU-(num(S.fixo)||0);
+  $("sumPeso").innerHTML=num(S.pesoMax)>0?`Limite com fada: <b>${nf(lim)} LT</b>. Livre para receitas e comida: <b>${nf(livre,1)} LT</b>.`:"Preencha seu peso máximo.";
+  const c=$("chipP");
+  if(perfilOk()){c.className="chipP";c.textContent=`${nf(lim)} LT · ${nf(livre)} LT livres · ${nf(num(S.durMax))} durab.`;c.title="Editar peso e utensílio"}
+  else{c.className="chipP need";c.textContent="Complete peso e utensílio"}
+}
+function route(){
+  const pf=location.hash==="#perfil";
+  $("perfil").hidden=!pf;$("calc").hidden=pf;$("app").classList.toggle("pf",pf);
+  $("tPerf").setAttribute("aria-current",pf?"page":"false");$("tCalc").setAttribute("aria-current",pf?"false":"page");
+  if(pf)scrollTo(0,0);
+}
+function render(anim){
+  renderTop();renderPerfil();
+  const C=calc();
+  if(!C){
+    $("out").innerHTML=`<section class="empty-st"><h2>Quantas receitas levar por ciclo, sem sobrar utensílio.</h2>
+<p>Escolha uma receita na lista. A calculadora divide a durabilidade do utensílio em ciclos iguais que cabem no seu peso e mostra o que carregar em cada um.</p>
+${perfilOk()?"":`<div class="note warn"><div>Primeira vez aqui? <a href="#perfil">Preencha peso e utensílio</a> uma vez: peso, fada, maestria e utensílio.</div></div>`}
+<ol class="steps"><li><b>Escolha a receita</b><span>Busque pelo nome ou por um ingrediente.</span></li><li><b>Preencha peso e utensílio</b><span>Só uma vez: peso, fada, maestria e utensílio.</span></li><li><b>Informe o rendimento</b><span>Meça uma sessão ou estime pela maestria.</span></li></ol></section>`;
+    $("sumRend").textContent="";$("sumW").textContent="";$("calcTeste").textContent="";$("ciclos").innerHTML=`<option value="auto">Automático</option>`;return}
+
+  $("sumRend").innerHTML=Number.isFinite(C.outRec)?`Cada receita rende <b>${nf(C.yn,2)}</b> ${esc(item(C.p0.id).nome)}${C.p1?` + <b>${nf(C.ys,2)}</b> ${esc(item(C.p1.id).nome)}`:""}. Ritmo: <b>${nf(C.seg,2)} s</b> por cozimento.`:"Preencha o rendimento.";
+  $("sumW").innerHTML=`Uma receita consome <b>${nf(C.inRec,3)} LT</b> e vira <b>${Number.isFinite(C.outRec)?nf(C.outRec,3):"–"} LT</b> de comida.`;
+  $("fonte").textContent=DB.atualizado?`Base: ${DB.receitas.length} receitas do ${DB.fonte}, atualizada em ${new Date(DB.atualizado).toLocaleDateString("pt-BR")}. Para atualizar, rode atualizar.bat na pasta da calculadora.`:"";
+
+  const ok=!C.falta.length&&[C.nMax,C.pior,C.seg].every(Number.isFinite)&&C.pior>0&&C.D>0;
+  const sel=$("ciclos"),opts=ok&&C.nMax>0?Array.from({length:6},(_,i)=>C.cMin+i):[];
+  sel.innerHTML=`<option value="auto">Automático${opts.length?` (${C.cMin}, o mínimo que cabe)`:""}</option>`+opts.map(c=>`<option value="${c}">${c} ciclos</option>`).join("");
+  if(S.ciclos!=="auto"&&!opts.includes(+S.ciclos))S.ciclos="auto";sel.value=S.ciclos;
+
+  if(C.falta.length){
+    $("out").innerHTML=`<section class="answer"><div class="big"><span class="u">Falta pouco.</span></div><div class="note warn"><div>Preencha ${C.falta.map(([id,t])=>`<button type="button" class="lnk" data-go="${id}">${t}</button>`).join(", ")} para ver os ciclos.</div></div></section>`;
+    $("calcTeste").textContent="";return}
+  if(!(C.nMax>0)){
+    $("out").innerHTML=`<section class="answer"><div class="note bad"><div>Nem um cozimento cabe: o peso fixo (${nf(C.fixo,1)} LT) mais um cozimento (${nf(C.pior,2)} LT) passa do limite de ${nf(C.limU,1)} LT. Confira o peso máximo e a fada.</div></div></section>`;return}
+
+  const c=S.ciclos==="auto"?C.cMin:+S.ciclos,list=plan(C,c);
+  const usado=list.reduce((a,b)=>a+b,0),resto=C.dur-usado;
+  const maxN=Math.max(...list),minN=Math.min(...list);
+  const sig=`${S.rec}|${list.join(",")}`;const done=S.feitos[sig]||[];
+  const recTxt=maxN===minN?nf(maxN*C.rpc):`${nf(minN*C.rpc)}–${nf(maxN*C.rpc)}`;
+  const pct=x=>Math.min(100,x/C.lim*100);
+  let dur=C.dur;
+  const panels=list.map((n,i)=>`<div class="pn${done[i]?" done":""}" style="flex:${n};--k:${i}" title="Ciclo ${i+1}: ${nf(n)} de durabilidade"><span>${c<=10?`${i+1} · ${nf(n)}`:i+1}</span></div>`).join("")+(resto>0?`<div class="pn rest" style="flex:${resto};--k:${c}" title="Sobra: ${nf(resto)}"><span>sobra ${nf(resto)}</span></div>`:"");
+  const coupons=list.map((n,i)=>{const w=pesoC(C,n);dur-=n;const top=Math.max(w.ini,w.fim);
+    return `<article class="cp${done[i]?" done":""}">${done[i]?`<span class="stamp">FEITO</span>`:""}
+<header><h3>Ciclo ${i+1} de ${c}</h3></header>
+<div class="rq">${nf(n*C.rpc)} <small>receitas</small></div>
+<div class="sub">${nf(n)} cozimentos · ${tempo(n*C.seg)} · sobra ${nf(dur)} de durab.</div>
+<ul>${C.r.ingredientes.map(x=>`<li>${icon(x.id,"sm")}<span>${esc(item(x.id).nome)}</span><b>${nf(n*C.rpc*x.q)}</b></li>`).join("")}</ul>
+<div class="wt"><div class="row"><span>Início <b>${nf(w.ini)} LT</b></span><span>Fim <b>${nf(w.fim)} LT</b></span></div>
+<div class="gauge" role="img" aria-label="Peso mais alto ${nf(top)} de ${nf(C.limU)} LT"><i style="width:${pct(top)}%"></i><s style="left:${pct(C.limU)}%"></s></div>
+<div class="row"><span>Comida esperada</span><b>${nf(n*C.rpc*(C.yn+C.ys))}</b></div>
+<div class="row" title="Se o peso real ficar bem acima disso, o rendimento real é maior que o informado"><span>Confira em ${nf(Math.min(200,n))} cozim.</span><b>≈ ${nf(C.fixo+(n-Math.min(200,n))*C.inCz+Math.min(200,n)*C.outCz)} LT</b></div></div>
+<button type="button" class="btn ${done[i]?"ghost":"pri"}" data-done="${i}" data-sig="${esc(sig)}">${done[i]?UNDO+"Desfazer":CHECK+"Marcar como feito"}</button></article>`}).join("");
+  const alt=Array.from({length:5},(_,i)=>C.cMin-1+i).filter(k=>k>=1).map(k=>{const l=plan(C,k),n=Math.max(...l),w=pesoC(C,n),m=Math.max(w.ini,w.fim),cabe=n<=C.nMax;
+    return `<tr class="${k===c?"on":""}"><td>${k} ciclos</td><td>${nf(n*C.rpc)}</td><td>${tempo(n*C.seg)}</td><td class="${cabe?"":"no"}">${nf(m)} LT${cabe?"":" · não cabe"}</td></tr>`}).join("");
+  const limita=C.outCz>=C.inCz?"o peso da comida no fim do ciclo":"o peso dos ingredientes no início do ciclo";
+  $("out").innerHTML=`<section class="answer" aria-live="polite">
+<div class="big"><span class="n">${recTxt}</span><span class="u">receitas por ciclo,<br>em ${c} ciclo${c>1?"s":""}</span></div>
+<div class="facts"><span><b>${tempo(maxN*C.seg)}</b> por ciclo</span><span><b>${nf(usado)}</b> de ${nf(C.dur)} de durabilidade</span><span>Cabem até <b>${nf(C.nMax*C.rpc)}</b> receitas por ciclo</span><span>Limita: ${limita}</span></div>
+<div class="wall${anim?" enter":""}" role="img" aria-label="Durabilidade dividida em ${c} ciclos${resto>0?` e sobra de ${nf(resto)}`:""}">${panels}</div>
+<div class="wl"><span>Durabilidade ${nf(C.dur)}</span><span>0</span></div>
+<div class="coupons">${coupons}</div>
+<div><h3 style="font-size:15px;margin-bottom:6px">Outras divisões</h3><div style="overflow-x:auto"><table class="alt"><thead><tr><th>Ciclos</th><th>Receitas por ciclo</th><th>Tempo</th><th>Peso mais alto</th></tr></thead><tbody>${alt}</tbody></table></div></div>
+</section>`;
+  const t=num(S.teste);
+  if(t>0){const w=pesoC(C,t),m=Math.max(w.ini,w.fim),cabe=m<=C.limU;
+    $("calcTeste").innerHTML=`${nf(t*C.rpc)} receitas: ${nf(w.ini)} → ${nf(w.fim)} LT. ${cabe?`<b>Cabe</b>, sobram ${nf(C.limU-m)} LT.`:`<b class="no">Não cabe</b>, passa ${nf(m-C.limU)} LT.`} ${tempo(t*C.seg)}.`}
+  else $("calcTeste").textContent="";
+}
+
+/* ---------- events ---------- */
+document.addEventListener("input",e=>{
+  const id=e.target.id,v=e.target.value;
+  if(id==="q"){lista();return}
+  if(GLOBAL.includes(id)){S[id]=v;if(id==="durMax")$("dur").placeholder=num(v)>0?nf(num(v))+" (utensílio novo)":"ex.: 5000";save();render();if(PERFIL.includes(id)&&R())fillRec();return}
+  if(!R())return;
+  const pr=PR();
+  const mm={medRec:"rec",medMin:"min",medQn:"qn",medQs:"qs"};
+  if(mm[id]){pr.med[mm[id]]=v;save();render();return}
+  if(id==="manN"||id==="manS"){pr[id]=v;save();render();return}
+  const w=id.match(/^w-(\d+)$/);
+  if(w){const n=num(v);if(!Number.isFinite(n)||n===item(+w[1]).peso)delete S.over[w[1]];else S.over[w[1]]=n;e.target.classList.toggle("edit",S.over[w[1]]!=null);save();render()}
+});
+document.addEventListener("change",e=>{
+  if(e.target.id==="ciclos"){S.ciclos=e.target.value;save();render()}
+  if(e.target.name==="modo"){S.modo=e.target.value;save();render()}
+  if(e.target.name==="rend"&&R()){PR().rend=e.target.value;save();fillRec();render()}
+});
+document.addEventListener("click",e=>{
+  const li=e.target.closest("#rl li[data-id]");if(li){escolher(+li.dataset.id);return}
+  const ch=e.target.closest(".chip");if(ch){fNiv=ch.dataset.niv;lista();return}
+  if(e.target.closest("#limpar")){$("q").value="";lista();$("q").focus();return}
+  if(e.target.closest("#trocar")){$("rail").classList.remove("closed");$("rail").scrollIntoView({behavior:"smooth"});$("q").focus({preventScroll:true});return}
+  const go=e.target.closest("[data-go]");if(go){const f=$(go.dataset.go);if(f){if(PERFIL.includes(go.dataset.go)){location.hash="perfil";route()}setTimeout(()=>{f.scrollIntoView({behavior:"smooth",block:"center"});f.focus({preventScroll:true})},30)}return}
+  const rd=e.target.closest("[data-rend]");if(rd&&R()){PR().rend=rd.dataset.rend;save();fillRec();render();$("medRec").focus();return}
+  if(e.target.closest("#novo")){S.dur=S.durMax;$("dur").value=S.dur;save();render();return}
+  const d=e.target.closest("[data-done]");if(d){const sig=d.dataset.sig,a=S.feitos[sig]||=[];a[+d.dataset.done]=!a[+d.dataset.done];
+    for(const k of Object.keys(S.feitos))if(!k.startsWith(S.rec+"|")&&Object.keys(S.feitos).length>30)delete S.feitos[k];
+    save();render();document.querySelector(`[data-done="${d.dataset.done}"]`)?.focus()}
+});
+$("q").addEventListener("keydown",e=>{if(e.key==="ArrowDown"){const f=$("rl").querySelector("li[data-id]");if(f){e.preventDefault();f.focus()}}if(e.key==="Enter"){const f=$("rl").querySelector("li[data-id]");if(f){e.preventDefault();escolher(+f.dataset.id)}}});
+$("rl").addEventListener("keydown",e=>{
+  const li=e.target.closest("li[data-id]");if(!li)return;
+  if(e.key==="Enter"||e.key===" "){e.preventDefault();escolher(+li.dataset.id)}
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();const n=e.key==="ArrowDown"?li.nextElementSibling:li.previousElementSibling;if(n?.dataset.id){li.tabIndex=-1;n.tabIndex=0;n.focus()}else if(e.key==="ArrowUp")$("q").focus()}
+});
+
+addEventListener("hashchange",route);
+const start=d=>{load(d);fillGlobal();lista();fillRec();render(true);route();
+  if(R()&&matchMedia("(max-width:900px)").matches)$("rail").classList.add("closed");
+  document.querySelector("#rl [aria-selected=true]")?.scrollIntoView({block:"center"})};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
