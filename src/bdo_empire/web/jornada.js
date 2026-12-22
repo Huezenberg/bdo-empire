@@ -369,7 +369,7 @@ function ondeCalcular() {
       return;
     }
     $('input', gpu).disabled = false;
-    dica.textContent = `${p.nome}, ${nf(p.memoria)} GB. A precisão do resultado é a mesma nas duas opções: o processador confere cada império.`;
+    dica.textContent = `${p.nome}, ${nf(p.memoria)} GB. A precisão é a mesma nas duas opções. A placa ajuda mais com o jogo fechado, porque os dois dividem a GPU.`;
   };
   return { placa, campo: el('div', { class: 'campo largo', role: 'radiogroup', 'aria-label': 'Onde calcular' },
     el('span', { class: 'rotulo' }, 'Onde calcular'), el('div', { class: 'opcoes' }, cpu, gpu), dica) };

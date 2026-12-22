@@ -65,8 +65,12 @@ marque no resultado e calcule de novo.
 O cálculo roda no processador em qualquer computador. Quem tem placa **NVIDIA** pode escolher
 **Processador + GPU NVIDIA**: a placa ajuda a procurar, só com o driver que ela já tem.
 Em outras marcas a opção fica desligada. A precisão é a mesma, porque o processador confere
-cada império no modelo exato. Num Ryzen 7 9800X3D com uma RTX 4060 Ti, e o jogo aberto, o
-processador testou 2,1 milhões de combinações por segundo, e a placa, 0,9 milhão.
+cada império no modelo exato.
+
+A placa usa um algoritmo próprio: uma passada pelo mapa avalia todos os nodes para todas as
+cidades de uma vez. Num Ryzen 7 9800X3D com uma RTX 4060 Ti livre, ela fez cerca de 2 vezes
+mais dessas passadas por segundo do que o processador. Com o jogo ocupando a placa, ela faz
+menos do que o processador. Por isso a opção compensa mais com o jogo fechado ou minimizado.
 
 O resultado diz a qualidade provada: "No mínimo 98%" quer dizer que nenhum império com essas
 metas e esse CP passa dele em mais de 2%, contando as metas antes da prata. O programa
