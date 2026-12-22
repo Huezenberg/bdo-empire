@@ -11,7 +11,7 @@ import json
 import time
 import urllib.request
 from collections.abc import Callable
-from math import inf
+from math import inf, isfinite
 
 from bdo_empire import data_store as ds
 from bdo_empire.api_common import FARMING_WORKER_SILVER_PER_DAY_KEY
@@ -199,11 +199,15 @@ def scarce_items(region: str, wanted: dict[int, float]) -> set[int]:
     return {i for i in short if not npc[str(i)]["npc"]}
 
 
-def distance(value: float, searched: dict) -> float:
+def distance(value: float, searched: dict) -> float | None:
     """Share of the best empire possible that this one may lack, at most, by HiGHS's proof.
+
+    None when the calculation stopped before HiGHS had any proof.
 
     Counted from an empty empire: no silver and every goal missed is worth nothing.
     """
+    if not isfinite(searched["limite"]):
+        return None
     nothing = -searched["metas"]
     most = searched["limite"] - nothing
     return min(max(searched["limite"] - value, 0.0) / most, 1.0) if most > 0 else 0.0

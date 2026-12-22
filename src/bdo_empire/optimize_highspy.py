@@ -30,17 +30,6 @@ def goal_weights(goals: dict[int, float], config: dict) -> dict[int, float]:
     }
 
 
-def fewest_terminals(budget: int) -> int:
-    """A cutoff for the solver: 60% of the most nodes seen in empires of this budget."""
-    most = round(
-        3.98980981766944
-        + 0.552618716162738 * budget
-        + 2.98921916296481e-7 * budget**3
-        - 0.000503850929485882 * budget**2
-    )
-    return int(most * 0.6)
-
-
 def create_model(
     G: PyDiGraph,
     config: dict,
@@ -161,14 +150,6 @@ def create_model(
     model.addConstr(capacity_cost + node_cost <= budget, name="budget")
 
     # (Terminal, root) assignment constraints
-
-    # Minimum and Maximum bounds on number of terminals assigned
-    least = fewest_terminals(budget)
-    logger.info(f"*** Setting min terminal count cutoff = {least}")
-    model.addConstr(model.qsum(x[t] for t in terminal_indices) >= least)
-
-    # TODO: Recalculate upper bounds post 06/04/26 CP reduction patch with max p2w lodging.
-    # model.addConstr(model.qsum(x[t] for t in terminal_indices) <= t_count_ub)
 
     for r in roots_indices:
         assigned = model.qsum(x_t_r[(t, r)] for t in terminal_indices if (t, r) in x_t_r)

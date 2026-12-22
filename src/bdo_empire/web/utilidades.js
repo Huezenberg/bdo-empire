@@ -143,6 +143,7 @@ function desenharPlano(p) {
     p.npc.length ? el('section', { class: 'cidade' }, el('h2', {}, 'Compre no NPC, não plante'),
       tabela(['A receita pede', 'Precisa por dia', 'Compre', 'Preço de cada'], p.npc.map(n => [n.nome, { n: nf(n.precisa) }, n.compre, { n: n.preco ? nf(n.preco) : '–' }])),
       el('p', { class: 'dica' }, 'Na mesma receita, um legume serve no lugar de outro. O mesmo vale para frutas, flores e grãos.')) : null,
+    p.npc_sem_resposta?.length ? el('p', { class: 'aviso' }, `Não consegui conferir se algum NPC vende: ${p.npc_sem_resposta.join(', ')}. Confira no jogo antes de plantar.`) : null,
     p.custo.cp ? el('p', { class: 'dica' }, `Estas cercas usam ${p.custo.cp} CP: ${p.custo.aluguel} de aluguel e ${p.custo.trabalhadores} para alojar os trabalhadores. A jornada desconta isso.`) : null,
   ].filter(Boolean);
 }

@@ -443,7 +443,7 @@ function resultado() {
   const r = J.resultado, v = r.viavel, p = J.plano;
   const fatos = [['Rende por dia', nf(r.prata) + ' de prata'], ['Trabalhadores em nodes', nf(r.nodes)],
     ...(r.cp ? [['CP para os nodes', nf(r.cp)]] : []),
-    ['Qualidade', r.provado ? 'O melhor império possível, provado' : r.folga < 0.002 ? 'Ótima' : `No mínimo ${nf(100 - r.folga * 100, 1)}% do melhor possível`],
+    ['Qualidade', r.provado ? 'Provado: não existe império melhor com essas metas e esse CP' : r.folga == null ? 'Sem prova: o cálculo parou cedo' : `No mínimo ${nf(Math.floor(1000 - r.folga * 1000) / 10, 1)}% do melhor possível, contando as metas antes da prata`],
     ...(r.motor ? [['Calculado em', r.motor.replace('processador', 'Processador')]] : [])];
   const recalcular = acao('Calcular de novo com esses nodes', () => irPara('Otimizar'), { class: 'botao', hidden: true });
   const cortes = !v ? [el('p', { class: 'vazio' }, 'Nada foi cortado: o check "Só nodes que valem o CP" estava desligado, ou nenhum item pedia TODOS os nodes.')]

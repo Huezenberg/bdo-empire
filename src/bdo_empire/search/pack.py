@@ -4,7 +4,7 @@ import ctypes
 
 import numpy as np
 
-MAXN, MAXT, MAXR, MAXG, MAXY, NEAR = 1100, 760, 40, 256, 8, 16
+MAXN, MAXT, MAXR, MAXG, MAXY, NEAR, WAY = 1100, 760, 40, 256, 8, 16, 24
 NAMES = (
     "adj0", "adj", "cost", "allow", "tnode", "rnode", "rub", "rcost", "pt", "pairat",
     "prize", "yitem", "yqty", "target", "weight", "near", "thru",
@@ -16,9 +16,9 @@ class TooBig(Exception):
 
 
 class Head(ctypes.Structure):
-    _fields_ = [(k, ctypes.c_int) for k in ("n", "t", "r", "g", "budget", "tmin", "ancado")] + [
+    _fields_ = [(k, ctypes.c_int) for k in ("n", "t", "r", "g", "budget", "ancado")] + [
         ("nset", ctypes.c_int * 3),
-        ("set", (ctypes.c_int * 8) * 3),
+        ("set", (ctypes.c_int * WAY) * 3),
     ]
 
 
@@ -33,9 +33,12 @@ class Best(ctypes.Structure):
 
 
 class Problem:
-    """head and tables (dict of arrays), plus nodes, terminals, towns and pairs by position."""
+    """head and tables (dict of arrays), plus nodes, terminals, towns and pairs by position.
 
-    def __init__(self, G, budget, goals, weights, least, ancado, paths):
+    `ways` are the sets of nodes that let Ancado lodge workers.
+    """
+
+    def __init__(self, G, budget, goals, weights, ancado, ways):
         self.nodes = nodes = list(G.node_indices())
         at = {i: k for k, i in enumerate(nodes)}
         self.terminals = terminals = [t for t in G.attrs["terminals"] if G[t]["prizes"]]
@@ -46,7 +49,7 @@ class Problem:
         costs = [int(G[i]["need_exploration_point"]) for i in nodes]
         if (
             len(nodes) > MAXN or len(terminals) > MAXT or len(towns) > MAXR
-            or len(items) > MAXG or biggest > 63 or max(costs) > 3
+            or len(items) > MAXG or biggest > 63 or max(costs) > 3 or max(map(len, ways)) > WAY
         ):  # fmt: skip
             raise TooBig
 
@@ -95,8 +98,8 @@ class Problem:
             "near": self._near(adj, [at[t] for t in terminals]),
             "thru": np.array([0 if p else 1 for p in prizes], np.int32),
         }
-        self.head = Head(len(nodes), len(terminals), len(towns), len(items), budget, least, town_at.get(ancado, -1))
-        for k, path in enumerate(paths):
+        self.head = Head(len(nodes), len(terminals), len(towns), len(items), budget, town_at.get(ancado, -1))
+        for k, path in enumerate(ways):
             self.head.nset[k] = len(path)
             for j, i in enumerate(path):
                 self.head.set[k][j] = at[i]
@@ -142,7 +145,7 @@ class Problem:
                     got[g] += float(q)
         cp = sum(int(tab["cost"][i]) for i in used)
         cp += sum(int(tab["rcost"][r * 64 + n]) for r, n in enumerate(load))
-        if cp > head.budget or len(taken) < head.tmin or any(load > tab["rub"]):
+        if cp > head.budget or any(load > tab["rub"]):
             raise ValueError("more CP, or workers, than there are")
         if head.ancado >= 0 and load[head.ancado]:
             if not any(used.issuperset(head.set[k][: head.nset[k]]) for k in range(3)):

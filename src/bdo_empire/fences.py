@@ -375,6 +375,8 @@ def plan(data) -> dict:
         "cercas": fences,
         "cultivos": sorted(crops, key=lambda c: (c["ordem"], -c["precisa"])),
         "npc": bought,
+        # the site with the NPC prices didn't answer about these
+        "npc_sem_resposta": sorted(name(i) for i in ids if npc[str(i)].get("unknown")),
         "mercado": stock is not None,
         "custo": cost(),
     }

@@ -14,11 +14,12 @@
 #define MAXG 256    /* goals */
 #define MAXL 60     /* longest road */
 #define MAXY 8      /* goal items of one pair */
+#define MAXW 24     /* nodes of a way out of Ancado */
 #define MAXK 14     /* pairs touched by one move */
 #define NOBODY 255
 #define FAR 32000
 
-typedef struct { int n, t, r, g, budget, tmin, ancado, nset[3], set[3][8]; } Head;
+typedef struct { int n, t, r, g, budget, ancado, nset[3], set[3][MAXW]; } Head;
 typedef struct {
   const GL Head *h;
   const GL int *adj0, *adj;            /* roads */
@@ -62,22 +63,25 @@ FN float unit(State GL *s) { return (rnd(s) >> 8) * (1.0f / 16777216.0f); }
 
 FN int lodging(const Data *d, int r, int k) { return d->rcost[r * 64 + k]; }
 
+/* CP still to pay for a way out of Ancado, when it lodges workers or town r is about to put one in it */
+FN int toll(const Data *d, const State GL *s, int r) {
+  int a = d->h->ancado, least = FAR;
+  if (a < 0 || (r != a && s->load[a] == 0)) return 0;
+  for (int k = 0; k < 3; k++) {
+    int cp = 0;
+    for (int i = 0; i < d->h->nset[k]; i++) { int n = d->h->set[k][i]; if (!s->use[n]) cp += d->cost[n]; }
+    if (cp < least) least = cp;
+  }
+  return least;
+}
+
 FN double score(const Data *d, const State GL *s) {
   double v = s->money;
   for (int g = 0; g < d->h->g; g++) {
     double miss = d->target[g] - s->got[g];
     if (miss > 1e-6 * d->target[g]) v -= d->weight[g] * miss / d->target[g];
   }
-  if (s->count < d->h->tmin) v -= 2e5f * (d->h->tmin - s->count);
-  if (d->h->ancado >= 0 && s->load[d->h->ancado] > 0) {
-    int ok = 0;
-    for (int k = 0; k < 3; k++) {
-      int all = 1;
-      for (int i = 0; i < d->h->nset[k]; i++) all &= s->use[d->h->set[k][i]] > 0;
-      ok |= all;
-    }
-    if (!ok) v -= 1e6f;
-  }
+  if (d->h->ancado >= 0 && s->cp + toll(d, s, -1) > d->h->budget) v -= 1e15;
   return v;
 }
 
@@ -114,7 +118,7 @@ FN float gain(const Data *d, const State GL *s, int p) {
 FN int add_one(const Data *d, State GL *s, Work GL *w, int r, float noise, const int *tabu, int ntabu) {
   if (s->load[r] >= d->rub[r]) return -1;
   int bed = lodging(d, r, s->load[r] + 1) - lodging(d, r, s->load[r]);
-  int left = d->h->budget - s->cp - bed;
+  int left = d->h->budget - s->cp - bed - toll(d, s, r);
   int start = d->rnode[r], level = s->use[start] ? 0 : d->cost[start];
   if (left < level) return -1;
   unsigned long long bit = 1ull << r;
@@ -206,6 +210,14 @@ FN void bring(const Data *d, const State GL *s, double v, Best GL *b) {
   b->score = v; b->cp = s->cp; b->count = s->count;
   for (int t = 0; t < d->h->t; t++) b->pair[t] = s->town[t] == NOBODY ? -1 : (short)s->pair[t];
   for (int i = 0; i < d->h->n; i++) b->use[i] = s->use[i] > 0;
+  int extra = toll(d, s, -1);
+  for (int k = 0; extra && k < 3; k++) {
+    int cp = 0;
+    for (int i = 0; i < d->h->nset[k]; i++) { int n = d->h->set[k][i]; if (!b->use[n]) cp += d->cost[n]; }
+    if (cp != extra) continue;
+    for (int i = 0; i < d->h->nset[k]; i++) b->use[d->h->set[k][i]] = 1;
+    b->cp += extra; extra = 0;
+  }
 }
 
 /* `steps` moves, cooling from `hot` to `cold`. */

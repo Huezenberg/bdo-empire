@@ -24,7 +24,6 @@ from bdo_empire.optimize_highspy import (
     ANCADO_INNER_HARBOR_KEY,
     ANCADO_PATHS,
     SUPER_ROOT,
-    fewest_terminals,
     goal_weights,
     resolve_item_goals,
 )
@@ -32,6 +31,7 @@ from bdo_empire.solver_highspy import SolverController
 
 HUNT_SHARE = 0.3  # of the time, before the exact engines start
 PIECE_SECONDS = 20.0
+LEAST = 1e-4  # millions of silver a day: a better empire by less than this is the same one
 CPU, NVIDIA = "processador", "nvidia"
 
 
@@ -46,7 +46,7 @@ class Top:
 
     def offer(self, value: float, columns: np.ndarray) -> bool:
         with self.lock:
-            if value <= self.value + 1e-6 * max(1.0, abs(value)):
+            if value <= self.value + LEAST:
                 return False
             self.value, self.columns = value, columns
         if self.on_improve:
@@ -87,6 +87,26 @@ def settle(model: Highs, vars: dict, pairs: set, nodes: set) -> tuple[float, np.
     return h.getObjectiveValue(), np.array(h.getSolution().col_value)
 
 
+def ways_out_of_ancado(G) -> list[list[int]]:
+    """The cheapest whole road through each of ANCADO_PATHS, by the model's own rule of neighbors."""
+    at = G.attrs["node_key_by_index"].inv
+    ancado = at[ANCADO_INNER_HARBOR_KEY]
+    ends = {*G.attrs["root_indices"], *G.attrs["terminals"]}
+    ways = []
+    for path in ANCADO_PATHS:
+        h = Highs()
+        h.setOptionValue("output_flag", False)
+        x = {i: h.addBinary() for i in G.node_indices() if i not in G.attrs["terminals"]}
+        for i, v in x.items():
+            near = {*G.predecessor_indices(i), *G.successor_indices(i)} & x.keys()
+            h.addConstr(h.qsum(x[j] for j in near) >= (1 if i in ends else 2) * v)
+        for i in (ancado, *(at[k] for k in path)):
+            h.addConstr(x[i] == 1)
+        h.minimize(h.qsum(G[i]["need_exploration_point"] * v for i, v in x.items()))
+        ways.append([i for i, v in x.items() if i != ancado and h.variableValue(v) > 0.5])
+    return ways
+
+
 def make_problem(G, config: dict):
     """The hunt's tables, or None when it can't follow this map and only HiGHS should run."""
     from bdo_empire.search.pack import Problem, TooBig
@@ -103,9 +123,8 @@ def make_problem(G, config: dict):
             config["budget"],
             goals,
             goal_weights(goals, config),
-            fewest_terminals(config["budget"]),
             at[ANCADO_INNER_HARBOR_KEY],
-            [[at[k] for k in path] for path in ANCADO_PATHS],
+            ways_out_of_ancado(G),
         )
     except TooBig:
         return None
@@ -152,7 +171,8 @@ def _polish(G, model: Highs, vars: dict, top: Top, end: float, stop, big: int) -
     """Free one to three pieces of the map, keep the rest as in the best empire, solve exactly."""
     h = _copy(model)
     h.setOptionValue("threads", 1)
-    h.setOptionValue("mip_rel_gap", 1e-7)
+    h.setOptionValue("mip_rel_gap", 0.0)
+    h.setOptionValue("mip_abs_gap", LEAST)
     h.enableCallbacks()
     h.cbMipInterrupt.subscribe(lambda e: e.interrupt() if stop() else None)
     x, xtr = _choices(vars)
@@ -199,7 +219,8 @@ def _prove(model: Highs, top: Top, seconds: float, stop, out: dict) -> None:
     h = _copy(model)
     h.setOptionValue("threads", 1)
     h.setOptionValue("time_limit", seconds)
-    h.setOptionValue("mip_rel_gap", 1e-6)
+    h.setOptionValue("mip_rel_gap", 0.0)
+    h.setOptionValue("mip_abs_gap", LEAST)
     given = top.value
     if top.columns is not None:
         n = len(top.columns)

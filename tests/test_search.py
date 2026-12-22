@@ -4,9 +4,12 @@ import importlib.util
 import unittest
 from pathlib import Path
 
+import numpy as np
+
+from bdo_empire import empire_run
 from bdo_empire.search import nvidia, processor
 from bdo_empire.search.hunt import hunt
-from bdo_empire.search.pack import Best, Problem
+from bdo_empire.search.pack import MAXR, Best, Problem
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,6 +47,28 @@ class SearchTest(unittest.TestCase):
             for t in range(problem.head.n):  # an empire without roads
                 best.use[t] = 0
             problem.check(best)
+
+    @unittest.skipUnless(processor.LIBRARY.is_file(), "walk.c not compiled")
+    def test_ancado_never_lodges_without_a_way_out(self):
+        problem = Problem.load(ROOT / "tests/data/mapa300.npz")
+        ancado = problem.head.ancado
+        prize = problem.tables["prize"]
+        for k in np.flatnonzero(problem.tables["pairat"] >= 0):
+            if k % MAXR == ancado:  # every worker wants to live there
+                prize[problem.tables["pairat"][k]] = 1e6
+        engine = processor.Engine(problem, 7, 2, 4)
+        self.addCleanup(engine.close)
+        best = Best.from_buffer_copy(hunt(engine, 2).tobytes())
+        self.assertGreater(best.score, 0)
+        self.assertAlmostEqual(problem.check(best), best.score, delta=1e-3)
+
+
+class QualityTest(unittest.TestCase):
+    def test_never_claims_more_than_the_proof(self):
+        searched = {"metas": 100.0, "limite": 50.0}
+        self.assertAlmostEqual(empire_run.distance(20.0, searched), 0.2)
+        self.assertEqual(empire_run.distance(50.0, searched), 0.0)
+        self.assertIsNone(empire_run.distance(20.0, searched | {"limite": float("inf")}))
 
 
 if __name__ == "__main__":

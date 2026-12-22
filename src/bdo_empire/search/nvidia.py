@@ -13,7 +13,7 @@ from bdo_empire.search.pack import NAMES, Best, Problem
 
 BLOCK = 64
 PER_BLOCK = 2  # walkers, one for each warp of 32 threads
-PER_CORE = 64  # walkers for each multiprocessor: all the warps it holds at a time
+PER_CORE = 32  # walkers for each multiprocessor: more of them aren't faster, only slower each
 BLOCKING_SYNC = 4  # wait without spending a processor core
 
 

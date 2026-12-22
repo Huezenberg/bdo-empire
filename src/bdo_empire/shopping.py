@@ -44,7 +44,7 @@ def npc_prices(items: list[int]) -> dict[str, dict]:
                 cache[item] = parse_item_page(html)
     if missing:
         ds.write_json(NPC_FILE, json.dumps(cache))
-    return {str(i): cache.get(str(i), {"npc": False, "price": None}) for i in items}
+    return {str(i): cache.get(str(i), {"npc": False, "price": None, "unknown": True}) for i in items}
 
 
 def build_shopping(

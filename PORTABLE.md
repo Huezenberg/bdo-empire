@@ -42,6 +42,7 @@ exporte em **Settings** no Workerman antigo e importe no novo.
 Em **Jornadas**, clique em **Nova jornada**, dê um nome e siga as 6 etapas:
 
 1. **Mochila**: escolha o foco (culinária, alquimia, misto ou 100% prata) e os itens.
+   As duas escolhas se somam: o império produz para o foco **e** para os itens que você marcar.
 2. **Ritmo**: quanto dos nodes de cada item, de pouco até TODOS.
 3. **Caravana** (opcional): caixas de comércio mais rentáveis para o seu nível.
 4. **Império**: quantos pontos de contribuição usar e o tempo de cálculo.
@@ -59,11 +60,27 @@ caros demais, contando o caminho até eles:
 O relatório da jornada mostra cada node cortado e o motivo. Se quiser um deles mesmo assim,
 marque no resultado e calcule de novo.
 
+### Processador ou GPU
+
+O cálculo roda no processador em qualquer computador. Quem tem placa **NVIDIA** pode escolher
+**Processador + GPU NVIDIA**: a placa ajuda a procurar, só com o driver que ela já tem.
+Em outras marcas a opção fica desligada. A precisão é a mesma, porque o processador confere
+cada império no modelo exato. Num Ryzen 7 9800X3D com uma RTX 4060 Ti, e o jogo aberto, o
+processador testou 2,1 milhões de combinações por segundo, e a placa, 0,9 milhão.
+
+O resultado diz a qualidade provada: "No mínimo 98%" quer dizer que nenhum império com essas
+metas e esse CP passa dele em mais de 2%, contando as metas antes da prata. O programa
+considera, para cada node, as 6 cidades que melhor pagam e as 7 mais próximas.
+
 ## Cercas
 
 Partimos da premissa de que toda cerca tem um trabalhador. O programa planta primeiro o que
 as suas receitas usam e o mercado não tem. O cultivo leva 20, 21 ou 22 horas, conforme a
 temperatura do lugar. As colheitas são médias medidas pela comunidade.
+
+O que um NPC vende não ocupa cerca, nem o que ele pode substituir na receita. As colheitas de
+alta qualidade e especiais contam pelo que valem na receita, ou pelas trocas do vendedor de
+sementes, conforme a tabela de substituição da comunidade.
 
 ## Continuar de onde parou
 
