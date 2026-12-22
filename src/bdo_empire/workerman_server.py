@@ -4,9 +4,12 @@
 The site (a static build of workermanjs plus its data folder) ships inside the app,
 so nothing has to be installed. Workerman keeps its settings in the browser's local
 storage, which is tied to the address, so the port is fixed when possible.
+
+The same server shows the mission guide at /guia/ and saves its progress to a file.
 """
 
 import http.server
+import json
 import sys
 import threading
 import time
@@ -14,8 +17,12 @@ import webbrowser
 from functools import partial
 from pathlib import Path
 
+from bdo_empire import guide_page, progress
+
 PORTS = range(47833, 47843)
 PREFIX = "/workerman/"
+GUIDE = "/guia/"
+MAX_PROGRESS = 5_000_000  # bytes; a finished guide is about 100 KB
 
 _server: http.server.ThreadingHTTPServer | None = None
 _imports: Path | None = None
@@ -49,8 +56,69 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             path = "/" + path[len(PREFIX) :]
         return super().translate_path(path)
 
+    def _reply(self, status: int, body: bytes, kind: str):
+        self.send_response(status)
+        self.send_header("Content-Type", f"{kind}; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _own_address(self) -> str:
+        return f"127.0.0.1:{self.server.server_address[1]}"
+
+    def _send_guide(self):
+        # other sites must not read it through a domain that points to this machine
+        if self.headers.get("Host") != self._own_address():
+            self.send_error(403)
+            return
+        try:
+            body = guide_page.render()
+        except (OSError, ValueError):
+            self.send_error(404)
+            return
+        self._reply(200, body, "text/html")
+
+    def do_POST(self):
+        path, _, query = self.path.partition("?")
+        if path != GUIDE + "progresso":
+            self.send_error(404)
+            return
+        own = self._own_address()
+        if (
+            self.headers.get("Host") != own
+            or self.headers.get("Origin") != f"http://{own}"
+            or self.headers.get("Content-Type") != "application/json"
+        ):
+            self.send_error(403)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            size = -1
+        if not 0 < size <= MAX_PROGRESS:
+            self.close_connection = True
+            self.send_error(413)
+            return
+        try:
+            rev = progress.save_guide_state(
+                json.loads(self.rfile.read(size)),
+                self.headers.get("X-Rev", ""),
+                force=query == "forcar=1",
+            )
+        except progress.Conflict:
+            self._reply(409, b"{}", "application/json")
+        except ValueError:
+            self._reply(400, b"{}", "application/json")
+        except OSError:
+            self._reply(500, b"{}", "application/json")
+        else:
+            self._reply(200, json.dumps({"rev": rev}).encode(), "application/json")
+
     def do_GET(self):
         raw = self.path.split("?", 1)[0]
+        if raw == GUIDE:
+            self._send_guide()
+            return
         if raw in ("/", "/workerman"):
             self.send_response(302)
             self.send_header("Location", PREFIX)
@@ -106,3 +174,10 @@ def open_empire(empire_file: Path | None) -> str:
         url += f"?import=imports/{empire_file.name}&t={int(time.time())}"
     webbrowser.open(url)
     return base
+
+
+def open_guide(imports_dir: Path) -> str:
+    """Open the mission guide in the default browser."""
+    url = start(imports_dir).removesuffix(PREFIX) + GUIDE
+    webbrowser.open(url)
+    return url

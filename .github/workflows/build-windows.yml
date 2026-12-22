@@ -57,6 +57,11 @@ jobs:
           uv sync --frozen
           uv pip install pyinstaller
 
+      - name: Test saved progress
+        run: uv run python -m unittest discover tests
+        env:
+          PYTHONPATH: src
+
       - name: Make icon
         run: uv run python -m bdo_empire.logo installer/logo.ico
         env:
@@ -80,6 +85,8 @@ jobs:
           --hidden-import bdo_empire.wizard_data
           --hidden-import bdo_empire.empire_run
           --hidden-import bdo_empire.workerman_server
+          --hidden-import bdo_empire.progress
+          --hidden-import bdo_empire.guide_page
           --hidden-import bdo_empire.craft_goals
           --hidden-import bdo_empire.trade_crates
           --hidden-import bdo_empire.shopping
