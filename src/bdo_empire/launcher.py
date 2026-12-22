@@ -51,12 +51,10 @@ def selftest() -> None:
     if app.has_webview2():
         import clr  # noqa: F401
         import webview  # noqa: F401
-    from bdo_empire.search import nvidia, processor
+    from bdo_empire.search import processor
 
-    assert processor.LIBRARY.is_file(), "the processor's search is missing"
-    assert processor.LIBRARY.with_name("sweep.ptx").is_file(), "the NVIDIA search is missing"
+    assert processor.LIBRARY.is_file(), "the search is missing"
     processor.ctypes.CDLL(str(processor.LIBRARY))
-    print(nvidia.describe())
     model = highspy.Highs()
     model.setOptionValue("output_flag", False)
     x = model.addVariable(lb=0, ub=1)

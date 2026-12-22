@@ -1,4 +1,4 @@
-"""The search on the processor, with the compiled walk.c and one thread for each core asked."""
+"""The search, with the compiled walk.c and one thread for each core asked."""
 
 import ctypes
 import sys
@@ -18,8 +18,6 @@ class _Data(ctypes.Structure):
 
 
 class Engine:
-    name = "processador"
-
     def __init__(self, problem: Problem, seed: int, cores: int, walkers: int | None = None):
         self.lib = lib = ctypes.CDLL(str(LIBRARY))
         p = ctypes.c_void_p

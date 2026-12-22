@@ -60,17 +60,7 @@ caros demais, contando o caminho até eles:
 O relatório da jornada mostra cada node cortado e o motivo. Se quiser um deles mesmo assim,
 marque no resultado e calcule de novo.
 
-### Processador ou GPU
-
-O cálculo roda no processador em qualquer computador. Quem tem placa **NVIDIA** pode escolher
-**Processador + GPU NVIDIA**: a placa ajuda a procurar, só com o driver que ela já tem.
-Em outras marcas a opção fica desligada. A precisão é a mesma, porque o processador confere
-cada império no modelo exato.
-
-A placa usa um algoritmo próprio: uma passada pelo mapa avalia todos os nodes para todas as
-cidades de uma vez. Num Ryzen 7 9800X3D com uma RTX 4060 Ti livre, ela fez cerca de 2 vezes
-mais dessas passadas por segundo do que o processador. Com o jogo ocupando a placa, ela faz
-menos do que o processador. Por isso a opção compensa mais com o jogo fechado ou minimizado.
+### Qualidade do resultado
 
 O resultado diz a qualidade provada. Com as metas cumpridas, "No mínimo 99%" quer dizer que
 nenhum império com essas metas e esse CP rende mais de 1% de prata além dele. Com metas ainda

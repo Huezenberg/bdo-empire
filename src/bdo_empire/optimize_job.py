@@ -143,7 +143,6 @@ def run(folder: Path, work: dict) -> int:
                 worth=work["viavel"],
                 region=work["servidor"],
                 named=work["escolhidos"],
-                engine=work.get("motor", "processador"),
             )
         result |= {"cp": work["cp"], "servidor": work["servidor"], "feito": time.time()}
         progress.save(progress.RESULT, result, home=folder)

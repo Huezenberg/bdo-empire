@@ -62,7 +62,6 @@ def describe(result: dict) -> dict:
         "folga": result["gap"],
         "folga_prata": result.get("gap_prata"),
         "provado": result.get("provado", False),
-        "motor": result.get("motor"),
         "cp": result.get("cp"),
         "feito": result.get("feito"),
         "metas": [

@@ -45,7 +45,6 @@ from bdo_empire import (
     report_page,
     shopping,
 )
-from bdo_empire.search import nvidia
 
 PORTS = range(47833, 47843)
 PREFIX = "/workerman/"
@@ -235,7 +234,6 @@ _API: dict[tuple[str, str], Callable] = {
     },
     ("POST", "caixas"): _crates,
     ("GET", "caixas-progresso"): lambda _d: dict(journey_plan.crates_progress),
-    ("GET", "placa"): lambda _d: nvidia.describe(),
     ("POST", "otimizar"): _optimize,
     ("POST", "otimizar-estado"): _optimizing,
     ("POST", "otimizar-parar"): lambda d: optimize_job.stop(_folder(d)) or {},

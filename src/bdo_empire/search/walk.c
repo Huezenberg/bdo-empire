@@ -1,17 +1,12 @@
-/* The search on the processor, sweep.h and steps.h: one call per walker, from as many threads as wanted. */
+/* The search, sweep.h and steps.h: one call per walker, from as many threads as wanted. */
 #include <math.h>
 #include <string.h>
-#define EXP expf
-#define LOG logf
-#define SH
 #ifdef _MSC_VER
 #include <intrin.h>
 static __inline int CTZ(unsigned long x) { unsigned long at; _BitScanForward(&at, x); return (int)at; }
 #else
 #define CTZ __builtin_ctz
 #endif
-#define OR(p, v) (*(p) |= (v))
-#define REDUCE_BEST(v, p, at) (p)
 #include "sweep.h"
 #include "steps.h"
 #include "cut.h"

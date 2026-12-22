@@ -364,7 +364,7 @@ def optimize(
     vars["base_farm_counts"] = base_farm_counts
 
     print("Solving mip problem...")
-    if "engine" in data["config"]:  # the guided journey
+    if data["config"].get("guided"):  # the guided journey
         from bdo_empire.empire_search import search
 
         model, vars["search"] = search(G, model, vars, data["config"], controller)

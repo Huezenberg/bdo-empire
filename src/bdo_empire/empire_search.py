@@ -1,8 +1,7 @@
 # empire_search.py
 """The guided journey's optimizer: three engines on the same problem, sharing the best empire.
 
-1. The hunt (search/) tries millions of whole empires, on the processor and, if asked, on an
-   NVIDIA card too.
+1. The hunt (search/) tries many thousands of whole empires.
 2. The polish frees a piece of the map at a time and has HiGHS solve that piece exactly.
 3. HiGHS on the whole map proves how far the best empire can still be from the perfect one.
 
@@ -34,7 +33,6 @@ WALL_SHARE = 0.1  # of the proof's time, to strengthen the model
 PIECE_SECONDS = 20.0
 GRACE = 2.0  # seconds after the end; HiGHS can take much longer than that to notice it
 LEAST = 1e-4  # millions of silver a day: a better empire by less than this is the same one
-CPU, NVIDIA = "processador", "nvidia"
 
 
 @dataclass
@@ -132,28 +130,10 @@ def make_problem(G, config: dict):
         return None
 
 
-def _engines(kind: str, problem, cores: int) -> list:
-    """The card first, when asked for and able, and always the processor, unless it can't open."""
-    from bdo_empire.search import nvidia, processor
-
-    found = []
-    if kind == NVIDIA:
-        try:
-            found.append(nvidia.Engine(problem, random.getrandbits(31)))
-        except nvidia.NoCard as e:
-            print(f"NVIDIA: {e}. Usando só o processador.")
-    try:
-        found.append(processor.Engine(problem, random.getrandbits(31), cores))
-    except OSError as e:
-        print(f"A busca no processador não abriu ({e}).")
-    return found
-
-
-def _hunt(engine, problem, model, vars, top: Top, seconds: float, stop) -> bool:
-    """Whether the engine worked until the end. If the card fails, the others go on without it."""
-    from bdo_empire.search.nvidia import NoCard
+def _hunt(problem, model, vars, top: Top, seconds: float, cores: int, stop) -> None:
     from bdo_empire.search.hunt import hunt
     from bdo_empire.search.pack import Best
+    from bdo_empire.search.processor import Engine
 
     def found(raw):
         best = Best.from_buffer_copy(raw.tobytes())
@@ -165,12 +145,13 @@ def _hunt(engine, problem, model, vars, top: Top, seconds: float, stop) -> bool:
             top.offer(*exact)
 
     try:
+        engine = Engine(problem, random.getrandbits(31), cores)
+    except OSError as e:
+        print(f"A busca não abriu ({e}).")
+        return
+    try:
         hunt(engine, seconds, stop, found, seed=random.getrandbits(31))
-        print(f"Busca em {engine.name}: {hunt.speed:,.0f} tentativas por segundo")
-        return True
-    except NoCard as e:
-        print(f"{engine.name} parou: {e}. O processador continuou sozinho.")
-        return False
+        print(f"Busca: {hunt.speed:,.0f} tentativas por segundo")
     finally:
         engine.close()
 
@@ -270,7 +251,7 @@ def _prove(G, model: Highs, vars: dict, top: Top, seconds: float, stop, out: dic
 
 
 def search(G, model: Highs, vars: dict, config: dict, controller: SolverController) -> tuple[Highs, dict]:
-    """The model holding the best empire found, and {"limite", "provado", "motor"}.
+    """The model holding the best empire found, and {"limite", "provado"}.
 
     `limite` is what no empire can beat, by HiGHS.
     """
@@ -280,33 +261,20 @@ def search(G, model: Highs, vars: dict, config: dict, controller: SolverControll
     top = Top(config.get("on_improve"))
     goals = resolve_item_goals(G, config)
     worth = sum(goal_weights(goals, config).values())  # of all goals together
-    out = {"limite": np.inf, "provado": False, "motor": None, "metas": worth}
+    out = {"limite": np.inf, "provado": False, "metas": worth}
     stop = controller.is_interrupted
     cores = max((os.cpu_count() or 2) - 1, 1)
 
     problem = make_problem(G, config)
-    engines = _engines(config.get("engine", CPU), problem, cores) if problem else []
+    if problem:
+        _hunt(problem, model, vars, top, seconds * HUNT_SHARE, cores, stop)
     done = SolverController()  # the proof has nothing left to look for
 
     def halt():
         return stop() or done.is_interrupted()
 
-    worked = [engine.name for engine in engines]
-
-    def work(engine, seconds):
-        if not _hunt(engine, problem, model, vars, top, seconds, halt):
-            worked.remove(engine.name)
-
-    card = None
-    for engine in engines:
-        if engine.name == CPU:
-            work(engine, seconds * HUNT_SHARE)
-        else:  # the card goes on until the end, while the processor does the exact part
-            card = Thread(target=work, args=(engine, seconds), daemon=True)
-            card.start()
-
     left = end - time.monotonic()
-    helpers = [card] if card else []
+    helpers = []
     if left > 2 and not stop():
         def prove():
             _prove(G, model, vars, top, left, stop, out)
@@ -323,13 +291,12 @@ def search(G, model: Highs, vars: dict, config: dict, controller: SolverControll
         ]
         for t in polishers:
             t.start()
-        helpers += [*polishers, prover]
+        helpers = [*polishers, prover]
     while any(t.is_alive() for t in helpers) and time.monotonic() < end + GRACE:
         time.sleep(0.1)
     top.on_improve = None  # who is late speaks to nobody
     done.stop()
     out = dict(out)
-    out["motor"] = " + ".join(sorted(worked, key=lambda name: name != CPU)) or "HiGHS"
 
     final = model
     final.setOptionValue("output_flag", False)

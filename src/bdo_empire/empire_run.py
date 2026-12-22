@@ -240,14 +240,12 @@ def run(
     worth: dict | None = None,
     region: str | None = None,
     named: list[int] | None = None,
-    engine: str = "processador",
 ) -> dict:
     """Optimize the empire. Returns workerman json, value per day and the goals report.
 
     `worth` turns on viability.py for the items asked from all nodes:
     {"fator": ..., "prata": ..., "forcados": [node, ...]}. With `region`, goals of items the
     market can't supply come before the others, and so do the `named` ones, which the player picked.
-    `engine` is where empire_search.py hunts: "processador" or "nvidia".
     """
     from bdo_empire import main as M
     from bdo_empire.generate_graph_data import generate_graph_data
@@ -267,7 +265,7 @@ def run(
     solver["mip_improvement_timeout"] = inf
     solver["log_to_console"] = False
     config["solver"] = solver
-    config["engine"] = engine
+    config["guided"] = True
     config["item_goals"] = {}
     config["item_shares"] = {int(k): float(v) for k, v in shares.items()}
     lodging = lodging or M.lodging_specifications
@@ -343,7 +341,6 @@ def run(
         "gap": 0.0 if searched["provado"] else distance(info.objective_function_value, searched),
         "gap_prata": silver_distance(info.objective_function_value, silver_day / 1e6, searched),
         "provado": searched["provado"],
-        "motor": searched["motor"],
         "seconds": time.time() - t0,
         "goals": goals,
         "viabilidade": viable,

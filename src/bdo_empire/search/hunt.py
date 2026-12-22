@@ -1,4 +1,4 @@
-"""The search itself, the same for any engine: rounds of cooling, where the best walkers multiply.
+"""The search itself: rounds of cooling, where the best walkers multiply.
 
 A round heats the walkers up and cools them slowly. The first one starts from empty maps.
 After each, half of every village restarts from the better half, reheated just enough
@@ -12,7 +12,7 @@ import numpy as np
 HOT, COLD = 1e5, 100.0  # millions of silver, the objective's unit
 REHEAT = 1e3, 3e4
 VILLAGE = 16
-SLICE = 0.25  # seconds at a time on the card, that also draws the player's screen
+SLICE = 0.25  # seconds between looks at the clock and at the stop button
 
 
 def hunt(engine, seconds, stop=lambda: False, found=lambda best: None, first=0.25, each=0.12, seed=0):

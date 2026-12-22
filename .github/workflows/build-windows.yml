@@ -109,9 +109,7 @@ jobs:
           --hidden-import bdo_empire.wizard_data
           --hidden-import bdo_empire.journey_plan
           --hidden-import bdo_empire.optimize_job
-          --add-data "src/bdo_empire/search/sweep.ptx;bdo_empire/search"
           --add-binary "src/bdo_empire/search/walk.dll;bdo_empire/search"
-          --hidden-import bdo_empire.search.nvidia
           --hidden-import bdo_empire.search.processor
           --hidden-import bdo_empire.search.hunt
           --hidden-import bdo_empire.viability

@@ -353,27 +353,6 @@ function imperio() {
 const PASSOS = { prices: 'Ver os preços do mercado', values: 'Calcular quanto cada node rende em cada cidade', graph: 'Montar o mapa e separar os nodes caros demais', solve: 'Escolher a melhor combinação de nodes', export: 'Gerar o império para o Workerman' };
 const relogio = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 let olhando;
-/** Processor or NVIDIA card. The card's choice opens only after the program finds one. */
-function ondeCalcular() {
-  const opcao = (id, texto) => {
-    const i = el('input', { type: 'radio', name: 'motor', value: id, checked: J.plano.motor === id, disabled: id === 'nvidia' });
-    i.addEventListener('change', () => { J.plano.motor = id; mudou(); });
-    return el('label', {}, i, el('span', {}, texto));
-  };
-  const gpu = opcao('nvidia', 'Processador + GPU NVIDIA'), cpu = opcao('processador', 'Processador');
-  const dica = el('p', { class: 'dica', id: 'placa', role: 'status' }, 'Procurando a placa de vídeo...');
-  const placa = p => {
-    dica.textContent = p.erro ?? '';
-    if (p.erro) {
-      if (J.plano.motor === 'nvidia') { J.plano.motor = 'processador'; $('input', cpu).checked = true; mudou(); }
-      return;
-    }
-    $('input', gpu).disabled = false;
-    dica.textContent = `${p.nome}, ${nf(p.memoria)} GB. A precisão é a mesma nas duas opções. A placa ajuda mais com o jogo fechado, porque os dois dividem a GPU.`;
-  };
-  return { placa, campo: el('div', { class: 'campo largo', role: 'radiogroup', 'aria-label': 'Onde calcular' },
-    el('span', { class: 'rotulo' }, 'Onde calcular'), el('div', { class: 'opcoes' }, cpu, gpu), dica) };
-}
 function otimizar() {
   const passos = el('ol', { class: 'passos-calculo' }, ...Object.entries(PASSOS).map(([id, t]) => el('li', { 'data-passo': id }, t)));
   const aviso = el('p', { class: 'aviso', id: 'calculo', role: 'status' });
@@ -393,10 +372,7 @@ function otimizar() {
     } catch (e) { avisoEm(aviso, frase(e), true); iniciar.disabled = false; }
   }, { class: 'principal', id: 'iniciar' });
   queueMicrotask(acompanhar);
-  const { campo, placa } = ondeCalcular();
-  api('placa').then(placa, () => placa({ erro: 'Não consegui verificar a placa de vídeo.' }));
   return [
-    campo,
     el('p', {}, 'O cálculo leva alguns minutos e usa bastante o processador. Você pode usar as outras telas enquanto isso, só não feche o programa.'),
     passos, aviso, el('div', { class: 'acoes' }, iniciar, parar),
   ];
@@ -450,8 +426,7 @@ function resultado() {
   const r = J.resultado, v = r.viavel, p = J.plano;
   const fatos = [['Rende por dia', nf(r.prata) + ' de prata'], ['Trabalhadores em nodes', nf(r.nodes)],
     ...(r.cp ? [['CP para os nodes', nf(r.cp)]] : []),
-    ['Qualidade', qualidade(r)],
-    ...(r.motor ? [['Calculado em', r.motor.replace('processador', 'Processador')]] : [])];
+    ['Qualidade', qualidade(r)]];
   const recalcular = acao('Calcular de novo com esses nodes', () => irPara('Otimizar'), { class: 'botao', hidden: true });
   const cortes = !v ? [el('p', { class: 'vazio' }, 'Nada foi cortado: o check "Só nodes que valem o CP" estava desligado, ou nenhum item pedia TODOS os nodes.')]
     : !v.cortados.length ? [el('p', { class: 'vazio' }, 'Todos os nodes dos itens em TODOS valem o CP que custam.')]

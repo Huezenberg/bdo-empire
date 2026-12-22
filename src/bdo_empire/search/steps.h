@@ -1,4 +1,4 @@
-/* Small moves for the processor: one walk out of one town at a time. A sweep.h move prices the whole
+/* Small moves: one walk out of one town at a time. A sweep.h move prices the whole
  * map and lands further; these are many and quick, and polish what the others find.
  */
 typedef struct {
@@ -90,7 +90,7 @@ FN void move(const Data *d, State *s, Work *w, Trail *f, double heat, double *no
     if (t < 0) fails++; else in[nin++] = t;
   }
   double v = score(d, s), diff = v - *now;
-  if (diff >= 0 || unit(s) < EXP((float)(diff / heat))) { *now = v; return; }
+  if (diff >= 0 || unit(s) < expf((float)(diff / heat))) { *now = v; return; }
   while (nin) take_out(d, s, w, in[--nin]);
   while (nout) {
     nout--; int t = out[nout]; s->len[t] = (unsigned char)kl[nout];
@@ -101,7 +101,7 @@ FN void move(const Data *d, State *s, Work *w, Trail *f, double heat, double *no
 
 /* `steps` moves, cooling from `hot` to `cold`. */
 FN void walk(const Data *d, State *s, Work *w, Trail *f, Best *b, int steps, double hot, double cold) {
-  double now = score(d, s), heat = hot, fall = EXP((float)(LOG((float)(cold / hot)) / steps));
+  double now = score(d, s), heat = hot, fall = expf((float)(logf((float)(cold / hot)) / steps));
   for (int i = 0; i < MAXN; i++) f->dist[i] = FAR;
   for (int k = 0; k < steps; k++, heat *= fall) {
     double before = now;
