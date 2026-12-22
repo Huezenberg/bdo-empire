@@ -79,8 +79,11 @@ function salvarJornada() {
     e => avisar('#etapa-aviso', `Não consegui salvar: ${e.message}`, true));
   return salvando;
 }
+let entrada = 0; // leaving, or opening another, gives up on the one still opening
 async function entrarNaJornada(nome) {
+  const minha = ++entrada;
   await salvarJornada();
+  if (minha !== entrada) return;
   J = null;
   $('#lista-jornadas').hidden = true;
   $('#jornada-aberta').hidden = false;
@@ -91,17 +94,21 @@ async function entrarNaJornada(nome) {
   $('.passo').hidden = true;
   let r;
   try { r = await api('jornada-abrir', { nome }); } catch (e) {
+    if (minha !== entrada) return;
     sairDaJornada();
     throw e;
   }
+  if (minha !== entrada) return;
   J = { nome, ...r, cartoes: new Map(r.itens.map(c => [c.item, c])) };
   $('.passo').hidden = false;
   const { calculando } = await api('estado');
+  if (minha !== entrada) return;
   let etapa = calculando === nome ? 'Otimizar' : J.plano.etapa;
   if (etapa === 'Resultado' && !J.resultado) etapa = 'Otimizar';
   irPara(etapa);
 }
 function sairDaJornada() {
+  entrada++;
   salvarJornada();
   J = null;
   $('#jornada-aberta').hidden = true;

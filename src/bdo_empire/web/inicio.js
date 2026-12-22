@@ -3,13 +3,15 @@
 window.BDO = { mostrar, etapa: irPara };
 
 addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
+// a link to the screen already open changes no hash
+for (const a of document.querySelectorAll('a[href="#jornada"]')) a.addEventListener('click', () => { if (location.hash === '#jornada') mostrar('jornada'); });
 $('#recolher').addEventListener('click', () => recolher(!document.body.classList.contains('fechado')));
 $('#carregar-imperio').addEventListener('click', () => carregarImperio($('#qual-imperio').value));
 $('#campos-venda').addEventListener('input', contaVenda);
 $('#campos-venda').addEventListener('submit', e => e.preventDefault());
 $('#campos-venda').addEventListener('change', e => { const v = ler(e.target.value); if (v) e.target.value = nf(v); });
 $('#seguir').addEventListener('click', seguir);
-$('#voltar-jornadas').addEventListener('click', async () => { sairDaJornada(); await salvando; listarJornadas(); });
+$('#voltar-jornadas').addEventListener('click', () => mostrar('jornada'));
 $('#etapa-anterior').addEventListener('click', () => irPara(ETAPAS[ETAPAS.indexOf(J.plano.etapa) - 1]));
 $('#etapa-proxima').addEventListener('click', () => irPara(ETAPAS[ETAPAS.indexOf(J.plano.etapa) + 1]));
 $('#calcular-compras').addEventListener('click', calcularCompras);

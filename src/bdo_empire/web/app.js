@@ -331,19 +331,13 @@ async function listarJornadas() {
   $('#sem-jornada').hidden = jornadas.length > 0;
   $('#acoes-jornada').hidden = !jornadas.length;
 }
-/** The screen shows the open journey, or the list when none is. */
+/** The screen always opens on the list: the player picks a journey to go on with, or a new one. */
 async function abrirJornada(nome) {
-  if (nome) await iniciarJornada(nome);
-  else if (J) await atualizarPersonagem(); else await listarJornadas();
-}
-/** Meu personagem may have changed while a journey is open. */
-async function atualizarPersonagem() {
-  await gravarPendente();
-  const minha = J, r = await api('jornada-abrir', { nome: minha.nome });
-  if (J !== minha) return;
-  minha.personagem = r.personagem;
-  minha.cercas_cp = r.cercas_cp;
-  if (['Caravana', 'Império'].includes(minha.plano.etapa)) irPara(minha.plano.etapa);
+  if (nome) return iniciarJornada(nome);
+  avisar('#jornada-aviso', '');
+  sairDaJornada();
+  await salvando;
+  await listarJornadas();
 }
 async function novaJornada() {
   const { jornadas } = await api('estado'), usados = jornadas.map(j => j.nome.toLowerCase());
