@@ -1,9 +1,18 @@
-/* The walk of walk.h for the processor: one call per walker, from as many threads as wanted. */
+/* sweep.h for the processor: one call per walker, from as many threads as wanted. */
 #include <math.h>
 #include <string.h>
 #define EXP expf
 #define LOG logf
-#include "walk.h"
+#define SH
+#ifdef _MSC_VER
+#include <intrin.h>
+static __inline int CTZ(unsigned long x) { unsigned long at; _BitScanForward(&at, x); return (int)at; }
+#else
+#define CTZ __builtin_ctz
+#endif
+#define OR(p, v) (*(p) |= (v))
+#define REDUCE_BEST(v, p, at) (p)
+#include "sweep.h"
 #include "cut.h"
 #ifdef _WIN32
 #define API __declspec(dllexport)
@@ -11,7 +20,9 @@
 #define API
 #endif
 
-API void sizes(int *out) { out[0] = sizeof(Walker); out[1] = sizeof(Work); out[2] = sizeof(Best); }
+typedef struct { Work w; Room room; unsigned int past[CAP + 1][MAXN]; } Desk;
+
+API void sizes(int *out) { out[0] = sizeof(Walker); out[1] = sizeof(Desk); out[2] = sizeof(Best); }
 API void start(const Data *d, Walker *s, Best *b, unsigned int seed) { clear(d, &s->s, seed); b->score = -1e300; }
 /* all but the dice, which come first */
 API void follow(Walker *s, Best *b, const Walker *from) {
@@ -19,9 +30,10 @@ API void follow(Walker *s, Best *b, const Walker *from) {
   if (s == from) return;
   memcpy((char *)s + sizeof(s->s.rng), (const char *)from + sizeof(s->s.rng), sizeof(Walker) - sizeof(s->s.rng));
 }
-API void run(const Data *d, Walker *s, Work *w, Best *b, int steps, double hot, double cold) {
-  w->road = s->road;
-  walk(d, &s->s, w, b, steps, hot, cold);
+API void run(const Data *d, Walker *s, Desk *w, Best *b, int steps, double hot, double cold) {
+  w->w.road = s->road;
+  w->w.past = w->past;
+  sweep(d, &s->s, &w->w, &w->room, b, steps, hot, cold, NOISE);
 }
 API int water(void) { return (int)sizeof(Water); }
 API int wall(int n, const int *adj0, const int *adj, const int *back, const double *open, const unsigned char *can,

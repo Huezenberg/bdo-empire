@@ -4,10 +4,11 @@ import ctypes
 
 import numpy as np
 
+MAXM, MAXE, MAXH = 700, 1800, 420  # as in sweep.h
 MAXN, MAXT, MAXR, MAXG, MAXY, NEAR, WAY = 1100, 760, 40, 256, 8, 16, 24
 NAMES = (
     "adj0", "adj", "cost", "allow", "tnode", "rnode", "rub", "rcost", "pt", "pairat",
-    "prize", "yitem", "yqty", "target", "weight", "near", "thru",
+    "prize", "yitem", "yqty", "target", "weight", "near", "thru", "radj0", "radj", "hook",
 )  # fmt: skip
 
 
@@ -16,7 +17,7 @@ class TooBig(Exception):
 
 
 class Head(ctypes.Structure):
-    _fields_ = [(k, ctypes.c_int) for k in ("n", "t", "r", "g", "budget", "ancado")] + [
+    _fields_ = [(k, ctypes.c_int) for k in ("n", "m", "t", "r", "g", "budget", "ancado")] + [
         ("nset", ctypes.c_int * 3),
         ("set", (ctypes.c_int * WAY) * 3),
     ]
@@ -39,7 +40,10 @@ class Problem:
     """
 
     def __init__(self, G, budget, goals, weights, ancado, ways):
-        self.nodes = nodes = list(G.node_indices())
+        ends = [i for i in G.node_indices() if G[i].get("prizes")]
+        # the nodes that roads can cross come first
+        self.nodes = nodes = [i for i in G.node_indices() if not G[i].get("prizes")] + ends
+        m = len(nodes) - len(ends)
         at = {i: k for k, i in enumerate(nodes)}
         self.terminals = terminals = [t for t in G.attrs["terminals"] if G[t]["prizes"]]
         self.towns = towns = list(G.attrs["root_indices"])
@@ -54,6 +58,13 @@ class Problem:
             raise TooBig
 
         adj = [sorted({at[j] for j in (*G.predecessor_indices(i), *G.successor_indices(i))}) for i in nodes]
+        inner = [[j for j in row if j < m] for row in adj[:m]]
+        hooks = [[j for j in row if j < m] for row in adj[m:]]
+        if (
+            m > MAXM or len(terminals) > MAXH or sum(map(len, inner)) > MAXE or any(len(h) != 1 for h in hooks)
+            or min(costs[m:], default=1) < 1 or len(towns) > 32
+        ):  # fmt: skip
+            raise TooBig
         allow = [
             sum(1 << town_at[r] for r, ub in G[i]["transit_bounds"].items() if ub > 0 and r in town_at)
             for i in nodes
@@ -96,9 +107,12 @@ class Problem:
             "target": np.array([goals[i] for i in items] or [1], np.float64),
             "weight": np.array([weights[i] for i in items] or [0], np.float64),
             "near": self._near(adj, [at[t] for t in terminals]),
+            "radj0": np.cumsum([0, *map(len, inner)]).astype(np.int32),
+            "radj": np.array([j for row in inner for j in row], np.int32),
+            "hook": np.array([hooks[at[t] - m][0] for t in terminals], np.int32),
             "thru": np.array([0 if p else 1 for p in prizes], np.int32),
         }
-        self.head = Head(len(nodes), len(terminals), len(towns), len(items), budget, town_at.get(ancado, -1))
+        self.head = Head(len(nodes), m, len(terminals), len(towns), len(items), budget, town_at.get(ancado, -1))
         for k, path in enumerate(ways):
             self.head.nset[k] = len(path)
             for j, i in enumerate(path):

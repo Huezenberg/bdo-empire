@@ -9,22 +9,11 @@
 #define SYNC __syncthreads()
 #define CTZ(x) (__ffs(x) - 1)
 #define OR(p, v) atomicOr(p, v)
-#define REDUCE_OR(x) reduce_or(m, x)
 #define REDUCE_BEST(v, p, at) reduce_best(m, v, p, at)
 struct Room;
-__device__ static unsigned int reduce_or(Room *m, unsigned int x);
 __device__ static int reduce_best(Room *m, float v, int p, int *at);
 #include "sweep.h"
 
-__device__ static unsigned int reduce_or(Room *m, unsigned int x) {
-  if (LANE == 0) m->word = 0;
-  SYNC;
-  if (x) atomicOr(&m->word, x);
-  SYNC;
-  x = m->word;
-  SYNC;
-  return x;
-}
 __device__ static int reduce_best(Room *m, float v, int p, int *at) {
   if (LANE == 0) m->top = 0;
   SYNC;
@@ -65,5 +54,5 @@ extern "C" __global__ void run(Data d, Walker *s, Desk *w, Best *b, const double
   if (k >= many) return;
   if (LANE == 0) { w[k].w.road = s[k].road; w[k].w.past = w[k].past; }
   SYNC;
-  sweep(&d, &s[k].s, &w[k].w, &room, b + k, steps, hot[k], cold[k], 0.3f);
+  sweep(&d, &s[k].s, &w[k].w, &room, b + k, steps, hot[k], cold[k], NOISE);
 }
