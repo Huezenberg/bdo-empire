@@ -72,6 +72,8 @@ def load_catalog(refresh: bool = False) -> dict[str, dict]:
     """{item key: {"name": pt name, "icon": codex icon path, "grade": 0..5}}."""
     if not refresh and ds.is_file(CATALOG_FILE):
         return json.loads(ds.read_text(CATALOG_FILE))
+    if not refresh:
+        return ds.codex("catalog")
     raw = json.loads(fetch_bytes(f"{CODEX}/query.php?a=items&l=pt", timeout=300))[
         "aaData"
     ]
@@ -94,6 +96,8 @@ def icon_path(item: int | str, catalog: dict) -> Path | None:
     try:
         data = fetch_bytes(CODEX + entry["icon"], timeout=30)
     except OSError:
+        return None
+    if data[:4] != b"RIFF":  # the site answered with a page instead
         return None
     folder.mkdir(exist_ok=True)
     target.write_bytes(data)

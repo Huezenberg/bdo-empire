@@ -9,7 +9,17 @@ from unittest import mock
 
 import rustworkx as rx
 
-from bdo_empire import data_store, fences, guide_build, guide_page, journey_plan, viability
+from bdo_empire import (
+    craft_goals,
+    data_store,
+    fences,
+    guide_build,
+    guide_page,
+    journey_plan,
+    shopping,
+    viability,
+    wizard_data,
+)
 
 
 def star(costs: dict[str, tuple[int, float]]):
@@ -87,6 +97,22 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(fences.clean({"cercas": {"finto": 5}})["cercas"]["finto"], 1)
         fences.save({"cercas": {"abundancia": 2, "dura": 1}})
         self.assertEqual(fences.cost(), {"cercas": 3, "aluguel": 10, "trabalhadores": 3, "cp": 13})
+
+    def test_a_new_installation_needs_no_site(self):
+        with mock.patch.object(data_store, "is_file", return_value=False):
+            with mock.patch.object(data_store, "request_content", side_effect=AssertionError):
+                recipes = craft_goals.load_recipes()["recipes"]
+                self.assertEqual(wizard_data.load_catalog()["9601"]["name"] != "", True)
+                self.assertTrue(shopping.npc_prices([7304])["7304"]["npc"])
+        self.assertTrue(all(isinstance(k, int) for k in recipes))
+
+    def test_a_blocked_page_is_not_an_answer(self):
+        page = "<script>function get_jhash(b)</script>"
+        with (
+            mock.patch.object(data_store, "request_content", return_value=page),
+            mock.patch.object(data_store, "write_json"),
+        ):
+            self.assertTrue(shopping.npc_prices([99999999])["99999999"]["unknown"])
 
     def test_plan_survives_bad_files(self):
         for bad in ({}, {"viavel": {"fator": 99}}, {"etapa": "Nada"}):

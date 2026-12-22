@@ -35,12 +35,13 @@ def parse_item_page(html: str) -> dict[str, Any]:
 
 def npc_prices(items: list[int]) -> dict[str, dict]:
     cache = ds.read_json(NPC_FILE) if ds.is_file(NPC_FILE) else {}
-    cache = {str(k): v for k, v in cache.items()}
+    # what came with the program first: a file from before may hold wrong answers
+    cache = {str(k): v for k, v in cache.items()} | ds.codex("npc")
     missing = [str(i) for i in items if str(i) not in cache]
     with ThreadPoolExecutor(max_workers=6) as pool:
         pages = pool.map(lambda i: ds.request_content(ITEM_URL.format(item=i)), missing)
         for item, html in zip(missing, pages):
-            if html:
+            if html and "get_jhash" not in html:  # not the page that asks for a browser
                 cache[item] = parse_item_page(html)
     if missing:
         ds.write_json(NPC_FILE, json.dumps(cache))
