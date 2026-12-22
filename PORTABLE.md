@@ -21,7 +21,7 @@ Tudo fica em uma janela só, com o menu à esquerda:
 - **Meu personagem**: pontos de contribuição, energia, servidor, peso, fada, impostos e vidas.
   Preencha uma vez, porque as outras telas usam estes dados. Os campos com * são obrigatórios.
 - **Jornadas**: monta impérios com o Blight. Você pode ter várias.
-- **Cercas**: diz o que plantar em cada cerca, em que cidade, e desenha como montar.
+- **Cercas**: diz o que plantar, para as suas receitas ou para ganhar contribuição, e onde.
 - **Workerman**: o mapa. Escolha uma jornada e clique em **Carregar** para ver o império dela.
 - **Guia de missões**: o que fazer no jogo, com as missões marcadas salvas.
 
@@ -69,8 +69,14 @@ considera, para cada node, as 6 cidades que melhor pagam e as 7 mais próximas.
 
 ## Cercas
 
-Partimos da premissa de que toda cerca tem um trabalhador. O programa planta primeiro o que
-as suas receitas usam e o mercado não tem. O cultivo leva 20, 21 ou 22 horas, conforme a
+Escolha o objetivo, diga quais cercas você tem e clique em **Calcular**. Você não precisa saber
+quantas receitas quer por dia: escolha os itens, e o programa diz quantos uma colheita rende.
+
+Para ganhar contribuição, o programa usa sementes mágicas. Colha com **F5**, guarde as sementes que
+voltarem e troque as Folhas Rosas com a NPC Liana. O número de folhas é uma estimativa.
+
+Partimos da premissa de que toda cerca tem um trabalhador. Para as receitas, o programa planta
+primeiro o que elas usam e o mercado não tem. O cultivo leva 20, 21 ou 22 horas, conforme a
 temperatura do lugar. As colheitas são médias medidas pela comunidade.
 
 O que um NPC vende não ocupa cerca, nem o que ele pode substituir na receita. As colheitas de

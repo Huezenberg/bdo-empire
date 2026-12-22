@@ -15,7 +15,7 @@ $('#voltar-jornadas').addEventListener('click', () => mostrar('jornada'));
 $('#etapa-anterior').addEventListener('click', () => irPara(ETAPAS[ETAPAS.indexOf(J.plano.etapa) - 1]));
 $('#etapa-proxima').addEventListener('click', () => irPara(ETAPAS[ETAPAS.indexOf(J.plano.etapa) + 1]));
 $('#calcular-compras').addEventListener('click', calcularCompras);
-$('#campos-cercas').addEventListener('submit', e => e.preventDefault());
+$('#campos-cercas').addEventListener('submit', e => { e.preventDefault(); planejarCercas(); });
 $('#qual-guia').addEventListener('change', e => abrirGuia(e.target.value));
 $('#escolha-nao').addEventListener('click', () => $('#escolha').close());
 for (const b of document.querySelectorAll('.criar-guia')) b.addEventListener('click', escolherParaGuia);

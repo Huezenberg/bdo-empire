@@ -95,8 +95,39 @@ class PlanTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             fences.clean({"cercas": {"abundancia": 8, "dura": 9}})
         self.assertEqual(fences.clean({"cercas": {"finto": 5}})["cercas"]["finto"], 1)
+        # Resistente is the same paid fence, so both share the limit of 8
+        owned = fences.clean({"cercas": {"resistente": 8, "clow": 2}})["cercas"]
+        self.assertEqual((owned["resistente"], owned["clow"]), (8, 2))
+        with self.assertRaises(ValueError):
+            fences.clean({"cercas": {"abundancia": 4, "resistente": 5}})
         fences.save({"cercas": {"abundancia": 2, "dura": 1}})
         self.assertEqual(fences.cost(), {"cercas": 3, "aluguel": 10, "trabalhadores": 3, "cp": 13})
+
+    def test_fences_for_contribution(self):
+        data = {"objetivo": "contribuicao", "cercas": {"resistente": 8, "clow": 1, "pequena": 1}}
+        with (
+            mock.patch.object(journey_plan, "name", side_effect=str),  # no network in tests
+            mock.patch.object(fences, "_magical", return_value={}),
+            mock.patch.object(fences.character, "load", return_value={"cp": 310}),
+        ):
+            plan = fences.plan(data)
+        gain = plan["contribuicao"]
+        self.assertEqual((len(plan["cercas"]), gain["sementes"], gain["pequenas"]), (9, 18, 1))
+        self.assertEqual(gain["exp"], 18 * fences.LEAVES / 20 * 900)
+        self.assertEqual((gain["exp_ponto"], gain["horas"]), (8_100, 20))
+
+    def test_both_aims_share_the_fences(self):
+        item = next(iter(fences._crops()))
+        need = {"itens": {item: 5.0}, "membros": (item,), "vale": fences.WHITE, "por_dia": {"comum": 5.0}}
+        with (
+            mock.patch.object(fences, "_needs", return_value=([need], set())),
+            mock.patch.object(fences, "_stock", return_value={}),
+            mock.patch.object(fences, "_magical", return_value={}),
+            mock.patch("bdo_empire.shopping.npc_prices", return_value={str(item): {"npc": False, "price": 0}}),
+            mock.patch.object(journey_plan, "name", side_effect=str),
+        ):
+            plan = fences.plan({"objetivo": "ambos", "cercas": {"dura": 3}, "receitas": {str(item): 5}})
+        self.assertEqual([bool(f.get("contribuicao")) for f in plan["cercas"]], [False, True, True])
 
     def test_a_new_installation_needs_no_site(self):
         with mock.patch.object(data_store, "is_file", return_value=False):

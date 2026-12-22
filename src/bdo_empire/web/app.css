@@ -246,12 +246,19 @@ progress:indeterminate::-webkit-progress-bar { background: none; }
 .premissa { max-width: 1240px; margin-bottom: 24px; padding: 12px 16px; border: 1px solid var(--gold-lo); background: var(--panel); }
 .premissa strong { font-weight: 600; color: var(--gold-hi); }
 .duas-cercas { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 40px; max-width: 1240px; align-items: start; }
-.tipo-cerca { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 12px; align-items: center; padding: 6px 0; }
+.tipo-cerca { display: grid; grid-template-columns: 40px minmax(0, 1fr) 72px; gap: 12px; align-items: center; padding: 6px 0; }
 .tipo-cerca label { margin: 0; } .tipo-cerca small { display: block; font-size: 14px; color: var(--taupe); }
 .atalhos { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 #campos-cercas .busca { grid-template-columns: minmax(0, 1fr) 130px; } #campos-cercas .itens { grid-template-columns: 1fr; max-height: 320px; overflow: auto; }
 #campos-cercas .quantos li { grid-template-columns: 40px minmax(0, 1fr) 72px auto auto; gap: 8px; }
 #plano-cercas { display: grid; gap: 28px; }
+#plano-cercas.velho { opacity: .45; }
+#cercas-objetivo { grid-template-columns: 1fr; }
+#cercas-receitas .so-nome { grid-template-columns: 40px minmax(0, 1fr) auto; }
+#cercas-receitas { margin: 0 0 14px; }
+.calcular { position: sticky; bottom: -48px; padding: 14px 0; background: var(--ink); border-top: 1px solid var(--gold-lo); } .calcular .dica { margin: 8px 0 0; }
+#campos-cercas details { margin-bottom: 20px; } #campos-cercas summary, #plano-cercas summary { padding: 8px 0; color: var(--gold-hi); cursor: pointer; }
+.fazer { margin: 12px 0; padding-left: 22px; } .fazer li { margin-bottom: 8px; }
 .cidade { display: grid; gap: 14px; }
 .cidade > h2 { padding-bottom: 8px; border-bottom: 1px solid var(--gold-lo); }
 .cercas { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 28px; }

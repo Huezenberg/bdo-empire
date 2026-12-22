@@ -176,18 +176,21 @@
   <section id="tela-cercas" class="tela rola" hidden aria-labelledby="h-cercas">
     <header class="topo">
       <h1 id="h-cercas">Cercas</h1>
-      <p>Diga quais cercas você tem e o que quer produzir. O programa escolhe o que plantar, onde, e desenha cada cerca.</p>
+      <p>Diga o seu objetivo e as cercas que tem. O programa escolhe o que plantar, onde, e desenha cada cerca.</p>
     </header>
     <p class="premissa"><strong>Partimos da premissa de que toda cerca tem um trabalhador.</strong> Ele poda e rega. Colher e plantar continua com você, uma vez por dia.</p>
     <div class="duas-cercas">
       <form id="campos-cercas" autocomplete="off" novalidate>
-        <fieldset><legend>Suas cercas</legend><div id="tipos-cerca"></div><p class="dica" id="total-cercas"></p></fieldset>
-        <fieldset><legend>O que você quer produzir por dia</legend>
+        <fieldset><legend>1. O que você quer com as cercas?</legend><div class="focos" id="cercas-objetivo"></div></fieldset>
+        <fieldset><legend>2. Quais cercas você tem?</legend><div id="tipos-cerca"></div><p class="dica" id="total-cercas"></p></fieldset>
+        <fieldset id="cercas-o-que"><legend>3. O que você costuma fazer?</legend>
+          <p class="dica">Só escolha os itens. O programa diz quantos uma colheita rende.</p>
           <div class="atalhos" id="cercas-atalhos"></div>
-          <div id="cercas-busca"></div>
           <ul class="quantos" id="cercas-receitas"></ul>
+          <div id="cercas-busca"></div>
         </fieldset>
-        <fieldset><legend>Preferências</legend><div class="campos" id="cercas-gostos"></div></fieldset>
+        <details><summary>Ajustes</summary><div id="cercas-quanto"></div><div class="campos" id="cercas-gostos"></div></details>
+        <div class="calcular"><button type="submit" class="principal" id="calcular-cercas">Calcular</button><p class="dica" id="cercas-aviso" role="status"></p></div>
       </form>
       <section id="plano-cercas" aria-live="polite"></section>
     </div>
