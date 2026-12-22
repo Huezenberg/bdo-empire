@@ -25,6 +25,9 @@ Expedition 33 (inspiration only, no game assets). Source of truth for values: `s
 
 Item grade borders keep their game meaning, toned for black: `#7d7566 #8fb36e #6f9fd8 #d9b24c #d98a4a #c8564a`.
 
+The same tokens are CSS variables in `src/bdo_empire/web/app.css`. There, text on dark that means
+loss uses `#e08a74`, a lighter garnet, to keep contrast at small sizes.
+
 ## Type
 
 - Display: **Marcellus SC** (inscriptional small caps, OFL) for titles, stage menu, nameplate,

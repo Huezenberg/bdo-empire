@@ -8,7 +8,10 @@
 
 ## Platform
 
-Windows desktop (customtkinter / Tk, frozen with PyInstaller into a portable `.exe`).
+Windows desktop, frozen with PyInstaller. The app's window is WebView2 (Edge's Chromium, via
+pywebview) over pages served on 127.0.0.1: `src/bdo_empire/web` (menu, Meu personagem), the
+bundled Workerman and the mission guide. The journey is still a customtkinter window that the
+app opens; it moves into the web pages in a later step.
 
 ## Users
 

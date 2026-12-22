@@ -66,6 +66,9 @@ if (fresh) note('Já marcou missões no arquivo antigo do guia? Abra-o, clique e
 })();
 </script>"""
 
+# beside the app's menu the page is narrow: its header wraps instead of crushing the summary
+_STYLE = """<style>.band-row{flex-wrap:wrap}div.band-row>div:first-child{flex:1 1 320px}</style>"""
+
 # open on the next mission instead of the top of the last city
 _TAIL = """<script>
 (() => {
@@ -84,4 +87,4 @@ def render() -> bytes:
     head = _HEAD.replace("__REV__", json.dumps(rev)).replace("__STATE__", embedded)
     start = html.index(">", html.index("<head")) + 1
     end = html.rindex("</body>")
-    return (html[:start] + head + html[start:end] + _TAIL + html[end:]).encode()
+    return (html[:start] + head + html[start:end] + _STYLE + _TAIL + html[end:]).encode()

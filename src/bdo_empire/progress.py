@@ -6,6 +6,7 @@ uninstalling the program never touches them:
 
     jornada.json    choices, stage and settings of the wizard
     resultado.json  the last optimized empire (needed to reopen the Resultado stage)
+    perfil.json     Meu personagem (see character.py)
     guia.json       missions checked in the guide (same format as the guide's own export)
     guia.html       the guide itself, chosen once by the player
     copias/         earlier versions, one per day and file, the newest KEEP of each
@@ -22,6 +23,7 @@ from pathlib import Path
 JOURNEY = "jornada"
 RESULT = "resultado"
 GUIDE = "guia"
+STAGES = ["Mochila", "Ritmo", "Caravana", "Compras", "Império", "Otimizar", "Resultado"]
 KEEP = 10
 
 _lock = threading.RLock()
@@ -109,7 +111,10 @@ def guide_file() -> Path:
 
 def install_guide(source: Path) -> None:
     """Keep a copy of the guide page the player chose. ValueError when it isn't one."""
-    content = source.read_bytes()
+    install_guide_page(source.read_bytes())
+
+
+def install_guide_page(content: bytes) -> None:
     if b"questline-imperio-v1" not in content or b"</body>" not in content:
         raise ValueError("esse arquivo não é o guia de missões do império")
     _write(guide_file(), content)
@@ -143,3 +148,14 @@ def save_guide_state(data: dict, base_rev: str, force: bool = False) -> str:
             raise Conflict
         save(GUIDE, data, archive=rev != base_rev)
         return guide_state()[1]
+
+
+# ---------- journey, as the app's menu shows it ----------
+def journey_summary() -> dict | None:
+    """Where the saved journey stopped, or None when there is none."""
+    saved = load(JOURNEY)
+    try:
+        stage = max(0, min(int(saved["stage"]), len(STAGES) - 1))
+    except (KeyError, TypeError, ValueError):
+        return None
+    return {"etapa": stage, "nome": STAGES[stage], "salvo_em": saved.get("saved_at", "")}

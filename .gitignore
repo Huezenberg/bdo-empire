@@ -164,3 +164,4 @@ installer/*.ico
 output/
 src/bdo_empire/workerman/
 installer/version.txt
+installer/MicrosoftEdgeWebview2Setup.exe

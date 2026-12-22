@@ -1,7 +1,8 @@
 ; Inno Setup script: self-contained installer for BDO Empire.
 ; Built by CI: ISCC /DAppVersion=<version> installer\bdo-empire.iss
 ; Expects the PyInstaller folder in "dist\BDO Empire" (exe + _internal, with Python,
-; the optimizer, the game data and the Workerman site inside) and installer\logo.ico.
+; the optimizer, the game data and the Workerman site inside), installer\logo.ico and
+; installer\MicrosoftEdgeWebview2Setup.exe (runs only where WebView2 is missing).
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -55,6 +56,7 @@ Type: filesandordirs; Name: "{app}\_internal"
 [Files]
 Source: "..\dist\BDO Empire\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\PORTABLE.md"; DestDir: "{app}"; DestName: "LEIA-ME.md"; Flags: ignoreversion
+Source: "MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWebView2
 
 [Icons]
 Name: "{group}\BDO Empire"; Filename: "{app}\BDO Empire.exe"; WorkingDir: "{app}"
@@ -63,8 +65,23 @@ Name: "{group}\{cm:UninstallProgram,BDO Empire}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\BDO Empire"; Filename: "{app}\BDO Empire.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
+Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Instalando o WebView2 da Microsoft..."; Flags: waituntilterminated; Check: NeedsWebView2
 Filename: "{app}\BDO Empire.exe"; Description: "{cm:LaunchProgram,BDO Empire}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallDelete]
 ; caches and downloaded data; the plans folder is kept
 Type: filesandordirs; Name: "{app}\bdo-empire-data"
+
+[Code]
+function HasVersion(Root: Integer; Key: String): Boolean;
+var
+  Version: String;
+begin
+  Result := RegQueryStringValue(Root, Key + '\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version)
+    and (Version <> '') and (Version <> '0.0.0.0');
+end;
+
+function NeedsWebView2: Boolean;
+begin
+  Result := not (HasVersion(HKLM32, 'SOFTWARE') or HasVersion(HKLM64, 'SOFTWARE') or HasVersion(HKCU, 'Software'));
+end;

@@ -18,7 +18,8 @@ from pathlib import Path
 
 import customtkinter as ctk
 
-from bdo_empire import blight, empire_run, progress
+from bdo_empire import blight, character, empire_run, progress
+from bdo_empire import data_store as ds
 from bdo_empire import deco
 from bdo_empire.deco import (
     GOLD,
@@ -39,7 +40,7 @@ from bdo_empire.deco import (
 )
 
 TITLE = "BDO Empire · Assistente do Blight"
-STAGES = ["Mochila", "Ritmo", "Caravana", "Compras", "Império", "Otimizar", "Resultado"]
+STAGES = progress.STAGES
 STAGE_ICONS = ["mochila", "ritmo", "caravana", "compras", "selo", "rota", "medalha"]
 WARN = "#e0a33a"  # busy banner: hard to miss, still in the palette
 WARN_BG = "#2a1d0b"
@@ -50,7 +51,8 @@ AUTOSAVE_MS = 2000
 ICON = 44
 PORTRAIT = (112, 129)
 
-REGIONS = ["sa", "na", "eu", "sea", "kr", "jp", "tw", "th", "mena", "ru"]
+REGIONS = character.SERVERS
+MY_TAX = "Igual ao Meu personagem"
 
 
 def trade_levels() -> list[tuple[str, int]]:
@@ -61,13 +63,7 @@ def trade_levels() -> list[tuple[str, int]]:
     return levels
 
 
-def default_output_dir() -> Path:
-    base = (
-        Path(sys.executable).resolve().parent
-        if getattr(sys, "frozen", False)
-        else Path.cwd()
-    )
-    return base / "planos"
+default_output_dir = ds.plans_dir
 
 
 # ---------- small widget factories in the deco vocabulary ----------
@@ -232,6 +228,7 @@ class GoalsWizard(ctk.CTk):
         self.result: dict | None = None
         self.controller = None
         self.budget_var = ctk.StringVar(value="")
+        self.taxes = dict(empire_run.TAX_OPTIONS)
         self.tax_var = ctk.StringVar(value=empire_run.TAX_OPTIONS[4][0])
         self.time_var = ctk.StringVar(value=empire_run.TIME_OPTIONS[1][0])
         self._rhythm_band: dict[int, str] = {}
@@ -242,6 +239,7 @@ class GoalsWizard(ctk.CTk):
         self.level_options = trade_levels()
         self.level_var = ctk.StringVar(value="Guru 1")
         self.region_var = ctk.StringVar(value="sa")
+        self.use_character()
         self.category_var = ctk.StringVar(value="Sugestões")
         self.search_var = ctk.StringVar()
         self.search_var.trace_add(
@@ -980,6 +978,27 @@ class GoalsWizard(ctk.CTk):
             return
         self._last_saved = text
 
+    def use_character(self):
+        """Take CP, server, tax and trade level from Meu personagem, when it was filled in.
+
+        They describe the player, not one journey, so they win over what a journey saved.
+        The CP is the exception: a journey may keep part of it for houses.
+        """
+        profile = character.load()
+        if profile is None:
+            return
+        self.taxes = {
+            MY_TAX: character.market_kept(profile),
+            **dict(empire_run.TAX_OPTIONS),
+        }
+        self.tax_var.set(MY_TAX)
+        self.region_var.set(profile["servidor"])
+        if profile["cp"] and not self.budget_var.get().strip():
+            self.budget_var.set(str(profile["cp"]))
+        level = character.level_label(profile["vidas"]["comercio"])
+        if level:
+            self.level_var.set(level)
+
     def new_journey(self):
         if self.playing or self.saved:
             if not messagebox_yes(
@@ -1019,13 +1038,14 @@ class GoalsWizard(ctk.CTk):
         self._rhythm_band = {}
         self.budget_var.set(saved.get("budget", self.budget_var.get()))
         for key, var, options in (
-            ("tax", self.tax_var, [t for t, _ in empire_run.TAX_OPTIONS]),
+            ("tax", self.tax_var, list(self.taxes)),
             ("time", self.time_var, [t for t, _ in empire_run.TIME_OPTIONS]),
             ("region", self.region_var, REGIONS),
         ):
             if saved.get(key) in options:
                 var.set(saved[key])
         self.level_var.set(saved.get("level", self.level_var.get()))
+        self.use_character()
         self.result = (
             progress.load(progress.RESULT) if saved.get("has_result") else None
         )
@@ -1082,13 +1102,13 @@ class GoalsWizard(ctk.CTk):
         from bdo_empire import workerman_server
 
         try:
-            workerman_server.open_guide(default_output_dir())
+            where = workerman_server.open_guide(default_output_dir())
         except OSError as e:
             self.set_status(f"Não consegui abrir o guia: {e}")
             self.react("error", "judge")
             return
         self.set_status(
-            "Guia aberto no navegador. As missões são salvas enquanto este programa estiver aberto."
+            f"Guia aberto {where}. As missões são salvas enquanto o programa estiver aberto."
         )
 
     # ---------- 1 backpack ----------
@@ -2085,12 +2105,12 @@ class GoalsWizard(ctk.CTk):
             "Imposto do mercado",
             ctk.CTkOptionMenu(
                 form,
-                values=[t for t, _ in empire_run.TAX_OPTIONS],
+                values=list(self.taxes),
                 variable=self.tax_var,
                 width=420,
                 height=36,
             ),
-            "",
+            "Meu personagem guarda o seu imposto." if MY_TAX in self.taxes else "",
         )
         row(
             3,
@@ -2152,7 +2172,7 @@ class GoalsWizard(ctk.CTk):
         top = ctk.CTkFrame(box, fg_color="transparent")
         top.pack(fill="x", padx=22, pady=(18, 6))
         heading(top, "Otimizar o império", 24, icon="rota").pack(side="left")
-        tax = dict(empire_run.TAX_OPTIONS)[self.tax_var.get()]
+        tax = self.taxes[self.tax_var.get()]
         muted(
             top,
             f"{self.budget()} CP  ·  servidor {self.region_var.get()}  ·  imposto {tax:g}  ·  "
@@ -2257,7 +2277,7 @@ class GoalsWizard(ctk.CTk):
         )
         self.controller = SolverController()
         region = self.region_var.get()
-        tax = dict(empire_run.TAX_OPTIONS)[self.tax_var.get()]
+        tax = self.taxes[self.tax_var.get()]
         limit = dict(empire_run.TIME_OPTIONS)[self.time_var.get()]
         budget, shares, controller = self.budget(), self.goal_shares(), self.controller
         order = [k for k, *_ in self.OPT_STEPS]
@@ -2474,12 +2494,12 @@ class GoalsWizard(ctk.CTk):
                 empire.write_text(
                     json.dumps(self.result["workerman"], indent=2), encoding="utf-8"
                 )
-            url = workerman_server.open_empire(empire)
+            where = workerman_server.open_empire(empire)
         except Exception as e:  # noqa: BLE001 - an icon is never worth a crash
             self.set_status(f"Não consegui abrir o Workerman: {e}")
             self.react("error", "judge")
             return
-        self.set_status(f"Workerman aberto no navegador: {url}")
+        self.set_status(f"Workerman aberto {where}.")
 
     def open_plans(self):
         self.open_folder(default_output_dir())

@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BDO Empire</title>
+<link rel="icon" href="arte/logo.png">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-personagem" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-5 3.5-8 8-8s8 3 8 8"/></symbol>
+  <symbol id="i-jornada" viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a4 4 0 0 0 0-8H9a3 3 0 0 1 0-6h8"/></symbol>
+  <symbol id="i-workerman" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></symbol>
+  <symbol id="i-guia" viewBox="0 0 24 24"><path d="M12 6c-2-2-5-2.5-9-2.5v15c4 0 7 .5 9 2.5 2-2 5-2.5 9-2.5v-15c-4 0-7 .5-9 2.5zM12 6v15"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
+</svg>
+
+<nav class="menu" aria-label="Menu do BDO Empire">
+  <div class="marca"><img src="arte/logo.png" alt="" width="40" height="40"><span>BDO Empire</span></div>
+  <ul>
+    <li><a href="#personagem" title="Meu personagem"><svg><use href="#i-personagem"/></svg><span>Meu personagem</span></a></li>
+    <li><a href="#jornada" title="Jornada"><svg><use href="#i-jornada"/></svg><span>Jornada</span></a></li>
+    <li><a href="#workerman" title="Workerman"><svg><use href="#i-workerman"/></svg><span>Workerman</span></a></li>
+    <li><a href="#guia" title="Guia de missões"><svg><use href="#i-guia"/></svg><span>Guia de missões</span></a></li>
+  </ul>
+  <button type="button" class="recolher" id="recolher" aria-expanded="true"><svg><use href="#i-menu"/></svg><span>Recolher menu</span></button>
+</nav>
+
+<main>
+  <section id="tela-personagem" class="tela rola" hidden aria-labelledby="h-personagem">
+    <header class="topo">
+      <h1 id="h-personagem">Meu personagem</h1>
+      <p>Preencha o que souber. As outras telas usam estes dados.</p>
+      <p class="aviso" id="salvo" role="status"></p>
+    </header>
+    <div class="duas">
+      <form id="campos" autocomplete="off" novalidate></form>
+      <aside class="contas">
+        <section class="placa" aria-labelledby="h-venda">
+          <h2 id="h-venda">Lucro líquido de uma venda</h2>
+          <label for="venda">Preço no mercado</label>
+          <input id="venda" inputmode="numeric" value="100.000.000">
+          <dl id="conta-venda"></dl>
+        </section>
+        <section class="placa" aria-labelledby="h-peso">
+          <h2 id="h-peso">Peso para carregar</h2>
+          <dl id="conta-peso"></dl>
+        </section>
+      </aside>
+    </div>
+  </section>
+
+  <section id="tela-jornada" class="tela rola" hidden aria-labelledby="h-jornada">
+    <div class="convite">
+      <img src="arte/normal.png" alt="Blight, o guaxinim" width="132" height="152">
+      <div>
+        <h1 id="h-jornada">Jornada</h1>
+        <p id="jornada-texto"></p>
+        <button type="button" class="principal" id="abrir-jornada"></button>
+        <p class="aviso" id="jornada-aviso" role="status"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="tela-workerman" class="tela quadro" hidden aria-label="Workerman">
+    <div class="barra" id="barra-workerman" hidden>
+      <p id="imperio-texto"></p>
+      <button type="button" id="carregar-imperio">Carregar meu império</button>
+    </div>
+  </section>
+
+  <section id="tela-guia" class="tela quadro" hidden aria-label="Guia de missões">
+    <div class="barra" id="barra-guia" hidden>
+      <p>As missões marcadas são salvas neste computador.</p>
+      <button type="button" class="escolher-guia">Trocar guia</button>
+    </div>
+    <div class="convite" id="sem-guia" hidden>
+      <img src="arte/judge.png" alt="Blight, desconfiado" width="132" height="152">
+      <div>
+        <h1>Guia de missões</h1>
+        <p>Escolha o arquivo questline_imperio.html. Ele fica guardado no programa, e as missões que você marcar também.</p>
+        <button type="button" class="principal escolher-guia">Escolher o arquivo do guia</button>
+      </div>
+    </div>
+    <p class="aviso" id="guia-aviso" role="alert"></p>
+    <input type="file" id="arquivo-guia" accept=".html,text/html" hidden>
+  </section>
+</main>
+</body>
+</html>

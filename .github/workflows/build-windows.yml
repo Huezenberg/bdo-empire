@@ -12,6 +12,8 @@ permissions:
 
 env:
   APP_VERSION: 2.0.${{ github.run_number }}
+  # Microsoft's small installer of the WebView2 runtime (Evergreen Bootstrapper)
+  WEBVIEW2_SETUP: https://go.microsoft.com/fwlink/p/?LinkId=2124703
   # prebuilt wasm node router used by Workerman (public domain), pinned
   NODEROUTER_ZIP: https://raw.githubusercontent.com/Thell/bdo-noderouter/d562a96b57d12916bcd56b267920d3bb9f75339d/pkg.zip
 
@@ -61,7 +63,7 @@ jobs:
           # our own launcher instead of the prebuilt one every PyInstaller program shares
           PYINSTALLER_COMPILE_BOOTLOADER: "1"
 
-      - name: Test saved progress
+      - name: Test the server, the profile and saved progress
         run: uv run python -m unittest discover tests
         env:
           PYTHONPATH: src
@@ -83,12 +85,19 @@ jobs:
           --paths src
           --add-data "src/bdo_empire/data;bdo_empire/data"
           --add-data "src/bdo_empire/assets;bdo_empire/assets"
+          --add-data "src/bdo_empire/web;bdo_empire/web"
           --add-data "src/bdo_empire/workerman;bdo_empire/workerman"
           --collect-all customtkinter
           --collect-all CTkToolTip
           --collect-all highspy
           --collect-all rustworkx
           --collect-submodules PIL
+          --collect-all webview
+          --collect-all clr_loader
+          --collect-all pythonnet
+          --hidden-import clr
+          --hidden-import bdo_empire.app
+          --hidden-import bdo_empire.character
           --hidden-import bdo_empire.main
           --hidden-import bdo_empire.wizard
           --hidden-import bdo_empire.wizard_data
@@ -109,6 +118,27 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "selftest failed: $($p.ExitCode)" }
           if (-not (Test-Path "dist/BDO Empire/bdo-empire-data/plantzone_drops.json")) { throw "data folder not created next to exe" }
           Remove-Item -Recurse -Force "dist/BDO Empire/bdo-empire-data"
+
+      - name: Test the window (every screen, in the real WebView2)
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $env:BDO_EMPIRE_PROGRESSO = "$env:RUNNER_TEMP\progresso-teste"
+          $log = "$env:RUNNER_TEMP\janela.txt"
+          $p = Start-Process -FilePath "dist/BDO Empire/BDO Empire.exe" -ArgumentList "teste-janela", $log -PassThru
+          if (-not $p.WaitForExit(280000)) { $p.Kill(); Write-Host "the window did not close" }
+          if (Test-Path $log) { Get-Content $log }
+          if (-not $p.HasExited -or $p.ExitCode -ne 0) { throw "window test failed: $($p.ExitCode)" }
+          Remove-Item -Recurse -Force "dist/BDO Empire/bdo-empire-data", "dist/BDO Empire/planos" -ErrorAction SilentlyContinue
+
+      - name: Get the WebView2 installer
+        shell: pwsh
+        run: |
+          Invoke-WebRequest $env:WEBVIEW2_SETUP -OutFile installer/MicrosoftEdgeWebview2Setup.exe
+          $sig = Get-AuthenticodeSignature installer/MicrosoftEdgeWebview2Setup.exe
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") {
+            throw "unexpected signature: $($sig.Status) $($sig.SignerCertificate.Subject)"
+          }
 
       - name: Package portable zip
         shell: pwsh

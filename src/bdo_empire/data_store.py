@@ -47,6 +47,12 @@ def path() -> Path:
         return path
 
 
+def plans_dir() -> Path:
+    """Where goals, empires and shopping lists are written: next to the exe."""
+    frozen = getattr(sys, "frozen", False)
+    return (Path(sys.executable).resolve().parent if frozen else Path.cwd()) / "planos"
+
+
 def is_file(filename: str) -> bool:
     return path().joinpath(filename).is_file()
 

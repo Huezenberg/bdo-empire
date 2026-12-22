@@ -14,6 +14,7 @@ dependencies = [
     "natsort>=8.4.0",
     "pillow>=11",
     "psutil>=7.2.2",
+    "pywebview>=6.1 ; sys_platform == 'win32'",
     "rustworkx>=0.18.1",
     "tabulate>=0.10.0",
     "urllib3>=2.7.0",
@@ -39,7 +40,7 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-"bdo_empire" = ["data/**/*", "assets/**/*"]
+"bdo_empire" = ["data/**/*", "assets/**/*", "web/*"]
 
 [tool.ty.environment]
 extra-paths = ["./src/bdo_empire"]
