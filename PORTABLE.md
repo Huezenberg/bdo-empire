@@ -30,9 +30,22 @@ Sempre que o programa estiver baixando ou calculando, aparece uma faixa laranja
 
 O Workerman abre no seu navegador e funciona enquanto o BDO Empire estiver aberto.
 
+## Continuar de onde parou
+
+O programa salva a jornada sozinho. Ao abrir de novo, clique em **Continuar a jornada**
+para voltar à mesma etapa, com as mesmas escolhas. Um cálculo interrompido recomeça.
+
+O **Guia de missões** abre pelo programa, direto na próxima missão. Na primeira vez,
+escolha o arquivo `questline_imperio.html`. Se já marcou missões nele, clique em
+**Exportar** no arquivo antigo e em **Importar** no guia aberto pelo programa.
+Deixe o BDO Empire aberto enquanto usa o guia.
+
 ## Onde ficam os arquivos
 
 - `planos`: metas (`goals.json`), império (`optimized_empire.json`), lista de compras e logs.
 - `bdo-empire-data`: dados do jogo, preços e caches baixados.
+- `%APPDATA%\BDO Empire\progresso`: jornada, resultado e missões do guia. Fica fora do
+  programa, então atualizar ou mudar o programa de lugar não apaga nada. A subpasta
+  `copias` guarda as 10 versões anteriores mais recentes de cada arquivo.
 
-Ao desinstalar, a pasta `planos` é mantida.
+Ao desinstalar, as pastas `planos` e `progresso` são mantidas.

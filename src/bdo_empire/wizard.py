@@ -18,7 +18,7 @@ from pathlib import Path
 
 import customtkinter as ctk
 
-from bdo_empire import blight, empire_run
+from bdo_empire import blight, empire_run, progress
 from bdo_empire import deco
 from bdo_empire.deco import (
     GOLD,
@@ -46,6 +46,7 @@ WARN_BG = "#2a1d0b"
 GRADE_COLORS = deco.GRADE_COLORS
 ACCENT = GOLD
 MAX_RESULTS = 60
+AUTOSAVE_MS = 2000
 ICON = 44
 PORTRAIT = (112, 129)
 
@@ -234,6 +235,9 @@ class GoalsWizard(ctk.CTk):
         self.tax_var = ctk.StringVar(value=empire_run.TAX_OPTIONS[4][0])
         self.time_var = ctk.StringVar(value=empire_run.TIME_OPTIONS[1][0])
         self._rhythm_band: dict[int, str] = {}
+        self.last_stage = 0  # where to go back to from the welcome screen
+        self.playing = False  # a journey is open: from here on it is saved by itself
+        self._last_saved = ""
 
         self.level_options = trade_levels()
         self.level_var = ctk.StringVar(value="Guru 1")
@@ -260,7 +264,9 @@ class GoalsWizard(ctk.CTk):
         gc.disable()
         self.after(4000, self._gc_tick)
         self.build_shell()
+        self.saved = self.find_saved()
         self.show_welcome()
+        self.after(AUTOSAVE_MS, self._autosave_tick)
         self.after(50, self._drain)
         threading.Thread(target=self.load_data, daemon=True).start()
 
@@ -608,6 +614,7 @@ class GoalsWizard(ctk.CTk):
                 return
             if self.controller is not None:
                 self.controller.stop()
+        self.autosave()
         self.destroy()
 
     def clear_body(self):
@@ -669,6 +676,15 @@ class GoalsWizard(ctk.CTk):
                 f"Não consegui baixar os dados: {e}. Verifique a internet e abra o programa de novo.",
             )
             return
+        saved = self.saved or {}
+        known = saved.get("crate_materials", {})
+        if any(not known.get(r) for r in saved.get("crates", {})):
+            from bdo_empire.trade_crates import load_workerman
+
+            try:
+                self.wm = load_workerman()
+            except Exception:  # noqa: BLE001 - resuming stops at Caravana, which retries
+                self.wm = None
         self.data = data
         self.post(self.end_busy)
         self.post(self.on_data_ready)
@@ -682,7 +698,7 @@ class GoalsWizard(ctk.CTk):
         if self.stage == 0:
             self.refresh_results()
         if self.stage == -1:
-            self.start_btn.configure(state="normal", text="COMEÇAR A JORNADA")
+            self.render_start()
 
     def name(self, item) -> str:
         if self.data and str(item) in self.data["catalog"]:
@@ -729,6 +745,8 @@ class GoalsWizard(ctk.CTk):
     # ---------- navigation ----------
     def goto(self, stage: int):
         self.stage = stage
+        self.playing = True
+        self.autosave()
         self.clear_body()
         self.update_stepper()
         self.set_next(stage < len(STAGES) - 1 and self.stage_ready())
@@ -769,6 +787,7 @@ class GoalsWizard(ctk.CTk):
         if self.stage > 0:
             self.goto(self.stage - 1)
         else:
+            self.last_stage = self.stage
             self.stage = -1
             self.clear_body()
             self.update_stepper()
@@ -787,13 +806,14 @@ class GoalsWizard(ctk.CTk):
             image=ornament("sunburst", 1100, 240, GOLD, 34, size=(1100, 240)),
         ).pack(side="bottom", pady=(0, 2))
         inner = ctk.CTkFrame(box, fg_color=PANEL)
-        inner.place(relx=0.5, rely=0.44, anchor="center")
+        inner.place(relx=0.5, rely=0.5, anchor="center")
+        title = ctk.CTkFrame(inner, fg_color="transparent")
         ctk.CTkLabel(
-            inner, text="A Jornada", font=deco.display(34), text_color=GOLD_HI
+            title, text="A Jornada", font=deco.display(28), text_color=GOLD_HI
         ).pack()
         ctk.CTkLabel(
-            inner, text="", image=ornament("divider", 720, GOLD, size=(360, 7))
-        ).pack(pady=(4, 18))
+            title, text="", image=ornament("divider", 720, GOLD, size=(360, 7))
+        ).pack(pady=(0, 8))
         steps = [
             ("Mochila", "escolha o que quer produzir"),
             ("Ritmo", "quanto dos nodes você quer, de pouco até todos"),
@@ -805,6 +825,15 @@ class GoalsWizard(ctk.CTk):
         ]
         menu = ctk.CTkFrame(inner, fg_color="transparent")
         menu.pack()
+
+        def fit(event):
+            """In a small window the title gives its room to the buttons."""
+            if event.height >= 450 * ctk.ScalingTracker.get_window_scaling(self):
+                title.pack(before=menu)
+            else:
+                title.pack_forget()
+
+        box.bind("<Configure>", fit)
         for i, (name, desc) in enumerate(steps):
             ctk.CTkLabel(
                 menu,
@@ -813,7 +842,7 @@ class GoalsWizard(ctk.CTk):
                 text_color=GOLD,
                 width=44,
                 anchor="e",
-            ).grid(row=i, column=0, padx=(0, 14), pady=5)
+            ).grid(row=i, column=0, padx=(0, 14), pady=1)
             ctk.CTkLabel(
                 menu, text="", image=ico(STAGE_ICONS[i], 22, GOLD), width=26
             ).grid(row=i, column=1, padx=(0, 12))
@@ -828,18 +857,239 @@ class GoalsWizard(ctk.CTk):
             ctk.CTkLabel(
                 menu, text=desc, font=deco.font(15), text_color=TAUPE, anchor="w"
             ).grid(row=i, column=3, sticky="w")
+        self.start_box = ctk.CTkFrame(inner, fg_color="transparent")
+        self.start_box.pack(pady=(10, 0))
+        self.render_start()
+
+    def render_start(self):
+        """The welcome buttons: continue or start over, and the mission guide."""
+        for w in self.start_box.winfo_children():
+            w.destroy()
+        ready = "normal" if self.data else "disabled"
+        saved = self.snapshot() if self.playing else self.saved
+        if saved:
+            stage = max(0, min(int(saved["stage"]), len(STAGES) - 1))
+            text, command = "Continuar a jornada", self.resume
+            when = saved.get("saved_at", "")
+            hint = f"Parou em {ROMAN[stage]} · {STAGES[stage]}" + (
+                f", salvo em {when}." if when else "."
+            )
+        else:
+            text, command = "Começar a jornada", self.new_journey
+            hint = "O progresso é salvo sozinho a cada escolha."
         self.start_btn = primary_button(
-            inner,
-            "Começar a jornada" if self.data else "Carregando o baú de itens...",
-            lambda: self.goto(0),
+            self.start_box,
+            text if self.data else "Carregando o baú de itens...",
+            command,
             icon="avancar",
             compound="right",
             height=48,
             width=300,
             font_size=17,
-            state="normal" if self.data else "disabled",
+            state=ready,
         )
-        self.start_btn.pack(pady=(26, 6))
+        self.start_btn.pack()
+        muted(self.start_box, hint, size=13).pack(pady=(3, 4))
+        extra = ctk.CTkFrame(self.start_box, fg_color="transparent")
+        extra.pack()
+        if saved:
+            secondary_button(
+                extra,
+                "Nova jornada",
+                self.new_journey,
+                icon="mais",
+                width=150,
+                state=ready,
+            ).pack(side="left", padx=5)
+        self.guide_buttons(extra)
+        secondary_button(
+            extra,
+            "Pasta do progresso",
+            lambda: self.open_folder(progress.folder()),
+            icon="pasta",
+            width=170,
+        ).pack(side="left", padx=5)
+
+    # ---------- saved progress ----------
+    def find_saved(self) -> dict | None:
+        """The saved journey, or the goals that versions before this feature left behind."""
+        saved = progress.load(progress.JOURNEY)
+        if saved is not None:
+            return saved if self.valid_journey(saved) else None
+        try:
+            spec = json.loads(
+                (default_output_dir() / "metas.json").read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError):
+            return None
+        if not isinstance(spec, dict):
+            return None
+        spec = {**spec, "stage": STAGES.index("Império")}
+        return spec if self.valid_journey(spec) else None
+
+    @staticmethod
+    def valid_journey(saved: dict) -> bool:
+        try:
+            int(saved["stage"])
+            for key in ("backpack", "extra", "crafts"):
+                for k, v in saved.get(key, {}).items():
+                    int(k), float(v)
+            for v in saved.get("crates", {}).values():
+                float(v)
+            return all(int(i) is not None for i in saved.get("buy", []))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return False
+
+    def snapshot(self) -> dict:
+        return {
+            **self.spec(),
+            "stage": self.stage if self.stage >= 0 else self.last_stage,
+            "crate_materials": {
+                r: mats for r in self.crates if (mats := self.crate_materials(r))
+            },
+            "shopping": self.shopping,
+            "budget": self.budget_var.get(),
+            "tax": self.tax_var.get(),
+            "time": self.time_var.get(),
+            "level": self.level_var.get(),
+            "region": self.region_var.get(),
+            "has_result": self.result is not None,
+        }
+
+    def _autosave_tick(self):
+        self.autosave()
+        self.after(AUTOSAVE_MS, self._autosave_tick)
+
+    def autosave(self):
+        """Write the journey when something changed since the last time."""
+        if not self.playing:
+            return
+        state = self.snapshot()
+        text = json.dumps(state, sort_keys=True, default=float)
+        if text == self._last_saved:
+            return
+        import time
+
+        try:
+            progress.save(
+                progress.JOURNEY,
+                {**state, "saved_at": time.strftime("%d/%m/%Y %H:%M")},
+            )
+        except OSError as e:
+            self.set_status(f"Não consegui salvar o progresso: {e}")
+            return
+        self._last_saved = text
+
+    def new_journey(self):
+        if self.playing or self.saved:
+            if not messagebox_yes(
+                "Nova jornada",
+                "Começar do zero? A jornada atual fica guardada na pasta do progresso, em copias.\n"
+                "As missões marcadas no guia não mudam.",
+            ):
+                return
+            self.autosave()
+            try:
+                progress.keep_copy(progress.JOURNEY, always=True)
+                progress.keep_copy(progress.RESULT, always=True)
+            except OSError as e:
+                self.set_status(f"Não consegui guardar a jornada atual: {e}")
+                return
+        self.apply_journey({"stage": 0})
+        self.goto(0)
+
+    def resume(self):
+        if self.playing:
+            self.goto(self.last_stage)
+            return
+        self.goto(self.apply_journey(self.saved))
+        self.set_status("Jornada retomada de onde você parou.")
+
+    def apply_journey(self, saved: dict) -> int:
+        """Load saved choices and return the stage to open."""
+        self.backpack = {int(k): float(v) for k, v in saved.get("backpack", {}).items()}
+        self.crates = {str(k): float(v) for k, v in saved.get("crates", {}).items()}
+        self.buy = {int(i) for i in saved.get("buy", [])}
+        self.extra_shares = {
+            int(k): float(v) for k, v in saved.get("extra", {}).items()
+        }
+        self.craft_qty = {int(k): float(v) for k, v in saved.get("crafts", {}).items()}
+        self.shopping = saved.get("shopping")
+        self._crate_mats.update(saved.get("crate_materials", {}))
+        self._rhythm_band = {}
+        self.budget_var.set(saved.get("budget", self.budget_var.get()))
+        for key, var, options in (
+            ("tax", self.tax_var, [t for t, _ in empire_run.TAX_OPTIONS]),
+            ("time", self.time_var, [t for t, _ in empire_run.TIME_OPTIONS]),
+            ("region", self.region_var, REGIONS),
+        ):
+            if saved.get(key) in options:
+                var.set(saved[key])
+        self.level_var.set(saved.get("level", self.level_var.get()))
+        self.result = (
+            progress.load(progress.RESULT) if saved.get("has_result") else None
+        )
+        stage = max(0, min(int(saved["stage"]), len(STAGES) - 1))
+        if self.result is None:
+            stage = min(stage, STAGES.index("Otimizar"))
+        if any(not self.crate_materials(r) for r in self.crates):
+            stage = min(stage, STAGES.index("Caravana"))  # it loads the crate data
+        return stage
+
+    # ---------- mission guide ----------
+    def guide_buttons(self, parent):
+        have = progress.guide_file().is_file()
+        secondary_button(
+            parent,
+            "Guia de missões" if have else "Adicionar guia de missões",
+            self.open_guide if have else self.choose_guide,
+            icon="abrir",
+            width=170,
+        ).pack(side="left", padx=5)
+        if have:
+            secondary_button(
+                parent,
+                "Trocar guia",
+                self.choose_guide,
+                width=100,
+            ).pack(side="left", padx=5)
+
+    def choose_guide(self):
+        from tkinter import filedialog
+
+        downloads = Path.home() / "Downloads"
+        chosen = filedialog.askopenfilename(
+            parent=self,
+            title="Escolha o arquivo questline_imperio.html",
+            initialdir=str(downloads if downloads.is_dir() else Path.home()),
+            filetypes=[("Guia de missões", "*.html")],
+        )
+        if not chosen:
+            return
+        try:
+            progress.install_guide(Path(chosen))
+        except (OSError, ValueError) as e:
+            self.set_status(f"Não consegui usar esse guia: {e}")
+            self.react("error", "judge")
+            return
+        if self.stage == -1:
+            self.render_start()
+        else:
+            self.goto(self.stage)
+        self.open_guide()
+
+    def open_guide(self):
+        from bdo_empire import workerman_server
+
+        try:
+            workerman_server.open_guide(default_output_dir())
+        except OSError as e:
+            self.set_status(f"Não consegui abrir o guia: {e}")
+            self.react("error", "judge")
+            return
+        self.set_status(
+            "Guia aberto no navegador. As missões são salvas enquanto este programa estiver aberto."
+        )
 
     # ---------- 1 backpack ----------
     def show_backpack(self):
@@ -2103,7 +2353,11 @@ class GoalsWizard(ctk.CTk):
             return
         for key, *_ in self.OPT_STEPS:
             self.mark_step(key, "done")
-        self.result = result
+        self.result = {k: v for k, v in result.items() if k != "log"}
+        try:
+            progress.save(progress.RESULT, self.result)
+        except OSError as e:
+            self.set_status(f"Não consegui salvar o resultado: {e}")
         try:
             (out / "optimized_empire.json").write_text(
                 json.dumps(result["workerman"], indent=2), encoding="utf-8"
@@ -2201,6 +2455,7 @@ class GoalsWizard(ctk.CTk):
             width=240,
             height=44,
         ).pack(side="left", padx=12)
+        self.guide_buttons(buttons)
         muted(
             box,
             f"Arquivos em {default_output_dir()}: optimized_empire.json (império), goals.json (metas)"
@@ -2212,10 +2467,14 @@ class GoalsWizard(ctk.CTk):
     def open_workerman(self):
         from bdo_empire import workerman_server
 
+        empire = default_output_dir() / "optimized_empire.json"
         try:
-            url = workerman_server.open_empire(
-                default_output_dir() / "optimized_empire.json"
-            )
+            if not empire.is_file():  # the plans folder stayed in an older install
+                empire.parent.mkdir(parents=True, exist_ok=True)
+                empire.write_text(
+                    json.dumps(self.result["workerman"], indent=2), encoding="utf-8"
+                )
+            url = workerman_server.open_empire(empire)
         except Exception as e:  # noqa: BLE001 - an icon is never worth a crash
             self.set_status(f"Não consegui abrir o Workerman: {e}")
             self.react("error", "judge")
@@ -2223,7 +2482,9 @@ class GoalsWizard(ctk.CTk):
         self.set_status(f"Workerman aberto no navegador: {url}")
 
     def open_plans(self):
-        out = default_output_dir()
+        self.open_folder(default_output_dir())
+
+    def open_folder(self, out: Path):
         out.mkdir(parents=True, exist_ok=True)
         if sys.platform == "win32":
             os.startfile(out)
@@ -2374,7 +2635,7 @@ def selftest() -> int:
         assert (deco.assets_dir() / "fonts" / f).is_file(), f"font missing: {f}"
     assert deco.medallion("normal", 132, 152).size == (132, 152)
     assert deco.icon("caravana", 20).size == (20, 20)
-    from bdo_empire import empire_run, workerman_server
+    from bdo_empire import empire_run, guide_page, workerman_server  # noqa: F401
 
     assert ds.is_file("calculated_prices.json") and ds.is_file("vendor_prices.json")
     assert len(empire_run.drop_items()) > 100
