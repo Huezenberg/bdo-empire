@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from bdo_empire import empire_run
+from bdo_empire import empire_run, empire_search
 from bdo_empire.search import nvidia, processor
 from bdo_empire.search.hunt import hunt
 from bdo_empire.search.pack import MAXR, Best, Problem
@@ -64,6 +64,18 @@ class SearchTest(unittest.TestCase):
 
 
 class QualityTest(unittest.TestCase):
+    def test_a_card_that_fails_is_not_credited(self):
+        class Broken:
+            name, walkers = "placa", 4
+
+            def run(self, *_):
+                raise nvidia.NoCard("quebrou")
+
+            def close(self):
+                pass
+
+        self.assertFalse(empire_search._hunt(Broken(), None, None, None, empire_search.Top(), 1, lambda: False))
+
     def test_never_claims_more_than_the_proof(self):
         searched = {"metas": 100.0, "limite": 50.0}
         self.assertAlmostEqual(empire_run.distance(20.0, searched), 0.2)

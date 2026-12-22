@@ -147,7 +147,9 @@ def _engines(kind: str, problem, cores: int) -> list:
     return found
 
 
-def _hunt(engine, problem, model, vars, top: Top, seconds: float, stop) -> None:
+def _hunt(engine, problem, model, vars, top: Top, seconds: float, stop) -> bool:
+    """Whether the engine worked until the end. If the card fails, the others go on without it."""
+    from bdo_empire.search.nvidia import NoCard
     from bdo_empire.search.hunt import hunt
     from bdo_empire.search.pack import Best
 
@@ -163,6 +165,10 @@ def _hunt(engine, problem, model, vars, top: Top, seconds: float, stop) -> None:
     try:
         hunt(engine, seconds, stop, found, seed=random.getrandbits(31))
         print(f"Busca em {engine.name}: {hunt.speed:,.0f} tentativas por segundo")
+        return True
+    except NoCard as e:
+        print(f"{engine.name} parou: {e}. O processador continuou sozinho.")
+        return False
     finally:
         engine.close()
 
@@ -266,22 +272,27 @@ def search(G, model: Highs, vars: dict, config: dict, controller: SolverControll
 
     problem = make_problem(G, config)
     engines = _engines(config.get("engine", CPU), problem, cores) if problem else []
-    out["motor"] = " + ".join(e.name for e in engines) or "HiGHS"
+    done = SolverController()  # the proof has nothing left to look for
+
+    def halt():
+        return stop() or done.is_interrupted()
+
+    worked = []
+
+    def work(engine, seconds):
+        if _hunt(engine, problem, model, vars, top, seconds, halt):
+            worked.append(engine.name)
+
     card = None
     for engine in engines:
         if engine.name == CPU:
-            _hunt(engine, problem, model, vars, top, seconds * HUNT_SHARE, stop)
+            work(engine, seconds * HUNT_SHARE)
         else:  # the card goes on until the end, while the processor does the exact part
-            card = Thread(target=_hunt, args=(engine, problem, model, vars, top, seconds, stop), daemon=True)
+            card = Thread(target=work, args=(engine, seconds), daemon=True)
             card.start()
 
     left = end - time.monotonic()
     if left > 2 and not stop():
-        done = SolverController()
-
-        def halt():
-            return stop() or done.is_interrupted()
-
         def prove():
             _prove(model, top, left, stop, out)
             if out["provado"]:
@@ -301,6 +312,7 @@ def search(G, model: Highs, vars: dict, config: dict, controller: SolverControll
             t.join()
     if card:
         card.join()
+    out["motor"] = " + ".join(sorted(worked, key=lambda name: name != CPU)) or "HiGHS"
 
     final = model
     final.setOptionValue("output_flag", False)

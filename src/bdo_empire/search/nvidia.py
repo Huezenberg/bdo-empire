@@ -78,7 +78,7 @@ def describe() -> dict:
 
 
 class Engine:
-    """Walkers on the card. Use it from one thread, and close it."""
+    """Walkers on the card. Use it from one thread at a time, and close it."""
 
     def __init__(self, problem: Problem, seed: int, walkers: int | None = None):
         self.name = card()["nome"]
@@ -117,6 +117,10 @@ class Engine:
             self.cuda.cuGetErrorName(code, ctypes.byref(text))
             raise NoCard(f"a placa NVIDIA recusou o cálculo ({(text.value or b'?').decode()}, {name})")
 
+    def _here(self) -> None:
+        """The driver keeps the current context by thread, and the hunt may run in another one."""
+        self._do("cuCtxSetCurrent", self._context)
+
     def _load(self, ptx: bytes) -> None:
         module = ctypes.c_void_p()
         self._do("cuModuleLoadData", ctypes.byref(module), ctypes.c_char_p(ptx))
@@ -148,10 +152,12 @@ class Engine:
         self._do("cuCtxSynchronize")
 
     def follow(self, parents: np.ndarray) -> None:
+        self._here()
         self._put(parents.astype(np.int32), self._parent)
         self._launch("follow", self.walkers, self._states, self._best, self._parent, self.walkers)
 
     def run(self, steps: int, hot: np.ndarray, cold: np.ndarray) -> None:
+        self._here()
         self._put(hot.astype(np.float64), self._hot)
         self._put(cold.astype(np.float64), self._cold)
         self._launch(
@@ -160,6 +166,7 @@ class Engine:
         )  # fmt: skip
 
     def bests(self) -> np.ndarray:
+        self._here()
         out = np.zeros(self.walkers, np.dtype(Best))
         self._get(out, self._best)
         return out
