@@ -165,8 +165,12 @@ def _run_in_browser(url: str) -> None:
     root.mainloop()
 
 
-def _answer_dialog(path: str, seconds: float = 30) -> None:
-    """Type a path in this program's open file dialog and confirm, as a player would."""
+def _answer_dialog(path: str, seconds: float = 40) -> int:
+    """Type a path in this program's open file dialog and confirm, as a player would.
+
+    The dialog may still be filling in its own fields and drop the text, so it is typed
+    again while the dialog stays open. Returns how many times it was typed.
+    """
     from ctypes import wintypes
 
     user32 = ctypes.windll.user32
@@ -175,22 +179,33 @@ def _answer_dialog(path: str, seconds: float = 30) -> None:
     user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
     user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPCWSTR]
     user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
     user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     file_name, set_text, command, ok = 1148, 0x000C, 0x0111, 1
     deadline = time.monotonic() + seconds
+    typed = 0
     while time.monotonic() < deadline:
-        dialog = None
+        dialog, found = None, False
         while dialog := user32.FindWindowExW(None, dialog, "#32770", None):
             owner = wintypes.DWORD()
             user32.GetWindowThreadProcessId(dialog, ctypes.byref(owner))
             box = user32.GetDlgItem(dialog, file_name)
-            if owner.value == os.getpid() and box:
-                time.sleep(1)  # the dialog fills in its own fields when it appears
+            if owner.value == os.getpid() and box and user32.IsWindowVisible(dialog):
+                found = True
+                time.sleep(1)
                 user32.SendMessageW(box, set_text, 0, path)
                 user32.PostMessageW(dialog, command, ok, 0)
-                return
+                typed += 1
+                time.sleep(2)
+                break
+        if typed and not found:
+            return typed
         time.sleep(0.5)
-    raise TimeoutError("a janela de escolher arquivo não abriu")
+    raise TimeoutError(
+        f"a janela de escolher arquivo não fechou ({typed} tentativas)"
+        if typed
+        else "a janela de escolher arquivo não abriu"
+    )
 
 
 def window_test(log: str | None = None, optimize: bool = True) -> int:
@@ -287,7 +302,7 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
             )
             window.evaluate_js(f"setTimeout(() => $('{shown} .escolher-guia').click(), 0)")
             note(f"administrador: {ctypes.windll.shell32.IsUserAnAdmin()}")
-            _answer_dialog(str(guide))
+            note(f"arquivo digitado: {_answer_dialog(str(guide))} vez(es)")
             wait(
                 "Escolher o arquivo do guia",
                 "document.querySelector('#tela-guia iframe')?.src.endsWith('/guia/')",
@@ -295,6 +310,11 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
             note("fim")
         except Exception as e:  # noqa: BLE001 - reported below
             note(f"falhou: {type(e).__name__}: {e}")
+            seen = (
+                "[document.querySelector('#tela-guia iframe')?.src, "
+                "document.querySelector('#guia-aviso')?.textContent].join(' | ')"
+            )
+            note(f"na tela: {window.evaluate_js(seen)}")
         window.destroy()
 
     _run_window(work)
