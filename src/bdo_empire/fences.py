@@ -99,6 +99,8 @@ ALONE = (
     dict.fromkeys((7301, 7302, 7303, 7305), SPICE)
     | dict.fromkeys(range(5401, 5407), SPICE)
     | dict.fromkeys(range(5407, 5421), MUSHROOM)
+    # Amanita, from BDO Codex's item group 3019
+    | {5419: {"comum": 1, "alta": 36, "especial": 216}}
 )
 WHITE = {"comum": 1}  # only the crop itself will do
 REPLACING = {"Cooking", "Alchemy"}  # processing takes the exact item
