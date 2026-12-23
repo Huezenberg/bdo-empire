@@ -341,7 +341,7 @@ function imperio() {
     p.budget = Number.isInteger(n) ? n : null;
     cp.setAttribute('aria-invalid', String(cp.value.trim() !== '' && !(n >= 10 && n <= 2000)));
     const livre = n - (p.cercas ? c.cp : 0);
-    sobra.textContent = c.cercas && p.cercas && n ? `Menos ${c.cp} das cercas, sobram ${nf(livre)} para nodes e alojamentos.` : 'De 10 a 2.000. Guarde uma parte se usa CP em outras coisas.';
+    sobra.textContent = c.cercas && p.cercas && n ? `Menos ${c.cp} das cercas, sobram ${nf(livre)} para nodes, alojamentos e armazéns.` : 'De 10 a 2.000. Guarde uma parte se usa CP em outras coisas.';
   };
   cp.addEventListener('input', () => { contar(); mudou(); });
   const tempo = el('select', { id: 'tempo' }, ...J.tempos.map(t => el('option', { value: String(t.segundos), selected: t.segundos === p.time }, t.nome)));
@@ -437,7 +437,7 @@ function qualidade(r) {
 function resultado() {
   const r = J.resultado, v = r.viavel, p = J.plano;
   const fatos = [['Rende por dia', nf(r.prata) + ' de prata'], ['Trabalhadores em nodes', nf(r.nodes)],
-    ...(r.cp ? [['CP para os nodes', nf(r.cp)]] : []),
+    ...(r.cp_usado ? [['CP usado', `${nf(r.cp_usado.total)} de ${nf(r.cp)}`], ['Nodes, alojamentos e armazéns', `${nf(r.cp_usado.nodes)} + ${nf(r.cp_usado.alojamentos)} + ${nf(r.cp_usado.armazens)} CP`]] : r.cp ? [['CP para os nodes', nf(r.cp)]] : []),
     ['Alojamentos comprados', vagas(r.alojamentos) ? dizerVagas(vagas(r.alojamentos)) : 'Nenhum'],
     ['Qualidade', qualidade(r)]];
   const mudaram = [...new Set([...Object.keys(r.alojamentos || {}), ...Object.keys(J.personagem.alojamentos)])].some(k => (r.alojamentos?.[k] || 0) !== (J.personagem.alojamentos[k] || 0));

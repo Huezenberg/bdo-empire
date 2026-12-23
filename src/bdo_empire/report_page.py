@@ -66,6 +66,7 @@ def describe(result: dict) -> dict:
         "folga_prata": result.get("gap_prata"),
         "provado": result.get("provado", False),
         "cp": result.get("cp"),
+        "cp_usado": result.get("cp_usado"),
         "alojamentos": lodging.clean(result.get("alojamentos")),
         "feito": result.get("feito"),
         "metas": [
@@ -237,11 +238,20 @@ $items
 """)
 
 
+def _points(r: dict) -> tuple[str, str]:
+    used = r["cp_usado"]
+    if not used:  # from a version that did not count the warehouses
+        return "CP para os nodes", br(r["cp"])
+    parts = (("nodes", "nodes"), ("alojamentos", "alojamentos"), ("armazens", "armazéns"))
+    split = ", ".join(f"{used[k]} em {text}" for k, text in parts)
+    return "CP usado", f"{br(used['total'])} de {br(r['cp'])} ({split})"
+
+
 def render(name: str, result: dict) -> str:
     r = describe(result)
     facts = [("Rende por dia", f"{br(r['prata'])} de prata"), ("Trabalhadores", str(r["nodes"]))]
     if r["cp"]:
-        facts.append(("CP para os nodes", br(r["cp"])))
+        facts.append(_points(r))
     beds = sum(r["alojamentos"].values())
     text = f"{beds} {'vaga' if beds == 1 else 'vagas'}" if beds else "Nenhum"
     facts.append(("Alojamentos comprados", text))

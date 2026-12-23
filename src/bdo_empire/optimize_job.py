@@ -147,6 +147,7 @@ def run(folder: Path, work: dict) -> int:
                 region=work["servidor"],
                 named=work["escolhidos"],
                 favoured=work["favorecidos"],
+                value_pack=work["pacote"],
             )
         kept = ("foco", "cp", "servidor", "alojamentos")
         result |= {k: work[k] for k in kept} | {"feito": time.time()}

@@ -59,7 +59,8 @@ Em **Jornadas**, clique em **Nova jornada**, dê um nome e siga as 6 etapas:
    sem garantir nenhum. Os itens que você marcar viram metas e vêm antes do foco.
 2. **Ritmo**: quanto dos nodes de cada item, de pouco até TODOS.
 3. **Caravana** (opcional): caixas de comércio mais rentáveis para o seu nível.
-4. **Império**: quantos pontos de contribuição usar e o tempo de cálculo.
+4. **Império**: quantos pontos de contribuição usar e o tempo de cálculo. O limite vale para tudo:
+   nodes, alojamentos e armazéns. O Workerman mostra o mesmo total.
 5. **Otimizar**: o cálculo pesado. Leva vários minutos. Não feche o programa.
 6. **Resultado**: o império, as metas e os nodes que ficaram de fora.
 

@@ -274,6 +274,10 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
                     "?.contentDocument?.querySelector('input[type=checkbox], button')",
                     240,
                 )
+                store = f"{frame}.contentDocument.querySelector('#app').__vue_app__.config.globalProperties.$pinia"
+                cp = f"{store}._s.get('user').totalCP"
+                note(f"CP no Workerman: {window.evaluate_js(cp)} de 60")
+                wait("CP do Workerman dentro do pedido", f"{cp} > 0 && {cp} <= 60", 10)
             workerman_server.show_screen("guia", None)
             shown = "#barra-guia" if optimize else "#sem-guia"
             wait("Guia", f"!document.querySelector('{shown}').hidden")

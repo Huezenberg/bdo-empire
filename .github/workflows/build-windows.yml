@@ -26,7 +26,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Huezenberg/workermanjs
-          ref: main
+          # with plannedNodes, so that Workerman keeps the optimizer's roads and CP
+          ref: 5158847758ba0cfde8b061aefdd8b4b9144a253f
           path: workermanjs
 
       - uses: actions/setup-node@v4

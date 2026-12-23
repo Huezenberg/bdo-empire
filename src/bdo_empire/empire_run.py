@@ -16,6 +16,7 @@ from math import inf, isfinite
 from bdo_empire import data_store as ds
 from bdo_empire import profession
 from bdo_empire.api_common import FARMING_WORKER_SILVER_PER_DAY_KEY
+from bdo_empire.storage import Plan
 
 STEPS = ("prices", "values", "graph", "solve", "export")
 
@@ -242,6 +243,7 @@ def run(
     region: str | None = None,
     named: list[int] | None = None,
     favoured: dict | None = None,
+    value_pack: bool = False,
 ) -> dict:
     """Optimize the empire. Returns workerman json, value per day and the goals report.
 
@@ -249,6 +251,7 @@ def run(
     {"fator": ..., "prata": ..., "forcados": [node, ...]}. With `region`, goals of items the
     market can't supply come before the others, and so do the `named` ones, which the player picked.
     `favoured` are the weights of profession.py, for a journey with a focus.
+    The budget covers all that Workerman counts: nodes, lodging and warehouses.
     """
     from bdo_empire import main as M
     from bdo_empire.generate_graph_data import generate_graph_data
@@ -259,6 +262,7 @@ def run(
         optimize,
         resolve_item_goals,
     )
+    from bdo_empire.solver_highspy import SolverController
 
     report = report or (lambda *_: None)
     config = M.optimize_config.copy()
@@ -312,9 +316,19 @@ def run(
     report("solve", "Procurando a melhor combinação de nodes...")
     t0 = time.time()
     model, variables = optimize(data, controller)
+    plan = Plan(model, variables, data["solver_graph"], lodging, region, value_pack)
+    for _ in range(6):
+        if plan.total <= budget:
+            break
+        # only servers with few free slots get here: leave room for the warehouses
+        report("solve", "Abrindo espaço nos pontos para os armazéns...")
+        data["config"]["budget"] -= plan.total - budget
+        data["config"]["solver"]["time_limit"] = max(60.0, float(time_limit) * 0.3)
+        model, variables = optimize(data, SolverController())
+        plan = Plan(model, variables, data["solver_graph"], lodging, region, value_pack)
     info = model.getInfo()
     searched = variables["search"]
-    if info.primal_solution_status == 0:
+    if info.primal_solution_status == 0 or plan.total > budget:
         raise RuntimeError(
             "o otimizador não encontrou nenhuma solução válida. Tente mais CP ou menos metas."
         )
@@ -326,6 +340,8 @@ def run(
     if favoured:
         profession.restore(data["solver_graph"], data["plant_values"])
     wm = generate_workerman_data((model, variables), lodging, data)
+    plan.apply(wm, WORKERMAN_REGION.get(region or ""), value_pack)
+    searched["provado"] = searched["provado"] and data["config"]["budget"] == int(budget)
 
     G = data["solver_graph"]
     targets = resolve_item_goals(G, config)
@@ -346,6 +362,7 @@ def run(
     ]
     return {
         "workerman": wm,
+        "cp_usado": plan.summary(),
         "value": silver_day,
         "objective": info.objective_function_value,
         "gap": 0.0 if searched["provado"] else distance(info.objective_function_value, searched),

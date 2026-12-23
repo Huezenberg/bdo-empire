@@ -338,6 +338,7 @@ def job(folder: Path) -> dict:
         "recebe": 1.0 if plan["guardar"] else character.market_kept(profile),
         "limite": plan["time"],
         "alojamentos": profile["alojamentos"],
+        "pacote": profile["pacote_valor"],
         "viavel": {
             "fator": worth["fator"],
             "prata": viability.DEFAULTS["prata"],
