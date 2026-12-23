@@ -114,13 +114,13 @@ function desenhar() {
 /** Beds bought for each town: they cost no CP, so the empire has to know about them. */
 function alojamentos() {
   const g = grupo('Alojamentos comprados',
-    el('p', { class: 'dica' }, 'Vagas extras para trabalhadores, compradas na Loja de Pérolas. Não gastam CP, então mudam o melhor império. Conte só as compradas, sem a vaga grátis da cidade nem as casas. Deixe em branco onde não tem.'),
+    el('p', { class: 'dica' }, 'Vagas extras para trabalhadores, compradas com pérolas ou milhagem. Some as duas em cada cidade. Não gastam CP, então mudam o melhor império. Não conte a vaga grátis da cidade nem as casas. Deixe em branco onde não tem. “Tenho todas” preenche o máximo que conheço. Se você tem mais, digite o seu número.'),
     el('div', { class: 'acoes folga' },
       encher('Tenho todas', c => c.max), encher('Não tenho nenhuma', () => ''),
       el('span', { id: 'conta-alojamentos', role: 'status' })),
     ...OP.alojamentos.map(r => el('div', { class: 'regiao', role: 'group', 'aria-label': r.regiao },
       el('h3', {}, r.regiao),
-      el('div', { class: 'campos vagas' }, ...r.cidades.map(c => numero('alojamentos.' + c.id, c.nome, { valor: P.alojamentos[c.id], vazio: `0 a ${c.max}` }))))));
+      el('div', { class: 'campos vagas' }, ...r.cidades.map(c => numero('alojamentos.' + c.id, c.nome, { valor: P.alojamentos[c.id], vazio: '0' }))))));
   g.id = 'alojamentos';
   return g;
 }

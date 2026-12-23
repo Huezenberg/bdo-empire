@@ -153,7 +153,7 @@ def clean(data) -> dict:
     beds = data.get("alojamentos") if isinstance(data.get("alojamentos"), dict) else {}
     for key, (_, most) in lodging.TOWNS.items():
         n = take(
-            f"alojamentos.{key}", lambda k=str(key), m=most: _number(beds.get(k), 0, m, True)
+            f"alojamentos.{key}", lambda k=str(key), m=lodging.LIMIT if most else 0: _number(beds.get(k), 0, m, True)
         )
         if n:
             out["alojamentos"][str(key)] = n

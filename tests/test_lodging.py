@@ -39,7 +39,7 @@ class LodgingTest(unittest.TestCase):
         self.assertEqual(saved["alojamentos"], {"5": 3})
         self.assertEqual(character.load()["alojamentos"], {"5": 3})
         with self.assertRaises(character.Invalid) as e:
-            character.save({"alojamentos": {"5": 8, "32": 1.5, "202": 8}})
+            character.save({"alojamentos": {"5": 21, "32": 1.5, "202": 20}})
         self.assertEqual(set(e.exception.errors), {"alojamentos.5", "alojamentos.32"})
 
     def test_an_older_profile_has_none(self):
@@ -60,15 +60,17 @@ class LodgingTest(unittest.TestCase):
                 self.attrs = {"root_indices": [0]}
 
         def costs(town, bonus):
-            spec = {**lodging.specifications()[town], "bonus": bonus}
+            spec = lodging.specifications({str(region_key_from_townname(town)): bonus})[town]
             bounds = get_region_lodging_bounds_costs(town, spec)["bounds_costs"]
             G = Graph({"region_key": 1, "waypoint_key": 1})
             setup_roots(G, {"lodging_data": {1: {"bounds_costs": bounds, "max_ub": bounds[-1][0]}}})
             return G[0]["capacity_cost"]
 
         for town, most in lodging.TOWNS.values():
+            if not most:
+                continue
             before = costs(town, 0)
-            for bonus in range(1, most + 1):
+            for bonus in (1, most, most + 3, lodging.LIMIT):
                 now = costs(town, bonus)
                 # the same houses, with room for `bonus` more workers
                 self.assertEqual(now[: bonus + 2], [0] * (bonus + 2), town)

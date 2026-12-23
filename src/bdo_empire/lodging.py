@@ -1,11 +1,13 @@
 # lodging.py
-"""Lodging the player bought for each town, on top of the free bed and the houses.
+"""Lodging the player got for each town, with pearls or mileage, on top of the free bed and the houses.
 
 The profile keeps {region key: beds}. A bought bed costs no contribution points, so the
 optimizer, Workerman ("lodgingP2W") and the guide all have to know about the same ones.
 """
 
-# region key: (name in Regioninfo.csv, most beds the game sells there)
+LIMIT = 20  # most beds a town takes here, as in Workerman
+# region key: (name in Regioninfo.csv, most beds known to be sold there). Not confirmed in the
+# game, nor if it counts the ones from mileage, so a player may type more, up to LIMIT
 TOWNS = {
     5: ("Velia", 7),
     32: ("Heidel", 7),
@@ -45,18 +47,19 @@ def specifications(owned: dict | None = None) -> dict[str, dict]:
     """What the optimizer reads for every town, with the beds the player owns."""
     owned = clean(owned)
     return {
-        town: {"bonus": owned.get(str(key), 0), "reserved": 0, "prepaid": 0, "bonus_ub": most}
+        town: {"bonus": beds, "reserved": 0, "prepaid": 0, "bonus_ub": max(most, beds)}
         for key, (town, most) in TOWNS.items()
+        for beds in [owned.get(str(key), 0)]
     }
 
 
 def clean(owned) -> dict[str, int]:
-    """Only known towns with at least one bed, never more than the game sells."""
+    """Only known towns with at least one bed, never more than LIMIT."""
     out = {}
     for key, (_, most) in TOWNS.items():
         beds = owned.get(str(key)) if isinstance(owned, dict) else None
-        if isinstance(beds, int) and not isinstance(beds, bool) and beds > 0:
-            out[str(key)] = min(beds, most)
+        if most and isinstance(beds, int) and not isinstance(beds, bool) and beds > 0:
+            out[str(key)] = min(beds, LIMIT)
     return out
 
 

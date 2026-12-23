@@ -39,8 +39,8 @@ exporte em **Settings** no Workerman antigo e importe no novo.
 
 ## Alojamentos comprados
 
-Em **Meu personagem**, diga quantas vagas de alojamento você comprou na Loja de Pérolas em cada
-cidade. Elas não gastam CP, então mudam o melhor império. O cálculo, o Workerman e o guia usam o
+Em **Meu personagem**, diga quantas vagas de alojamento você comprou em cada cidade, somando
+pérolas e milhagem. Elas não gastam CP, então mudam o melhor império. O cálculo, o Workerman e o guia usam o
 mesmo número. Se você mudar as vagas depois, o Resultado avisa que é preciso calcular de novo.
 
 ## Atualizar
