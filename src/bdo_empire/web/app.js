@@ -105,17 +105,17 @@ function desenhar() {
       numero('peso_total', 'Peso total (LT)', { valor: P.peso_total, exemplo: '2.500', dica: 'O limite que o jogo mostra, sem a fada.' }),
       numero('peso_usado', 'Peso utilizado (LT)', { valor: P.peso_usado, exemplo: '600', dica: 'O que você carrega sempre, como equipamentos.' }),
       opcoes('passos_leves', 'Passos Leves da fada', Array.from({ length: OP.fada.niveis + 1 }, (_, n) => [n, n ? `Nível ${n}` : 'Não tenho']), P.passos_leves))),
-    alojamentos(),
     grupo('Vidas', el('table', {},
       el('thead', {}, el('tr', {}, ...['Vida', 'Grau', 'Nível', 'Maestria', 'Segundos por preparo'].map(t => el('th', { scope: 'col' }, t)))),
-      el('tbody', {}, ...vidas))));
+      el('tbody', {}, ...vidas))),
+    alojamentos());
   travarNiveis();
 }
 /** Beds bought for each town: they cost no CP, so the empire has to know about them. */
 function alojamentos() {
   const g = grupo('Alojamentos comprados',
     el('p', { class: 'dica' }, 'Vagas extras para trabalhadores, compradas na Loja de Pérolas. Não gastam CP, então mudam o melhor império. Conte só as compradas, sem a vaga grátis da cidade nem as casas. Deixe em branco onde não tem.'),
-    el('div', { class: 'acoes' },
+    el('div', { class: 'acoes folga' },
       encher('Tenho todas', c => c.max), encher('Não tenho nenhuma', () => ''),
       el('span', { id: 'conta-alojamentos', role: 'status' })),
     ...OP.alojamentos.map(r => el('div', { class: 'regiao', role: 'group', 'aria-label': r.regiao },
@@ -303,8 +303,10 @@ async function abrirLucro() {
 
 /* ---------- Jornadas ---------- */
 /** Ask for a name, or only for a confirmation. `fazer` runs on OK; its error stays on screen. */
-function perguntar({ titulo, texto = '', nome, sim, fazer }) {
+function perguntar({ titulo, texto = '', nome, sim, nao = 'Cancelar', fazer }) {
   const d = $('#pergunta'), campo = $('#pergunta-nome');
+  if (d.open) d.close();
+  $('#pergunta-nao').textContent = nao;
   $('#pergunta-titulo').textContent = titulo;
   $('#pergunta-texto').textContent = texto;
   $('#pergunta-campo').hidden = nome === undefined;
@@ -549,6 +551,71 @@ async function copiarDiscord() {
   } catch { $('#copiado').textContent = 'Não consegui copiar. O usuário é huezenberg.'; }
 }
 
+/* ---------- new versions ---------- */
+let V = null; // what the last look at GitHub found
+async function procurarVersao(quieto = false) {
+  const b = $('#procurar-versao');
+  b.disabled = true;
+  if (!quieto) avisar('#versao-texto', 'Procurando no GitHub...');
+  try {
+    V = await api('atualizacao-procurar', {});
+    avisar('#versao-texto', !V.atual ? `Este programa roda direto do código. A versão publicada é a ${V.publicada}.`
+      : !V.nova ? `Você tem a versão ${V.atual}, a mais nova. A publicada no GitHub é a ${V.publicada}.`
+        : `A versão ${V.publicada} está disponível. Você tem a ${V.atual}. ${V.instalado ? 'As suas jornadas e os seus dados continuam guardados.' : 'Esta é a versão portátil: baixe o .zip novo e use a pasta nova. Os seus dados continuam guardados.'}`);
+    $('#tem-nova').hidden = !V.nova;
+    const baixar = $('#baixar-versao');
+    baixar.hidden = !(V.nova && V.instalado);
+    baixar.textContent = `Baixar e atualizar (${V.mb} MB)`;
+    $('#pagina-versao').hidden = !V.nova || V.instalado;
+  } catch (e) { if (!quieto) avisar('#versao-texto', frase(e), true); }
+  b.disabled = false;
+}
+async function baixarVersao() {
+  const b = $('#baixar-versao'), procurar = $('#procurar-versao');
+  b.disabled = procurar.disabled = true;
+  try {
+    let s = await api('atualizacao');
+    if (s.estado !== 'pronto') s = await api('atualizacao-baixar', {});
+    while (s.estado === 'baixando') {
+      avisar('#versao-texto', `Baixando a versão ${s.versao}: ${nf(s.total ? Math.min(100, s.feito / s.total * 100) : 0)}%.`);
+      await dorme(500);
+      s = await api('atualizacao');
+    }
+    if (s.estado !== 'pronto') throw new Error(s.erro);
+    avisar('#versao-texto', 'Download conferido.');
+    perguntar({
+      titulo: `Instalar a versão ${s.versao}?`, texto: 'O programa vai fechar e o instalador vai abrir. As suas jornadas e os seus dados continuam guardados.', sim: 'Fechar e instalar', nao: 'Agora não',
+      fazer: async () => { await gravarPendente(); await salvarJornada(); await api('atualizacao-instalar', {}); },
+    });
+  } catch (e) { avisar('#versao-texto', frase(e), true); }
+  b.disabled = procurar.disabled = false;
+}
+
+/* ---------- go on from where the program was closed ---------- */
+let retomando = null; // the question on screen since the start; what is remembered waits for it
+/** Keep which journey or guide is open, for the next time the program starts. */
+function lembrar() {
+  if (retomando) return;
+  const guia = atual === 'guia' && $('#tela-guia iframe') ? { tela: 'guia', nome: $('#qual-guia').value } : null;
+  const aberta = guia || (J && { tela: 'jornada', nome: J.nome });
+  if (aberta) localStorage.setItem('bdo-aberta', JSON.stringify(aberta)); else localStorage.removeItem('bdo-aberta');
+}
+async function retomar(aberta) {
+  retomando = { aberto: false };
+  try {
+    const { jornadas, guia } = await api('estado'), j = jornadas.find(x => x.nome === aberta.nome);
+    const existe = aberta.tela === 'guia' ? (aberta.nome ? j?.guia : guia) : j;
+    if (!existe || atual !== 'inicio') { retomando = null; lembrar(); return; }
+    const onde = aberta.tela === 'guia' ? (aberta.nome ? `com o guia de missões de ${aberta.nome} aberto` : 'com o seu guia de missões aberto')
+      : `com a jornada ${aberta.nome} aberta${j.parou ? `, na etapa ${j.parou.nome}` : ''}`;
+    perguntar({
+      titulo: 'Continuar de onde parou?', texto: `Você fechou o programa ${onde}.`, sim: 'Continuar', nao: 'Agora não',
+      fazer: () => { retomando = { aberto: true }; mostrar(aberta.tela, aberta.nome); },
+    });
+    $('#pergunta').addEventListener('close', () => { if (!retomando?.aberto) { retomando = null; lembrar(); } else retomando = null; }, { once: true });
+  } catch { retomando = null; }
+}
+
 /* ---------- menu ---------- */
 const ABRIR = {
   inicio: () => {}, personagem: abrirPersonagem, jornada: abrirJornada, cercas: () => abrirCercas(), workerman: abrirWorkerman, guia: abrirGuia,
@@ -560,11 +627,13 @@ async function mostrar(tela, jornada = null) {
   atual = tela;
   avisar('#geral', '');
   if (location.hash !== '#' + tela) history.replaceState(null, '', '#' + tela);
+  if (retomando && !retomando.aberto) $('#pergunta').close(); // another screen was asked for
   for (const t of TELAS) $(`#tela-${t}`).hidden = t !== tela;
   for (const a of document.querySelectorAll('.menu a')) {
     if (a.hash === '#' + tela) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
   try { if (tela === 'lucro') await gravarPendente(); await ABRIR[tela](jornada); } catch (e) { console.error(e); avisar('#geral', `Não consegui abrir esta tela: ${e.message}.`, true); }
+  lembrar();
 }
 function recolher(fechado) {
   document.body.classList.toggle('fechado', fechado);

@@ -16,7 +16,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from bdo_empire import journeys, optimize_job, progress, workerman_server
+from bdo_empire import journeys, optimize_job, progress, updates, workerman_server
 
 TITLE = "BDO Empire"
 GROUND = "#0c0b09"  # deco.INK: no white flash while the first page loads
@@ -78,6 +78,7 @@ def _create_window(url: str):
     window.events.closing += _confirm_close
     workerman_server.show_screen = show
     workerman_server.choose_file = lambda title, kinds: _choose_file(window, title, kinds)
+    updates.close_window = window.destroy
     return window
 
 

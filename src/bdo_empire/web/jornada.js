@@ -106,6 +106,7 @@ async function entrarNaJornada(nome) {
   let etapa = calculando === nome ? 'Otimizar' : J.plano.etapa;
   if (etapa === 'Resultado' && !J.resultado) etapa = 'Otimizar';
   irPara(etapa);
+  lembrar();
 }
 function sairDaJornada() {
   entrada++;
@@ -454,7 +455,7 @@ function resultado() {
       })])), recalcular];
   const semNode = v ? v.itens.filter(i => !i.mantidos).map(i => i.nome) : [];
   return [el('div', { class: 'resultado' },
-    mudaram ? el('div', { class: 'placa mudou' }, el('p', {}, 'Os alojamentos em Meu personagem são diferentes dos que este império usou. Calcule de novo para ele servir para você.'), acao('Calcular de novo', () => irPara('Otimizar'), { class: 'cheio' })) : null,
+    mudaram ? el('div', { class: 'placa mudou' }, el('p', {}, 'Os alojamentos em Meu personagem são diferentes dos que este império usou. Calcule de novo para ele servir para você.'), el('div', { class: 'acoes folga' }, acao('Calcular de novo', () => irPara('Otimizar'), { class: 'cheio' }))) : null,
     el('dl', { class: 'fatos' }, ...fatos.map(([k, x]) => el('div', {}, el('dt', {}, k), el('dd', {}, x)))),
     el('div', { class: 'acoes' },
       acao('Ver no Workerman', () => carregarImperio(J.nome), { class: 'cheio' }),

@@ -27,4 +27,10 @@ $('#arquivo-jornada').addEventListener('change', e => { if (e.target.files[0]) i
 for (const b of document.querySelectorAll('.escolher-guia')) b.addEventListener('click', () => $('#arquivo-guia').click());
 $('#arquivo-guia').addEventListener('change', e => { if (e.target.files[0]) instalarGuia(e.target.files[0]); e.target.value = ''; });
 recolher(localStorage.getItem('bdo-menu') === 'fechado');
-mostrar(location.hash.slice(1) || 'inicio');
+$('#procurar-versao').addEventListener('click', () => procurarVersao());
+$('#baixar-versao').addEventListener('click', baixarVersao);
+$('#tem-nova a').addEventListener('click', async e => { e.preventDefault(); await mostrar('inicio'); $('#versao').scrollIntoView(); });
+const aberta = JSON.parse(localStorage.getItem('bdo-aberta') || 'null'), pedida = location.hash.slice(1);
+if (aberta && (!pedida || pedida === 'inicio')) retomando = { aberto: false };
+mostrar(pedida || 'inicio').then(() => { if (retomando) retomar(aberta); });
+procurarVersao(true);

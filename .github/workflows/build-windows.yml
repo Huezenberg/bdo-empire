@@ -80,7 +80,10 @@ jobs:
           PYTHONPATH: src
 
       - name: Write version details
-        run: uv run python installer/version_info.py ${{ env.APP_VERSION }} installer/version.txt
+        shell: bash
+        run: |
+          uv run python installer/version_info.py "$APP_VERSION" installer/version.txt
+          echo "$APP_VERSION" > src/bdo_empire/assets/versao.txt
 
       - name: Build app (one folder, Python and everything inside)
         run: >

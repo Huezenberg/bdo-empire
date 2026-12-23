@@ -44,6 +44,7 @@ from bdo_empire import (
     progress,
     report_page,
     shopping,
+    updates,
 )
 
 PORTS = range(47833, 47843)
@@ -244,6 +245,10 @@ _API: dict[tuple[str, str], Callable] = {
     ("GET", "compras"): lambda _d: shopping.saved(),
     ("POST", "compras"): shopping.calculate,
     ("POST", "escolher-arquivo"): _choose_file,
+    ("GET", "atualizacao"): updates.state,
+    ("POST", "atualizacao-procurar"): updates.check,
+    ("POST", "atualizacao-baixar"): updates.download,
+    ("POST", "atualizacao-instalar"): updates.install,
     ("POST", "mostrar"): _show,
 }
 

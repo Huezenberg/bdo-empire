@@ -164,5 +164,6 @@ installer/*.ico
 output/
 src/bdo_empire/workerman/
 installer/version.txt
+src/bdo_empire/assets/versao.txt
 installer/MicrosoftEdgeWebview2Setup.exe
 src/bdo_empire/search/walk.dll

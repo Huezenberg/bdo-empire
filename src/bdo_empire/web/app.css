@@ -122,6 +122,7 @@ fieldset:first-child { border-top-color: var(--gold-lo); }
 legend { padding: 0 14px 0 0; }
 .campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px 20px; }
 .campo { min-width: 0; }
+.acoes.folga { margin-top: 12px; }
 .regiao { margin-top: 20px; } .regiao h3 { margin: 0 0 8px; font-size: 15px; }
 .campos.vagas { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-items: end; }
 .largo { grid-column: 1 / -1; }

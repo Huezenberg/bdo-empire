@@ -194,8 +194,10 @@ function desenharPlano(p) {
     const chave = `${!!c.contribuicao}/${c.nome}/${c.espacos}/${c.colhe.map(x => x.nome).join()}`;
     (grupos.get(chave) || grupos.set(chave, []).get(chave)).push(c);
   }
+  const onde = new Map(p.cercas.filter(c => !c.contribuicao).map(c => [c.nome, c.cidade])), preferida = C.op.cidades.find(c => c.id === C.dados.cidade)?.nome;
   const partes = [...cidades].map(([cidade, grupos]) => el('section', { class: 'cidade' },
     el('h2', {}, `Perto de ${cidade}`),
+    cidade === preferida ? el('p', { class: 'dica' }, 'É a sua cidade preferida, escolhida em Ajustes, e o tempo aqui é o melhor possível para estes cultivos. Outras cidades empatam: veja a tabela no fim.') : null,
     el('div', { class: 'cercas' }, ...[...grupos.values()].map(g => {
       const c = g[0], contas = {};
       for (const x of c.plantas) contas[x.semente] = (contas[x.semente] || 0) + 1;
@@ -216,7 +218,10 @@ function desenharPlano(p) {
     else if (c.ordem === 2) texto = `Compre ${c.compre}`;
     else if (sobra.length) texto = `Plante no lugar de ${sobra[troca++ % sobra.length].nome} em dias alternados`;
     else texto = c.de_node ? 'Pegue nos nodes' : 'Falta cerca para este';
-    const h = c.cidades, bom = h.filter(x => x.horas === h[0].horas).slice(0, 3).map(x => x.nome).join(', ');
+    const h = c.cidades, iguais = h.filter(x => x.horas === h[0].horas).map(x => x.nome), sua = onde.get(c.nome);
+    // the city of the plan comes first: the others take just as long
+    const lista = [...new Set([...(iguais.includes(sua) ? [sua] : []), ...iguais])], resto = lista.length - 3;
+    const bom = lista.slice(0, 3).map(n => n === sua && n === preferida ? `${n} (sua preferida)` : n).join(', ') + (resto > 0 ? ` e mais ${resto}` : '');
     return [el('span', {}, el('strong', {}, c.nome), c.no_lugar_de.length ? el('small', { class: 'dica' }, ` no lugar de ${c.no_lugar_de.join(' e ')}`) : null), { n: nf(c.precisa) }, c.mercado_dias == null ? 'Não sei' : !c.mercado_dias ? 'Em falta' : c.falta ? 'Não dá para um dia' : c.mercado_dias > 99 ? 'Tem de sobra' : `Dá para ${nf(c.mercado_dias)} ${Math.floor(c.mercado_dias) === 1 ? 'dia' : 'dias'}`, texto, `${bom}: ${h[0].horas} h`];
   });
   return [
