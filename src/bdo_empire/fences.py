@@ -102,9 +102,9 @@ ALONE = (
 )
 WHITE = {"comum": 1}  # only the crop itself will do
 REPLACING = {"Cooking", "Alchemy"}  # processing takes the exact item
-# the seed vendor gives this many of a lower grade for one of a better one, only for these
+# the seed vendor gives this many of a lower grade for one special, only for these crops
 TRADED = {7301, 7302, 7303, 7305}
-TRADES = {"especial": (("alta", 2), ("comum", 4)), "alta": (("comum", 2),)}
+TRADES = {"especial": (("alta", 2), ("comum", 4))}
 
 
 @cache
@@ -326,10 +326,46 @@ def _best_filling(item: int, slots: int, seed: str, need: dict) -> dict:
     if seed != "auto":
         return _filling(item, slots, seed, need)
     # the longest lasting first; between equals, the one with fewer seeds to plant and harvest
-    return max(
-        (_filling(item, slots, s, need) for s in SEEDS),
-        key=lambda f: (round(f["dias"], 6), -len(f["plantas"])),
+    options = {s: _filling(item, slots, s, need) for s in SEEDS}
+    best = max(
+        options,
+        key=lambda s: (round(options[s]["dias"], 6), -len(options[s]["plantas"])),
     )
+    return {
+        **options[best],
+        "motivo": _reason(best, {s: f["dias"] for s, f in options.items()}, need),
+    }
+
+
+def _reason(best: str, days: dict[str, float], need: dict) -> str:
+    """Why this seed: how much less the others give, and what makes it so."""
+    if not days[best]:
+        return ""
+    names = {"especial": "especiais", "alta": "de alta qualidade", "comum": "comuns"}
+    grade = SEEDS[best][3]
+    others = [g for g in names if g != grade]
+    if grade == "comum" and not any(days[g] for g in others):
+        return "Só o tipo comum serve aqui."
+    less = [
+        (names[g], n)
+        for g in others
+        if (n := round(100 * (1 - days[g] / days[best]))) > 0
+    ]
+    text = []
+    if less:
+        each = " e ".join(f"{who} fariam {n}% menos" for who, n in less)
+        text.append(f"É a que faz mais receitas: sementes {each}.")
+    uses = need["por_dia"]
+    if grade != "especial" and uses.get("especial") == uses.get(grade):
+        text.append(
+            f"A receita gasta a mesma quantidade de{GRADES[grade].removeprefix(' de') or ' comum'} ou"
+            f" especial, mas a especial colhe só {SEEDS['especial'][2]} por espaço, contra {SEEDS[best][2]}."
+        )
+    if best == "magica":
+        text.append(
+            "A mágica rende o mesmo que 5 especiais e dá menos trabalho para plantar."
+        )
+    return " ".join(text)
 
 
 def _towns_for(item: int) -> list[dict]:
@@ -398,6 +434,7 @@ def _contribution(kinds: list[str], owned: dict) -> tuple[list[dict], dict]:
                     "plantas": [{"semente": "magica", "ocupa": size}] * n,
                     "colhe": [{"nome": name(LEAF), "por_dia": n * LEAVES}],
                     "uso": [],
+                    "motivo": "",
                 }
             )
     leaves = sum(f["colhe"][0]["por_dia"] for f in fences)
@@ -531,6 +568,7 @@ def plan(data) -> dict:
                     for g, q in filling["colhe"].items()
                 ],
                 "uso": [u for u in filling["uso"] if u],
+                "motivo": filling.get("motivo", ""),
             }
         )
     for crop in crops:

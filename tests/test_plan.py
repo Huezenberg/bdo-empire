@@ -75,6 +75,20 @@ class PlanTest(unittest.TestCase):
         white = {"por_dia": {"comum": 100.0}, "vale": fences.WHITE}
         self.assertEqual(fences._days(7301, "especial", 50, white), (2.0, "comum"))
         self.assertEqual(fences._days(7304, "especial", 50, white)[0], 0.0)
+        # high quality isn't traded for common
+        self.assertEqual(fences._days(7301, "alta", 50, white)[0], 0.0)
+
+    def test_the_seed_is_explained(self):
+        # one mushroom a craft, of either better grade: the bigger harvest wins, and says so
+        mushroom = {"por_dia": {"comum": 60.0, "alta": 20.0, "especial": 20.0}, "vale": fences.MUSHROOM}
+        best = fences._best_filling(5420, 10, "auto", mushroom)
+        self.assertEqual(best["plantas"][0]["semente"], "alta")
+        self.assertIn("sementes especiais fariam 40% menos", best["motivo"])
+        self.assertIn("150 por espaço, contra 250", best["motivo"])
+        # garlic swaps 1 special for 2 of high quality
+        garlic = {"por_dia": {"comum": 60.0, "alta": 20.0, "especial": 20.0}, "vale": fences.SPICE}
+        self.assertEqual(fences._best_filling(7302, 10, "auto", garlic)["plantas"][0]["semente"], "magica")
+        self.assertNotIn("motivo", fences._best_filling(7302, 10, "alta", garlic))
 
     def test_nothing_an_npc_sells_goes_in_a_fence(self):
         item = next(iter(fences._crops()))

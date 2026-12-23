@@ -80,8 +80,9 @@ primeiro o que elas usam e o mercado não tem. O cultivo leva 20, 21 ou 22 horas
 temperatura do lugar. As colheitas são médias medidas pela comunidade.
 
 O que um NPC vende não ocupa cerca, nem o que ele pode substituir na receita. As colheitas de
-alta qualidade e especiais contam pelo que valem na receita, ou pelas trocas do vendedor de
-sementes, conforme a tabela de substituição da comunidade.
+alta qualidade e especiais contam pelo que valem na receita, conforme a tabela de substituição da
+comunidade. O vendedor de sementes troca 1 especial por 2 de alta qualidade ou 4 comuns, mas só
+para Alho, Cebola, Pimenta e Pimenta-do-Reino. Cada cerca mostra por que aquela semente foi escolhida.
 
 ## Continuar de onde parou
 

@@ -205,7 +205,8 @@ function desenharPlano(p) {
         el('p', {}, `Em cada uma: ${Object.entries(contas).map(([s, n]) => `${n} ${n === 1 ? 'semente' : 'sementes'} ${{ magica: n === 1 ? 'mágica' : 'mágicas', especial: n === 1 ? 'especial' : 'especiais', alta: 'de alta qualidade', comum: n === 1 ? 'comum' : 'comuns' }[s]}`).join(' e ')}.`),
         el('p', { class: 'dica' }, `${[...new Set(g.map(x => x.tipo))].join(', ')}. Pronta em ${c.horas} horas.`),
         el('p', { class: 'dica' }, `${c.contribuicao ? 'Com F5: cerca de' : 'Colheita de'} ${c.colhe.map(x => `${nf(x.por_dia * g.length)} ${x.nome}`).join(' e ')}.`),
-        ...c.uso.map(u => el('p', { class: 'troca' }, u)));
+        ...c.uso.map(u => el('p', { class: 'troca' }, u)),
+        c.motivo ? el('p', { class: 'dica' }, el('strong', {}, 'Por que esta semente? '), c.motivo) : null);
     }))));
   const sobra = p.cultivos.filter(c => c.dias > 2).sort((a, b) => b.dias - a.dias);
   let troca = 0;
