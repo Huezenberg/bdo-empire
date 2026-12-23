@@ -2,12 +2,15 @@
 """Lodging the player got for each town, with pearls or mileage, on top of the free bed and the houses.
 
 The profile keeps {region key: beds} for each way of buying (KINDS), and `total` adds them up:
-to the empire it makes no difference where a bed came from. A bought bed costs no contribution points, so the
-optimizer, Workerman ("lodgingP2W") and the guide all have to know about the same ones.
+to the empire it makes no difference where a bed came from. A bought bed costs no contribution
+points, so the optimizer, Workerman ("lodgingP2W") and the guide all have to know about the
+same ones.
 """
 
 LIMIT = 20  # most beds a town takes here, as in Workerman
-KINDS = ("alojamentos", "alojamentos_milhagem")  # profile fields: pearls, mileage
+# profile fields: pearls, this season's mileage shop, and mileage from the seasons already closed
+KINDS = ("alojamentos", "alojamentos_milhagem", "alojamentos_legacy")
+PEARLS = 5  # the pearl shop sells this many for a town, once per family
 # region key: (name in Regioninfo.csv, most beds known to be sold there). Not confirmed in the
 # game, nor if it counts the ones from mileage, so a player may type more, up to LIMIT
 TOWNS = {
@@ -41,7 +44,7 @@ TOWNS = {
     1424: ("Godu Village", 6),
     1444: ("Bukpo", 6),
     1553: ("Hakinza Sanctuary", 7),
-    1733: ("Angavu Outpost", 0),
+    1733: ("Angavu Outpost", 6),
 }
 
 
@@ -79,5 +82,5 @@ def options() -> list[dict]:
     for key, (_, most) in TOWNS.items():
         if most:
             name, territory = town_place(key)
-            groups.setdefault(territory, []).append({"id": str(key), "nome": name, "max": most})
+            groups.setdefault(territory, []).append({"id": str(key), "nome": name, "perolas": PEARLS})
     return [{"regiao": k, "cidades": v} for k, v in groups.items()]

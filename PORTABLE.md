@@ -43,7 +43,7 @@ exporte em **Settings** no Workerman antigo e importe no novo.
 ## Alojamentos comprados
 
 Em **Meu personagem**, diga quantas vagas de alojamento você comprou em cada cidade, com
-pérolas e com milhagem em colunas separadas. O programa soma as duas. Elas não gastam CP, então mudam o melhor império. O cálculo, o Workerman e o guia usam o
+pérolas, com milhagem e nas temporadas de milhagem já fechadas (**Legacy**). O programa soma as três. Elas não gastam CP, então mudam o melhor império. O cálculo, o Workerman e o guia usam o
 mesmo número. Se você mudar as vagas depois, o Resultado avisa que é preciso calcular de novo.
 
 ## Atualizar

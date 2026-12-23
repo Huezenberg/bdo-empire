@@ -33,6 +33,8 @@ class LodgingTest(unittest.TestCase):
         shown = [c["id"] for g in lodging.options() for c in g["cidades"]]
         self.assertEqual(set(shown), {str(k) for k, (_, most) in lodging.TOWNS.items() if most})
         self.assertEqual(len(shown), len(set(shown)))
+        edania = next(g for g in lodging.options() if g["regiao"] == "Edania")
+        self.assertEqual({c["id"] for c in edania["cidades"]}, {"1553", "1733"})
 
     def test_profile_keeps_only_beds_that_exist(self):
         saved = character.save({"alojamentos": {"5": 3, "32": 0, "77": None, "999": 4}})
@@ -43,8 +45,14 @@ class LodgingTest(unittest.TestCase):
         self.assertEqual(set(e.exception.errors), {"alojamentos.5", "alojamentos.32"})
 
     def test_pearls_and_mileage_add_up(self):
-        saved = character.save({"alojamentos": {"5": 3}, "alojamentos_milhagem": {"5": 2, "32": 1}})
-        self.assertEqual(saved["alojamentos_milhagem"], {"5": 2, "32": 1})
+        saved = character.save(
+            {
+                "alojamentos": {"5": 3},
+                "alojamentos_milhagem": {"5": 1, "32": 1},
+                "alojamentos_legacy": {"5": 1},
+            }
+        )
+        self.assertEqual(saved["alojamentos_legacy"], {"5": 1})
         self.assertEqual(lodging.total(character.load()), {"5": 5, "32": 1})
         with self.assertRaises(character.Invalid) as e:
             character.save({"alojamentos": {"5": 15}, "alojamentos_milhagem": {"5": 6}})
