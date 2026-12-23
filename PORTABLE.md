@@ -9,6 +9,9 @@ Baixe `bdo-empire-instalador.exe` na página de versões do GitHub e abra. Ele s
 instalar em `C:\Program Files\BDO Empire`, cria atalhos no Menu Iniciar e, se quiser,
 na Área de Trabalho, e aparece em "Apps instalados" para desinstalar.
 
+Se havia uma cópia instalada em outra pasta, ela é removida, e só o programa sai de lá. Suas
+jornadas e os dados do personagem ficam guardados no Windows e continuam.
+
 O instalador não tem assinatura digital, então o Windows ou o antivírus pode avisar.
 O [guia de instalação](https://github.com/Huezenberg/bdo-empire/blob/main/INSTALAR.md)
 mostra o que fazer em cada caso.
@@ -39,8 +42,8 @@ exporte em **Settings** no Workerman antigo e importe no novo.
 
 ## Alojamentos comprados
 
-Em **Meu personagem**, diga quantas vagas de alojamento você comprou em cada cidade, somando
-pérolas e milhagem. Elas não gastam CP, então mudam o melhor império. O cálculo, o Workerman e o guia usam o
+Em **Meu personagem**, diga quantas vagas de alojamento você comprou em cada cidade, com
+pérolas e com milhagem em colunas separadas. O programa soma as duas. Elas não gastam CP, então mudam o melhor império. O cálculo, o Workerman e o guia usam o
 mesmo número. Se você mudar as vagas depois, o Resultado avisa que é preciso calcular de novo.
 
 ## Atualizar

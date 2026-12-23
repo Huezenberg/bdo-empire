@@ -123,8 +123,21 @@ legend { padding: 0 14px 0 0; }
 .campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px 20px; }
 .campo { min-width: 0; }
 .acoes.folga { margin-top: 12px; }
-.regiao { margin-top: 20px; } .regiao h3 { margin: 0 0 8px; font-size: 15px; }
-.campos.vagas { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); align-items: end; }
+.regioes { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 28px 32px; align-items: start; }
+.vagas { width: 100%; table-layout: fixed; }
+.vagas th, .vagas td { padding: 4px 8px 4px 0; vertical-align: middle; }
+.vagas thead th:not(:first-child), .vagas td { width: 84px; min-width: 0; }
+.vagas .falha { font-size: 13px; line-height: 1.25; }
+.vagas td:last-child, .vagas thead th:last-child { width: 48px; padding-right: 0; text-align: right; }
+.vagas td:last-child { color: var(--taupe); font-variant-numeric: tabular-nums; } .vagas td.tem { color: var(--gold); }
+.vagas thead th { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.vagas thead th:first-child { font: 17px var(--display); color: var(--gold); }
+.vagas tbody tr:first-child > * { padding-top: 10px; }
+.vagas input:not([type=checkbox], [type=radio]) { height: 34px; }
+.soma-vagas { display: flex; gap: 32px; margin: 18px 0 22px; }
+.soma-vagas div { display: flex; align-items: baseline; gap: 10px; }
+.soma-vagas dt { font-size: 14px; color: var(--taupe); } .soma-vagas dd { margin: 0; font-size: 20px; }
+.soma-vagas div:last-child dd { color: var(--gold); }
 .largo { grid-column: 1 / -1; }
 label, .rotulo { display: block; margin-bottom: 5px; font-size: 15px; }
 .dica { margin-top: 4px; font-size: 14px; line-height: 1.35; color: var(--taupe); }

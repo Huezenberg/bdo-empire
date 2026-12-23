@@ -42,11 +42,19 @@ class LodgingTest(unittest.TestCase):
             character.save({"alojamentos": {"5": 21, "32": 1.5, "202": 20}})
         self.assertEqual(set(e.exception.errors), {"alojamentos.5", "alojamentos.32"})
 
+    def test_pearls_and_mileage_add_up(self):
+        saved = character.save({"alojamentos": {"5": 3}, "alojamentos_milhagem": {"5": 2, "32": 1}})
+        self.assertEqual(saved["alojamentos_milhagem"], {"5": 2, "32": 1})
+        self.assertEqual(lodging.total(character.load()), {"5": 5, "32": 1})
+        with self.assertRaises(character.Invalid) as e:
+            character.save({"alojamentos": {"5": 15}, "alojamentos_milhagem": {"5": 6}})
+        self.assertEqual(set(e.exception.errors), {"alojamentos_milhagem.5"})
+
     def test_an_older_profile_has_none(self):
         self.assertEqual(character.clean({"cp": 300})["alojamentos"], {})
 
     def test_job_carries_the_beds(self):
-        character.save({"cp": 300, "alojamentos": {"5": 3}})
+        character.save({"cp": 300, "alojamentos": {"5": 1}, "alojamentos_milhagem": {"5": 2}})
         folder = journeys.path(journeys.create("Teste"))
         work = json.loads(json.dumps(journey_plan.job(folder)))
         spec = lodging.specifications(work["alojamentos"])

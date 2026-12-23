@@ -1,11 +1,13 @@
 # lodging.py
 """Lodging the player got for each town, with pearls or mileage, on top of the free bed and the houses.
 
-The profile keeps {region key: beds}. A bought bed costs no contribution points, so the
+The profile keeps {region key: beds} for each way of buying (KINDS), and `total` adds them up:
+to the empire it makes no difference where a bed came from. A bought bed costs no contribution points, so the
 optimizer, Workerman ("lodgingP2W") and the guide all have to know about the same ones.
 """
 
 LIMIT = 20  # most beds a town takes here, as in Workerman
+KINDS = ("alojamentos", "alojamentos_milhagem")  # profile fields: pearls, mileage
 # region key: (name in Regioninfo.csv, most beds known to be sold there). Not confirmed in the
 # game, nor if it counts the ones from mileage, so a player may type more, up to LIMIT
 TOWNS = {
@@ -51,6 +53,12 @@ def specifications(owned: dict | None = None) -> dict[str, dict]:
         for key, (town, most) in TOWNS.items()
         for beds in [owned.get(str(key), 0)]
     }
+
+
+def total(profile: dict) -> dict[str, int]:
+    """The beds of each town, however they were bought."""
+    kinds = [profile.get(kind) or {} for kind in KINDS]
+    return clean({k: sum(beds.get(k, 0) for beds in kinds) for k in {k for b in kinds for k in b}})
 
 
 def clean(owned) -> dict[str, int]:

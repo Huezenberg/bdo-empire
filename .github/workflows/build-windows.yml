@@ -186,10 +186,19 @@ jobs:
       - name: Test installer (silent install to Program Files, selftest, uninstall)
         shell: pwsh
         run: |
+          # an older copy in another folder, next to a file that is not the program's
+          $old = "C:\Outra Pasta"
+          $p = Start-Process -FilePath output/bdo-empire-instalador.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$old`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$old\BDO Empire.exe")) { throw "installer failed in another folder: $($p.ExitCode)" }
+          Set-Content "$old\meu projeto.txt" "do usuario"
           $p = Start-Process -FilePath output/bdo-empire-instalador.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer failed: $($p.ExitCode)" }
           $dir = "$env:ProgramFiles\BDO Empire"
           if (-not (Test-Path "$dir\BDO Empire.exe")) { throw "not installed in Program Files" }
+          if (Test-Path "$old\BDO Empire.exe") { throw "the older copy is still there" }
+          if (-not (Test-Path "$old\meu projeto.txt")) { throw "the update deleted a file of the player" }
+          $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B6D3C1E-2F4A-4E8B-9C1D-BD0E3A1F5C21}_is1"
+          if ((Get-ItemProperty $key).InstallLocation -notlike "$dir*") { throw "Windows does not list the new folder" }
           $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:PUBLIC\Desktop\BDO Empire.lnk")
           if ($link.IconLocation -notlike "*bdo-empire-h.ico*") { throw "desktop shortcut without the H icon: $($link.IconLocation)" }
           $p = Start-Process -FilePath "$dir\BDO Empire.exe" -ArgumentList "selftest" -Wait -PassThru

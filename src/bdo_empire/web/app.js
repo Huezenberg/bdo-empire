@@ -112,25 +112,43 @@ function desenhar() {
   travarNiveis();
 }
 /** Beds bought for each town: they cost no CP, so the empire has to know about them. */
+const COMPRAS = { alojamentos: 'Pérolas', alojamentos_milhagem: 'Milhagem' };
+const cidades = () => OP.alojamentos.flatMap(r => r.cidades);
 function alojamentos() {
   const g = grupo('Alojamentos comprados',
-    el('p', { class: 'dica' }, 'Vagas extras para trabalhadores, compradas com pérolas ou milhagem. Some as duas em cada cidade. Não gastam CP, então mudam o melhor império. Não conte a vaga grátis da cidade nem as casas. Deixe em branco onde não tem. “Tenho todas” preenche o máximo que conheço. Se você tem mais, digite o seu número.'),
+    el('p', { class: 'dica' }, 'Vagas extras para trabalhadores. Não gastam CP, então mudam o melhor império. Não conte a vaga grátis da cidade nem as das casas.'),
     el('div', { class: 'acoes folga' },
-      encher('Tenho todas', c => c.max), encher('Não tenho nenhuma', () => ''),
-      el('span', { id: 'conta-alojamentos', role: 'status' })),
-    ...OP.alojamentos.map(r => el('div', { class: 'regiao', role: 'group', 'aria-label': r.regiao },
-      el('h3', {}, r.regiao),
-      el('div', { class: 'campos vagas' }, ...r.cidades.map(c => numero('alojamentos.' + c.id, c.nome, { valor: P.alojamentos[c.id], vazio: '0' }))))));
+      encher('Tenho todas de pérola', c => ({ alojamentos: c.max })),
+      encher('Limpar tudo', () => ({ alojamentos: '', alojamentos_milhagem: '' }))),
+    el('p', { class: 'dica' }, '“Tenho todas de pérola” usa o máximo que conheço de cada cidade. Se você tem mais, digite o seu número.'),
+    el('dl', { class: 'soma-vagas', role: 'status' },
+      ...[...Object.entries(COMPRAS), ['total', 'Total']].map(([k, t]) => el('div', {}, el('dt', {}, t), el('dd', { 'data-soma': k })))),
+    el('div', { class: 'regioes' }, ...OP.alojamentos.map(r => el('table', { class: 'vagas' },
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, r.regiao), ...[...Object.values(COMPRAS), 'Total'].map(t => el('th', { scope: 'col' }, t)))),
+      el('tbody', {}, ...r.cidades.map(c => el('tr', {},
+        el('th', { scope: 'row' }, c.nome),
+        ...Object.entries(COMPRAS).map(([k, t]) => el('td', {}, ...numero(`${k}.${c.id}`, `${c.nome}, ${t}`, { valor: P[k][c.id], vazio: '0', oculto: true }))),
+        el('td', { 'data-soma-cidade': c.id }))))))));
   g.id = 'alojamentos';
   return g;
 }
 function encher(texto, quantas) {
   const b = el('button', { type: 'button' }, texto);
   b.addEventListener('click', () => {
-    for (const c of OP.alojamentos.flatMap(r => r.cidades)) $(`[data-campo="alojamentos.${c.id}"]`).value = quantas(c);
+    for (const c of cidades()) for (const [k, n] of Object.entries(quantas(c))) $(`[data-campo="${k}.${c.id}"]`).value = n;
     $('#alojamentos input').dispatchEvent(new Event('input', { bubbles: true }));
   });
   return b;
+}
+function somarVagas(d) {
+  const somas = Object.fromEntries(Object.keys(COMPRAS).map(k => [k, vagas(d[k])]));
+  somas.total = vagas(somas);
+  for (const e of document.querySelectorAll('[data-soma]')) e.textContent = nf(somas[e.dataset.soma]);
+  for (const e of document.querySelectorAll('[data-soma-cidade]')) {
+    const n = vagas(Object.keys(COMPRAS).map(k => d[k][e.dataset.somaCidade]));
+    e.textContent = nf(n);
+    e.classList.toggle('tem', n > 0);
+  }
 }
 const vagas = a => Object.values(a || {}).reduce((s, n) => s + (Number.isInteger(n) ? n : 0), 0);
 const dizerVagas = n => `${nf(n)} ${n === 1 ? 'vaga' : 'vagas'}`;
@@ -154,7 +172,7 @@ function colher() {
     const alvo = partes.slice(0, -1).reduce((o, k) => o[k], novo);
     alvo[partes.at(-1)] = Number.isNaN(v) ? null : v;
   }
-  for (const [k, n] of Object.entries(novo.alojamentos)) if (!n) delete novo.alojamentos[k]; // as it is saved
+  for (const c of Object.keys(COMPRAS)) for (const [k, n] of Object.entries(novo[c])) if (!n) delete novo[c][k]; // as it is saved
   for (const s of document.querySelectorAll('[data-grau]')) novo.vidas[s.dataset.grau].grau = s.value || null;
   novo.servidor = $('#servidor').value;
   for (const k of ['pacote_valor', 'anel_comerciante']) novo[k] = $(`[name=${k}]`).checked;
@@ -205,8 +223,8 @@ function linha(rotulo, valor, classe = '') {
   return el('div', { class: classe }, el('dt', {}, rotulo), el('dd', { class: classe === 'total' ? '' : classe }, valor));
 }
 function contas() {
-  const d = colher(), n = vagas(d.alojamentos);
-  $('#conta-alojamentos').textContent = n ? `${dizerVagas(n)} ${n === 1 ? 'comprada' : 'compradas'}` : 'Nenhuma vaga comprada';
+  const d = colher();
+  somarVagas(d);
   if (d.peso_total) {
     const limite = d.peso_total * (1 + OP.fada.passo * d.passos_leves), livre = limite - (d.peso_usado || 0);
     $('#conta-peso').replaceChildren(

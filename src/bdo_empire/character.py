@@ -81,7 +81,7 @@ def empty() -> dict:
         "anel_comerciante": False,
         "fama": 0,
         "passos_leves": 0,
-        "alojamentos": {},
+        **{kind: {} for kind in lodging.KINDS},
         "vidas": {
             key: {"grau": None, "nivel": None, **({"maestria": None} if mastery else {})}
             for key, _, mastery in LIFE_SKILLS
@@ -150,13 +150,17 @@ def clean(data) -> dict:
         out["passos_leves"] = data.get("passos_leves", 0)
     else:
         errors["passos_leves"] = "Escolha um nível de 0 a 5."
-    beds = data.get("alojamentos") if isinstance(data.get("alojamentos"), dict) else {}
     for key, (_, most) in lodging.TOWNS.items():
-        n = take(
-            f"alojamentos.{key}", lambda k=str(key), m=lodging.LIMIT if most else 0: _number(beds.get(k), 0, m, True)
-        )
-        if n:
-            out["alojamentos"][str(key)] = n
+        left = lodging.LIMIT if most else 0
+        for kind in lodging.KINDS:
+            beds = data.get(kind) if isinstance(data.get(kind), dict) else {}
+            given = beds.get(str(key))
+            n = take(f"{kind}.{key}", lambda v=given, m=left: _number(v, 0, m, True))
+            if n is None and most and left < lodging.LIMIT and f"{kind}.{key}" in errors:
+                errors[f"{kind}.{key}"] = f"A soma vai até {lodging.LIMIT}."
+            if n:
+                out[kind][str(key)] = n
+                left -= n
     skills = data.get("vidas") if isinstance(data.get("vidas"), dict) else {}
     for key, _, mastery in LIFE_SKILLS:
         given = skills.get(key) if isinstance(skills.get(key), dict) else {}
