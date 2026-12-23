@@ -132,7 +132,8 @@ function encher(texto, quantas) {
   });
   return b;
 }
-const vagas = a => Object.values(a || {}).reduce((s, n) => s + (n || 0), 0);
+const vagas = a => Object.values(a || {}).reduce((s, n) => s + (Number.isInteger(n) ? n : 0), 0);
+const dizerVagas = n => `${nf(n)} ${n === 1 ? 'vaga' : 'vagas'}`;
 /** A level only makes sense with a grade chosen. */
 function travarNiveis() {
   for (const s of document.querySelectorAll('[data-grau]')) {
@@ -153,6 +154,7 @@ function colher() {
     const alvo = partes.slice(0, -1).reduce((o, k) => o[k], novo);
     alvo[partes.at(-1)] = Number.isNaN(v) ? null : v;
   }
+  for (const [k, n] of Object.entries(novo.alojamentos)) if (!n) delete novo.alojamentos[k]; // as it is saved
   for (const s of document.querySelectorAll('[data-grau]')) novo.vidas[s.dataset.grau].grau = s.value || null;
   novo.servidor = $('#servidor').value;
   for (const k of ['pacote_valor', 'anel_comerciante']) novo[k] = $(`[name=${k}]`).checked;
@@ -204,7 +206,7 @@ function linha(rotulo, valor, classe = '') {
 }
 function contas() {
   const d = colher(), n = vagas(d.alojamentos);
-  $('#conta-alojamentos').textContent = n ? `${nf(n)} ${n === 1 ? 'vaga comprada' : 'vagas compradas'}` : 'Nenhuma vaga comprada';
+  $('#conta-alojamentos').textContent = n ? `${dizerVagas(n)} ${n === 1 ? 'comprada' : 'compradas'}` : 'Nenhuma vaga comprada';
   if (d.peso_total) {
     const limite = d.peso_total * (1 + OP.fada.passo * d.passos_leves), livre = limite - (d.peso_usado || 0);
     $('#conta-peso').replaceChildren(
@@ -601,11 +603,11 @@ function lembrar() {
   if (aberta) localStorage.setItem('bdo-aberta', JSON.stringify(aberta)); else localStorage.removeItem('bdo-aberta');
 }
 async function retomar(aberta) {
-  retomando = { aberto: false };
+  const inicio = atual;
   try {
     const { jornadas, guia } = await api('estado'), j = jornadas.find(x => x.nome === aberta.nome);
     const existe = aberta.tela === 'guia' ? (aberta.nome ? j?.guia : guia) : j;
-    if (!existe || atual !== 'inicio') { retomando = null; lembrar(); return; }
+    if (!existe || atual !== inicio) { retomando = null; lembrar(); return; }
     const onde = aberta.tela === 'guia' ? (aberta.nome ? `com o guia de missões de ${aberta.nome} aberto` : 'com o seu guia de missões aberto')
       : `com a jornada ${aberta.nome} aberta${j.parou ? `, na etapa ${j.parou.nome}` : ''}`;
     perguntar({

@@ -354,7 +354,7 @@ function imperio() {
       c.cercas ? caixa('cercas', `Descontar as minhas ${c.cercas} cercas`, p.cercas, sim => { p.cercas = sim; contar(); mudou(); },
         `${c.aluguel} CP de aluguel e 1 CP para alojar cada trabalhador.`) : null,
       caixa('guardar', 'Não vou vender nada, quero guardar tudo', p.guardar, sim => { p.guardar = sim; mudou(); }, 'A prata é contada sem o imposto do mercado.')),
-    el('p', { class: 'dica' }, vagas(eu.alojamentos) ? `Alojamentos comprados: ${nf(vagas(eu.alojamentos))} vagas, que não gastam CP. ` : 'Você não informou alojamentos comprados. Se tem algum, preencha antes de calcular. ', el('a', { href: '#personagem' }, 'Mudar em Meu personagem')),
+    el('p', { class: 'dica' }, vagas(eu.alojamentos) ? `Alojamentos comprados: ${dizerVagas(vagas(eu.alojamentos))}, sem gastar CP. ` : 'Você não informou alojamentos comprados. Se tem algum, preencha antes de calcular. ', el('a', { href: '#personagem' }, 'Mudar em Meu personagem')),
     el('p', { class: 'dica' }, `Servidor: ${SERVIDORES[eu.servidor]}. Você recebe ${nf(eu.recebe * 100, 3)}% do que vende. `, el('a', { href: '#personagem' }, 'Mudar em Meu personagem')),
   ];
 }
@@ -438,7 +438,7 @@ function resultado() {
   const r = J.resultado, v = r.viavel, p = J.plano;
   const fatos = [['Rende por dia', nf(r.prata) + ' de prata'], ['Trabalhadores em nodes', nf(r.nodes)],
     ...(r.cp ? [['CP para os nodes', nf(r.cp)]] : []),
-    ['Alojamentos comprados', vagas(r.alojamentos) ? nf(vagas(r.alojamentos)) + ' vagas' : 'Nenhum'],
+    ['Alojamentos comprados', vagas(r.alojamentos) ? dizerVagas(vagas(r.alojamentos)) : 'Nenhum'],
     ['Qualidade', qualidade(r)]];
   const mudaram = [...new Set([...Object.keys(r.alojamentos || {}), ...Object.keys(J.personagem.alojamentos)])].some(k => (r.alojamentos?.[k] || 0) !== (J.personagem.alojamentos[k] || 0));
   const recalcular = acao('Calcular de novo com esses nodes', () => irPara('Otimizar'), { class: 'botao', hidden: true });

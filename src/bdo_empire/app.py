@@ -228,7 +228,7 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
         try:
             wait("Início", "!document.querySelector('#tela-inicio').hidden")
             workerman_server.show_screen("personagem", None)
-            wait("Meu personagem", "!!document.querySelector('#campos input')")
+            wait("Meu personagem", "!!document.querySelector('#alojamentos input')")
             journey = journeys.create("Teste")
             workerman_server.show_screen("jornada", journey)
             wait("Mochila", "document.querySelectorAll('#etapa .foco').length === 4", 200)

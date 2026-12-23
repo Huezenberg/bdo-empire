@@ -465,7 +465,7 @@ function slotsBox(c){
   const i = slotsInfo(c);
   return `<div class="slots ${i.k}"><label>Vagas de alojamento que tenho hoje em ${esc(c.pt)}
     <input type="number" min="0" max="99" inputmode="numeric" data-slots="${c.tk}" value="${S.slots?.[c.tk] ?? ''}"></label>
-    <span>O plano usa <b>${c.slotsPlan}</b> vagas: ${c.lodgingHouses ?? 0} das casas + ${c.p2w} de pérola + 1 grátis da cidade. ${c.slotsPlan > c.workers ? `As casas dão ${c.slotsPlan - c.workers} a mais que os ${c.workers} workers porque não existe combinação menor.` : ''}</span>
+    <span>O plano usa <b>${c.slotsPlan}</b> vagas: ${c.lodgingHouses ?? 0} das casas + ${c.p2w} de pérola + 1 grátis da cidade. ${c.slotsPlan <= c.workers ? '' : c.lodgingHouses ? `As casas dão ${c.slotsPlan - c.workers} a mais que os ${c.workers} workers porque não existe combinação menor.` : c.p2w ? `${c.slotsPlan - c.workers === 1 ? 'Sobra 1 vaga' : `Sobram ${c.slotsPlan - c.workers} vagas`}, sem gastar CP com casas de alojamento.` : ''}</span>
     ${i.txt ? `<p class="stxt">${esc(i.txt)}</p>` : ''}</div>`;
 }
 function bindSlots(root){

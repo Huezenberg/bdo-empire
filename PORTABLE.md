@@ -37,6 +37,19 @@ o instalador o adiciona. Na versão portátil sem WebView2, as telas abrem no na
 O Workerman desta janela começa sem as configurações que você fez no navegador. Para trazê-las,
 exporte em **Settings** no Workerman antigo e importe no novo.
 
+## Alojamentos comprados
+
+Em **Meu personagem**, diga quantas vagas de alojamento você comprou na Loja de Pérolas em cada
+cidade. Elas não gastam CP, então mudam o melhor império. O cálculo, o Workerman e o guia usam o
+mesmo número. Se você mudar as vagas depois, o Resultado avisa que é preciso calcular de novo.
+
+## Atualizar
+
+Ao abrir, o programa vê no GitHub se saiu uma versão nova, e o menu avisa. Em **Início**, o botão
+**Baixar e atualizar** baixa o instalador, confere se ele é idêntico ao publicado, fecha o programa
+e abre a instalação. Nada seu é enviado, e as jornadas e os dados continuam guardados. Na versão
+portátil, baixe o `.zip` novo pela página de downloads.
+
 ## A jornada
 
 Em **Jornadas**, clique em **Nova jornada**, dê um nome e siga as 6 etapas:
@@ -88,7 +101,8 @@ para Alho, Cebola, Pimenta e Pimenta-do-Reino. Cada cerca mostra por que aquela 
 ## Continuar de onde parou
 
 O programa salva cada jornada sozinho. Em **Jornadas**, clique em **Continuar**
-para voltar à mesma etapa, com as mesmas escolhas. Um cálculo interrompido recomeça.
+para voltar à mesma etapa, com as mesmas escolhas. Se você fechar o programa com uma jornada ou um
+guia aberto, ele pergunta na próxima vez se quer continuar. Um cálculo interrompido recomeça.
 
 O **Guia de missões** é criado a partir do império de uma jornada e abre na próxima missão.
 Quem já tem um guia em arquivo `.html` pode abri-lo na mesma tela.

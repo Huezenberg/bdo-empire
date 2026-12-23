@@ -31,6 +31,7 @@ $('#procurar-versao').addEventListener('click', () => procurarVersao());
 $('#baixar-versao').addEventListener('click', baixarVersao);
 $('#tem-nova a').addEventListener('click', async e => { e.preventDefault(); await mostrar('inicio'); $('#versao').scrollIntoView(); });
 const aberta = JSON.parse(localStorage.getItem('bdo-aberta') || 'null'), pedida = location.hash.slice(1);
-if (aberta && (!pedida || pedida === 'inicio')) retomando = { aberto: false };
+// also after the page reloads on a journey; the guide's screen reopens its guide by itself
+if (aberta && (!pedida || pedida === 'inicio' || (pedida === 'jornada' && aberta.tela === 'jornada'))) retomando = { aberto: false };
 mostrar(pedida || 'inicio').then(() => { if (retomando) retomar(aberta); });
 procurarVersao(true);

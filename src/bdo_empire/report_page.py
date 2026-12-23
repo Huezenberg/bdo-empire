@@ -54,7 +54,7 @@ def _reason(why: dict, factor: float, silver: float) -> str:
 
 def describe(result: dict) -> dict:
     """A saved result without the empire itself, with names and reasons."""
-    from bdo_empire import profession
+    from bdo_empire import lodging, profession
     from bdo_empire.journey_plan import name
 
     focus = result.get("foco")
@@ -66,8 +66,7 @@ def describe(result: dict) -> dict:
         "folga_prata": result.get("gap_prata"),
         "provado": result.get("provado", False),
         "cp": result.get("cp"),
-        # None: calculated before the program asked for bought beds, so with none of them
-        "alojamentos": result.get("alojamentos"),
+        "alojamentos": lodging.clean(result.get("alojamentos")),
         "feito": result.get("feito"),
         "metas": [
             {
@@ -243,8 +242,9 @@ def render(name: str, result: dict) -> str:
     facts = [("Rende por dia", f"{br(r['prata'])} de prata"), ("Trabalhadores", str(r["nodes"]))]
     if r["cp"]:
         facts.append(("CP para os nodes", br(r["cp"])))
-    beds = sum((r["alojamentos"] or {}).values())
-    facts.append(("Alojamentos comprados", f"{br(beds)} vagas" if beds else "Nenhum"))
+    beds = sum(r["alojamentos"].values())
+    text = f"{beds} {'vaga' if beds == 1 else 'vagas'}" if beds else "Nenhum"
+    facts.append(("Alojamentos comprados", text))
     if r["viavel"]:
         facts.append(("Nodes cortados", str(sum(not c["forcado"] for c in r["viavel"]["cortados"]))))
     made = f", calculado em {time.strftime('%d/%m/%Y', time.localtime(r['feito']))}" if r["feito"] else ""
