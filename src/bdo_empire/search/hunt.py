@@ -15,8 +15,11 @@ VILLAGE = 16
 SLICE = 0.25  # seconds between looks at the clock and at the stop button
 
 
-def hunt(engine, seconds, stop=lambda: False, found=lambda best: None, first=0.25, each=0.12, seed=0):
-    """Search for `seconds`; found(best) hears of each better empire. Returns the best one."""
+def hunt(engine, seconds, stop=lambda: False, found=lambda best: None, first=0.25, each=0.12, seed=0, moved=lambda n: None):
+    """Search for `seconds`; found(best) hears of each better empire. Returns the best one.
+
+    moved(n) hears how many changes were tried so far: each one is an empire that was weighed.
+    """
     dice = np.random.default_rng(seed)
     many = engine.walkers
     began = time.monotonic()
@@ -41,6 +44,7 @@ def hunt(engine, seconds, stop=lambda: False, found=lambda best: None, first=0.2
             took = time.monotonic() - t
             speed = 0.5 * speed + 0.5 * steps / max(took, 1e-4)
             moves += steps * many
+            moved(moves)
             done = max(done + share, (time.monotonic() - t0) / length)
         round_ = engine.bests()
         k = int(round_["score"].argmax())

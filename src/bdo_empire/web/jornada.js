@@ -384,8 +384,61 @@ function otimizar() {
   queueMicrotask(acompanhar);
   return [
     el('p', {}, 'O cálculo leva alguns minutos e usa bastante o processador. Você pode usar as outras telas enquanto isso, só não feche o programa.'),
-    passos, aviso, el('div', { class: 'acoes' }, iniciar, parar),
+    passos, aviso, el('div', { class: 'acoes' }, iniciar, parar), el('div', { id: 'busca', hidden: true }),
   ];
+}
+/* The search as it happens. An empire that misses goals is worth points (goals first, then silver);
+   one that meets them all is worth its silver. The ceiling is what the exact solver has proved. */
+const svg = (nome, props, texto) => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', nome);
+  for (const [k, v] of Object.entries(props)) e.setAttribute(k, v);
+  if (texto != null) e.textContent = texto;
+  return e;
+};
+const potencia = p => { const e = Math.floor(p); return ['10', el('sup', {}, nf(e))]; };
+function quadroDaBusca(b) {
+  const ultimo = b.imperios.at(-1), seg = Math.max(b.tempo, 1);
+  const caixa = (t, valor, dica) => el('div', {}, el('dt', {}, t), el('dd', {}, ...[valor].flat()), el('dd', { class: 'dica' }, dica));
+  const testando = !b.tetos.length && !b.trechos;
+  return el('dl', { class: 'numeros-busca' },
+    b.testadas ? caixa('Combinações testadas', nf(b.testadas), testando ? `cerca de ${nf(Number((b.testadas / seg).toPrecision(2)))} por segundo` : `e mais ${nf(b.trechos)} ${b.trechos === 1 ? 'trecho resolvido' : 'trechos resolvidos'} com exatidão`) : null,
+    b.possiveis ? caixa('Combinações possíveis', potencia(b.possiveis), `${nf(b.mapa[0])} nodes em ${nf(b.mapa[1])} cidades, antes do limite de CP`) : null,
+    caixa('Melhor até agora', ultimo ? `${nf(ultimo[3], 1)} mi` : 'Procurando', !ultimo ? 'o primeiro império já vem' : `de prata por dia${ultimo[4] ? '' : ', com metas incompletas'}`),
+    caixa('Qualidade garantida', b.falta == null ? 'Aguarde' : `${nf(Math.floor(1000 - b.falta * 1000) / 10, 1)}%`, b.falta == null ? 'a prova começa depois dos testes' : 'do melhor império possível'));
+}
+function graficoDaBusca(b) {
+  if (!b.imperios.length) return null;
+  const prata = b.imperios.at(-1)[4], base = prata ? 0 : b.metas;
+  const imperios = b.imperios.filter(p => !prata || p[4]).map(p => [p[0], p[1] + base]), tetos = b.tetos.map(([t, v]) => [t, v + base]);
+  const L = 820, A = 240, esq = 64, dir = 176, topo = 14, pe = 30, T = Math.max(b.tempo, 10);
+  const valores = [...imperios, ...tetos].map(p => p[1]), menor = Math.min(...valores), maior = Math.max(...valores);
+  const bruto = Math.max(maior - menor, Math.abs(maior) * 0.01, 1) / 3, dez = 10 ** Math.floor(Math.log10(bruto));
+  const passo = [1, 2, 5, 10].map(k => k * dez).find(k => k >= bruto), y0 = Math.floor(menor / passo) * passo, y1 = Math.max(Math.ceil(maior / passo) * passo, y0 + passo);
+  const x = t => esq + Math.min(t / T, 1) * (L - esq - dir), y = v => topo + (y1 - v) / (y1 - y0) * (A - topo - pe);
+  const linha = pontos => pontos.map(([t, v], i) => `${i ? `H${x(t)}V` : `M${x(t)} `}${y(v)}`).join('') + `H${x(T)}`;
+  const g = svg('svg', { viewBox: `0 0 ${L} ${A}`, class: 'grafico-busca', role: 'img', 'aria-label': `Melhor império: ${nf(imperios.at(-1)[1], 1)}${tetos.length ? `. Teto provado: ${nf(tetos.at(-1)[1], 1)}` : ''}` });
+  for (let v = y0; v <= y1 + passo / 2; v += passo) g.append(svg('line', { x1: esq, x2: L - dir, y1: y(v), y2: y(v), class: 'grade' }), svg('text', { x: esq - 10, y: y(v) + 5, 'text-anchor': 'end' }, nf(v, passo < 1 ? 1 : 0)));
+  const salto = [5, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].find(s => T / s <= 6) || 7200;
+  for (let t = 0; t <= T; t += salto) g.append(svg('text', { x: x(t), y: A - 6, 'text-anchor': 'middle' }, relogio(t)));
+  const ponta = (v, classe, yTexto, ...textos) => g.append(svg('circle', { cx: x(T), cy: y(v), r: 4.5, class: classe }), ...textos.map((t, i) => svg('text', { x: L - dir + 14, y: yTexto + i * 18, class: i ? '' : 'forte' }, t)));
+  const meu = imperios.at(-1)[1], casas = passo < 10 ? 1 : 0;
+  let yMeu = y(meu) + 5;
+  if (tetos.length) {
+    const teto = tetos.at(-1)[1], yTeto = Math.min(y(teto) + 2, A - pe - 44);
+    yMeu = Math.max(yMeu, yTeto + 40); // the two names never touch
+    g.append(svg('path', { d: linha(tetos), class: 'teto' }));
+    ponta(teto, 'teto', yTeto, `${nf(teto, casas)} teto provado`, 'nenhum império passa');
+  }
+  g.append(svg('path', { d: linha(imperios), class: 'meu' }));
+  ponta(meu, 'meu', yMeu, `${nf(meu, casas)} seu império`);
+  return el('figure', {}, el('figcaption', {}, prata ? `Prata por dia${b.imperios.some(p => p[2] - p[3] > 0.01) ? ' mais o bônus do foco' : ''}, em milhões` : 'Pontos do império: primeiro as metas, depois a prata'), g,
+    el('p', { class: 'dica' }, tetos.length ? 'O teto desce e o seu império sobe. Quando os dois se encontram, está provado que não existe nada melhor.'
+      : 'Cada degrau é um império melhor que todos os anteriores. O teto aparece quando a prova começar.'));
+}
+function mostrarBusca(b) {
+  const lugar = $('#busca');
+  lugar.hidden = !b;
+  if (b) lugar.replaceChildren(...[quadroDaBusca(b), graficoDaBusca(b)].filter(Boolean));
 }
 /** Follow the optimizer of the open journey, and show the result when it ends. */
 async function acompanhar() {
@@ -414,10 +467,11 @@ async function acompanhar() {
     const i = ordem.indexOf(li.dataset.passo);
     li.className = !rodando ? '' : i < n ? 'feito' : i === n ? 'agora' : '';
   }
+  mostrarBusca(rodando && r.passo === 'solve' ? r.busca : null);
   if (rodando) {
     const min = Math.floor((r.desde || 0) / 60), ha = min < 1 ? 'há menos de 1 minuto' : `há ${nf(min)} ${min === 1 ? 'minuto' : 'minutos'}`;
     const achou = !r.achados ? '' : r.achados === 1 ? ` Primeiro império pronto ${ha}. O programa continua testando combinações para superá-lo.`
-      : ` O melhor império até agora apareceu ${ha}. É normal demorar: só conta quando supera todos os anteriores.`;
+      : ` O melhor império até agora apareceu ${ha}.`;
     if (!$('#parar').disabled) avisoEm($('#calculo'), `${relogio(r.segundos)}. ${r.texto || 'Começando...'}${achou}`);
   } else {
     $('#parar').disabled = false;
@@ -439,6 +493,7 @@ function resultado() {
   const fatos = [['Rende por dia', nf(r.prata) + ' de prata'], ['Trabalhadores em nodes', nf(r.nodes)],
     ...(r.cp_usado ? [['CP usado', `${nf(r.cp_usado.total)} de ${nf(r.cp)}`], ['Nodes, alojamentos e armazéns', `${nf(r.cp_usado.nodes)} + ${nf(r.cp_usado.alojamentos)} + ${nf(r.cp_usado.armazens)} CP`]] : r.cp ? [['CP para os nodes', nf(r.cp)]] : []),
     ['Alojamentos comprados', vagas(r.alojamentos) ? dizerVagas(vagas(r.alojamentos)) : 'Nenhum'],
+    ...(r.busca?.testadas ? [['Combinações testadas', [nf(r.busca.testadas), ' de ', ...potencia(r.busca.possiveis), ' possíveis']]] : []),
     ['Qualidade', qualidade(r)]];
   const mudaram = [...new Set([...Object.keys(r.alojamentos || {}), ...Object.keys(J.personagem.alojamentos)])].some(k => (r.alojamentos?.[k] || 0) !== (J.personagem.alojamentos[k] || 0));
   const recalcular = acao('Calcular de novo com esses nodes', () => irPara('Otimizar'), { class: 'botao', hidden: true });
@@ -456,7 +511,7 @@ function resultado() {
   const semNode = v ? v.itens.filter(i => !i.mantidos).map(i => i.nome) : [];
   return [el('div', { class: 'resultado' },
     mudaram ? el('div', { class: 'placa mudou' }, el('p', {}, 'Os alojamentos em Meu personagem são diferentes dos que este império usou. Calcule de novo para ele servir para você.'), el('div', { class: 'acoes folga' }, acao('Calcular de novo', () => irPara('Otimizar'), { class: 'cheio' }))) : null,
-    el('dl', { class: 'fatos' }, ...fatos.map(([k, x]) => el('div', {}, el('dt', {}, k), el('dd', {}, x)))),
+    el('dl', { class: 'fatos' }, ...fatos.map(([k, x]) => el('div', {}, el('dt', {}, k), el('dd', {}, ...[x].flat())))),
     el('div', { class: 'acoes' },
       acao('Ver no Workerman', () => carregarImperio(J.nome), { class: 'cheio' }),
       acao('Criar guia de missões', () => criarGuia(J.nome)),

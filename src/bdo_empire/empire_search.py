@@ -9,9 +9,11 @@ Whatever the first engine finds goes through the exact model before it counts, s
 precision never reaches the result.
 """
 
+import math
 import os
 import random
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from threading import Lock, Thread
@@ -40,6 +42,8 @@ class Top:
     """The best empire so far: every variable of the exact model."""
 
     on_improve: Callable[[float], None] | None = None
+    news: Callable[..., None] = lambda **_: None
+    prizes: tuple[np.ndarray, ...] | None = None  # column, prize and true silver of each pair
     value: float = -np.inf
     columns: np.ndarray | None = None
     lock: Lock = field(default_factory=Lock)
@@ -51,6 +55,9 @@ class Top:
             self.value, self.columns = value, columns
         if self.on_improve:
             self.on_improve(value)
+        if self.prizes:
+            at, *worth = self.prizes
+            self.news(ponto=(value, *(float(np.round(columns[at]) @ w) / 1e6 for w in worth)))
         return True
 
 
@@ -130,6 +137,15 @@ def make_problem(G, config: dict):
         return None
 
 
+def size(problem) -> dict:
+    """How big the choice is: each node goes to one of its towns or to none, before the CP limit."""
+    towns = Counter(t for t, _ in problem.pairs)
+    return {
+        "possiveis": sum(math.log10(1 + n) for n in towns.values()),  # as a power of ten
+        "mapa": [len(towns), len({r for _, r in problem.pairs})],
+    }
+
+
 def _hunt(problem, model, vars, top: Top, seconds: float, cores: int, stop) -> None:
     from bdo_empire.search.hunt import hunt
     from bdo_empire.search.pack import Best
@@ -150,7 +166,10 @@ def _hunt(problem, model, vars, top: Top, seconds: float, cores: int, stop) -> N
         print(f"A busca não abriu ({e}).")
         return
     try:
-        hunt(engine, seconds, stop, found, seed=random.getrandbits(31))
+        hunt(
+            engine, seconds, stop, found,
+            seed=random.getrandbits(31), moved=lambda n: top.news(testadas=n),
+        )  # fmt: skip
         print(f"Busca: {hunt.speed:,.0f} tentativas por segundo")
     finally:
         engine.close()
@@ -194,6 +213,7 @@ def _polish(G, model: Highs, vars: dict, top: Top, end: float, stop, big: int) -
         t = time.monotonic()
         h.run()
         took = time.monotonic() - t
+        top.news(trecho=1)
         info = h.getInfo()
         if info.primal_solution_status == 2 and info.objective_function_value > value:
             top.offer(info.objective_function_value, np.array(h.getSolution().col_value))
@@ -234,7 +254,9 @@ def _prove(G, model: Highs, vars: dict, top: Top, seconds: float, stop, out: dic
             e.data_in.setSolution(columns)
 
     def watch(e):
-        out["limite"] = min(out["limite"], e.data_out.mip_dual_bound)
+        if e.data_out.mip_dual_bound < out["limite"]:
+            out["limite"] = e.data_out.mip_dual_bound
+            top.news(limite=out["limite"])
         if stop():
             e.interrupt()
 
@@ -266,6 +288,17 @@ def search(G, model: Highs, vars: dict, config: dict, controller: SolverControll
     cores = max((os.cpu_count() or 2) - 1, 1)
 
     problem = make_problem(G, config)
+    top.news = config.get("on_news") or top.news
+    silver = config.get("silver") or {}
+    pairs = [
+        (v.index, prize, silver.get((G[t]["waypoint_key"], G[r]["region_key"]), prize))
+        for (t, r), v in vars["x_t_r"].items()
+        for prize in [G[t].get("prizes", {}).get(r, 0.0)]
+    ]
+    if pairs:
+        at, *worth_ = zip(*pairs, strict=True)
+        top.prizes = np.array(at, np.int32), *(np.array(w, np.float64) for w in worth_)
+    top.news(comeco=True, metas=worth, **(size(problem) if problem else {}))
     if problem:
         _hunt(problem, model, vars, top, seconds * HUNT_SHARE, cores, stop)
     done = SolverController()  # the proof has nothing left to look for
@@ -294,7 +327,8 @@ def search(G, model: Highs, vars: dict, config: dict, controller: SolverControll
         helpers = [*polishers, prover]
     while any(t.is_alive() for t in helpers) and time.monotonic() < end + GRACE:
         time.sleep(0.1)
-    top.on_improve = None  # who is late speaks to nobody
+    top.on_improve = None
+    top.news = lambda **_: None  # who is late speaks to nobody
     done.stop()
     out = dict(out)
 

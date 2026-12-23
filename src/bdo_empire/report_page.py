@@ -67,6 +67,7 @@ def describe(result: dict) -> dict:
         "provado": result.get("provado", False),
         "cp": result.get("cp"),
         "cp_usado": result.get("cp_usado"),
+        "busca": result.get("busca"),
         "alojamentos": lodging.clean(result.get("alojamentos")),
         "feito": result.get("feito"),
         "metas": [

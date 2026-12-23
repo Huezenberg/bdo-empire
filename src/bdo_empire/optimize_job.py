@@ -111,6 +111,60 @@ def _watch(folder: Path, app: int, controller) -> None:
         time.sleep(1)
 
 
+class Search:
+    """What the search tells while it runs, as the page draws it."""
+
+    MOST = 240  # points of each line; then every other one is dropped
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.restart()
+
+    def restart(self) -> None:
+        self.began = time.time()
+        self.now: dict = {"testadas": 0, "trechos": 0}
+        self.metas = 0.0
+        self.empires: list[list] = []  # [seconds, worth, silver with the focus, silver], in millions
+        self.limits: list[list] = []  # [seconds, what no empire can beat]
+
+    def hear(self, comeco=False, ponto=None, limite=None, trecho=0, metas=None, **news) -> None:
+        with self.lock:
+            if comeco:
+                self.restart()
+            if metas is not None:
+                self.metas = metas
+            self.now |= news
+            self.now["trechos"] += trecho
+            at = round(time.time() - self.began, 1)
+            if ponto:
+                self._add(self.empires, [at, *ponto])
+            if limite is not None:
+                if self.limits and at - self.limits[-1][0] < 1:
+                    self.limits[-1][1] = limite
+                else:
+                    self._add(self.limits, [at, limite])
+
+    def _add(self, line: list, point: list) -> None:
+        line.append(point)
+        if len(line) > self.MOST:
+            line[1:-1] = line[1:-1:2]
+
+    def state(self) -> dict:
+        from bdo_empire.empire_run import MET, distance, silver_distance
+
+        with self.lock:
+            out = {**self.now, "tempo": time.time() - self.began, "tetos": [*self.limits]}
+            out["metas"] = self.metas
+            # an empire that misses a goal is worth less than its silver
+            out["imperios"] = [[*p, p[2] - p[1] <= MET * self.metas + 1e-3] for p in self.empires]
+            if self.empires and self.limits:
+                _, value, silver, _ = self.empires[-1]
+                proof = {"limite": self.limits[-1][1], "metas": self.metas}
+                lack = silver_distance(value, silver, proof)
+                out["falta"] = distance(value, proof) if lack is None else lack
+            return out
+
+
 def run(folder: Path, work: dict) -> int:
     import bdo_empire.main  # noqa: F401 - sets its signal handler, only possible in this thread
     from bdo_empire import empire_run, lodging, report_page
@@ -121,6 +175,14 @@ def run(folder: Path, work: dict) -> int:
     controller = SolverController()
     threading.Thread(target=_watch, args=(folder, work["app"], controller), daemon=True).start()
     lock = threading.Lock()
+    search, wrote = Search(), 0.0
+
+    def hear(**news):
+        nonlocal wrote
+        search.hear(**news)
+        if time.time() - wrote >= 1:
+            wrote = time.time()
+            tell(busca=search.state())
 
     def tell(**news):
         with lock:
@@ -143,12 +205,14 @@ def run(folder: Path, work: dict) -> int:
                 time_limit=work["limite"],
                 lodging=lodging.specifications(work["alojamentos"]),
                 on_improve=lambda _value: tell(achados=state["achados"] + 1, achou=time.time()),
+                on_news=hear,
                 worth=work["viavel"],
                 region=work["servidor"],
                 named=work["escolhidos"],
                 favoured=work["favorecidos"],
                 value_pack=work["pacote"],
             )
+        result["busca"] = {k: search.now[k] for k in ("testadas", "trechos", "possiveis") if k in search.now}
         kept = ("foco", "cp", "servidor", "alojamentos")
         result |= {k: work[k] for k in kept} | {"feito": time.time()}
         progress.save(progress.RESULT, result, home=folder)

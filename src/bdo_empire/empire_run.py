@@ -239,6 +239,7 @@ def run(
     time_limit: float = 900,
     lodging: dict | None = None,
     on_improve: Callable[[float], None] | None = None,
+    on_news: Callable[..., None] | None = None,
     worth: dict | None = None,
     region: str | None = None,
     named: list[int] | None = None,
@@ -313,6 +314,13 @@ def run(
 
     if on_improve:  # set after value generation: callables can't go to the worker pool
         data["config"]["on_improve"] = on_improve
+    if on_news:
+        data["config"]["on_news"] = on_news
+        data["config"]["silver"] = {  # without what the focus adds
+            (node, town): prize.get("silver", prize["value"])
+            for node, towns in data["plant_values"].items()
+            for town, prize in towns.items()
+        }
     report("solve", "Procurando a melhor combinação de nodes...")
     t0 = time.time()
     model, variables = optimize(data, controller)

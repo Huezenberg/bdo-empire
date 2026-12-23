@@ -241,6 +241,18 @@ h3 { margin: 0 0 10px; font: 17px var(--display); color: var(--ivory); }
 .lucro-caixa { text-align: right; font-variant-numeric: tabular-nums; } .lucro-caixa strong { display: block; font-size: 18px; } .lucro-caixa span { font-size: 14px; color: var(--taupe); }
 #etapa > .botao { justify-self: start; } #etapa > .campo { max-width: 420px; }
 .imperio { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; max-width: 820px; }
+#busca { display: grid; gap: 22px; max-width: 820px; margin: 10px 0 20px; }
+.numeros-busca { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1px; border: 1px solid var(--gold-lo); background: var(--line); }
+.numeros-busca > div { display: block; padding: 14px 18px; text-align: left; background: var(--panel); }
+.numeros-busca dt { font-size: 14px; color: var(--taupe); }
+.numeros-busca dd { margin: 0; text-align: left; font: 24px/1.35 var(--display); color: var(--gold-hi); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.numeros-busca dd.dica { font: 14px/1.35 var(--body); color: var(--taupe); white-space: normal; } .numeros-busca sup { font-size: .62em; }
+#busca figure { margin: 0; } #busca figcaption { margin-bottom: 6px; }
+.grafico-busca { display: block; width: 100%; height: auto; stroke: none; }
+.grafico-busca text { font: 14px var(--body); fill: var(--taupe); } .grafico-busca .forte { font-size: 15px; fill: var(--ivory); }
+.grafico-busca .grade { stroke: var(--line); }
+.grafico-busca path { fill: none; stroke-width: 2; } .grafico-busca path.meu { stroke: var(--gold-hi); } .grafico-busca path.teto { stroke: var(--taupe); stroke-dasharray: 5 4; }
+.grafico-busca circle { stroke: none; } .grafico-busca circle.meu { fill: var(--gold-hi); } .grafico-busca circle.teto { fill: var(--taupe); }
 .passos-calculo { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .passos-calculo li { display: flex; align-items: center; gap: 14px; padding: 7px 0; color: var(--taupe); }
 .passos-calculo li::before { content: ""; width: 9px; height: 9px; border: 1px solid var(--gold-lo); transform: rotate(45deg); }
