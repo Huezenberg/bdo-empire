@@ -413,7 +413,9 @@ async function acompanhar() {
     li.className = !rodando ? '' : i < n ? 'feito' : i === n ? 'agora' : '';
   }
   if (rodando) {
-    const achou = r.achados ? ` Já encontrou ${nf(r.achados)} ${r.achados === 1 ? 'império' : 'impérios, cada um melhor que o anterior'}.` : '';
+    const min = Math.floor((r.desde || 0) / 60), ha = min < 1 ? 'há menos de 1 minuto' : `há ${nf(min)} ${min === 1 ? 'minuto' : 'minutos'}`;
+    const achou = !r.achados ? '' : r.achados === 1 ? ` Primeiro império pronto ${ha}. O programa continua testando combinações para superá-lo.`
+      : ` O melhor império até agora apareceu ${ha}. É normal demorar: só conta quando supera todos os anteriores.`;
     if (!$('#parar').disabled) avisoEm($('#calculo'), `${relogio(r.segundos)}. ${r.texto || 'Começando...'}${achou}`);
   } else {
     $('#parar').disabled = false;

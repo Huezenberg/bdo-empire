@@ -76,6 +76,8 @@ def status(folder: Path) -> dict:
             if state["estado"] == RUNNING:
                 return {"estado": FAILED, "erro": "o cálculo foi interrompido antes de terminar"}
         state["segundos"] = time.time() - state["inicio"]
+        if "achou" in state:
+            state["desde"] = time.time() - state["achou"]
     return state
 
 
@@ -139,7 +141,7 @@ def run(folder: Path, work: dict) -> int:
                 controller,
                 report,
                 time_limit=work["limite"],
-                on_improve=lambda _value: tell(achados=state["achados"] + 1),
+                on_improve=lambda _value: tell(achados=state["achados"] + 1, achou=time.time()),
                 worth=work["viavel"],
                 region=work["servidor"],
                 named=work["escolhidos"],
