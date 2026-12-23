@@ -1,0 +1,72 @@
+# lodging.py
+"""Lodging the player bought for each town, on top of the free bed and the houses.
+
+The profile keeps {region key: beds}. A bought bed costs no contribution points, so the
+optimizer, Workerman ("lodgingP2W") and the guide all have to know about the same ones.
+"""
+
+# region key: (name in Regioninfo.csv, most beds the game sells there)
+TOWNS = {
+    5: ("Velia", 7),
+    32: ("Heidel", 7),
+    52: ("Glish", 6),
+    77: ("Calpheon City", 7),
+    88: ("Olvia", 6),
+    107: ("Keplan", 6),
+    120: ("Port Epheria", 5),
+    126: ("Trent", 6),
+    182: ("Iliya Island", 0),
+    202: ("Altinova", 8),
+    221: ("Tarif", 6),
+    229: ("Valencia City", 7),
+    601: ("Shakatu", 6),
+    605: ("Sand Grain Bazaar", 5),
+    619: ("Ancado Inner Harbor", 0),
+    693: ("Arehaza", 5),
+    706: ("Old Wisdom Tree", 6),
+    735: ("Grána", 7),
+    873: ("Duvencrune", 7),
+    955: ("O'draxxia", 9),
+    1124: ("Eilton", 6),
+    1210: ("Dalbeol Village", 6),
+    1219: ("Nampo's Moodle Village", 6),
+    1246: ("Nopsae's Byeot County", 6),
+    218: ("Asparkan", 5),
+    1375: ("Muzgar", 5),
+    1420: ("Yukjo Street", 5),
+    1424: ("Godu Village", 6),
+    1444: ("Bukpo", 6),
+    1553: ("Hakinza Sanctuary", 7),
+    1733: ("Angavu Outpost", 0),
+}
+
+
+def specifications(owned: dict | None = None) -> dict[str, dict]:
+    """What the optimizer reads for every town, with the beds the player owns."""
+    owned = clean(owned)
+    return {
+        town: {"bonus": owned.get(str(key), 0), "reserved": 0, "prepaid": 0, "bonus_ub": most}
+        for key, (town, most) in TOWNS.items()
+    }
+
+
+def clean(owned) -> dict[str, int]:
+    """Only known towns with at least one bed, never more than the game sells."""
+    out = {}
+    for key, (_, most) in TOWNS.items():
+        beds = owned.get(str(key)) if isinstance(owned, dict) else None
+        if isinstance(beds, int) and not isinstance(beds, bool) and beds > 0:
+            out[str(key)] = min(beds, most)
+    return out
+
+
+def options() -> list[dict]:
+    """The towns that sell beds, by territory, as the page draws them."""
+    from bdo_empire.guide_build import town_place
+
+    groups: dict[str, list[dict]] = {}
+    for key, (_, most) in TOWNS.items():
+        if most:
+            name, territory = town_place(key)
+            groups.setdefault(territory, []).append({"id": str(key), "nome": name, "max": most})
+    return [{"regiao": k, "cidades": v} for k, v in groups.items()]

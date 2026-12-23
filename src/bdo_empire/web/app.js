@@ -45,10 +45,10 @@ function avisar(id, texto, erro = false) {
 let P, OP; // the profile and the options that came with it
 const LIDO = {}; // fields whose text is not a number yet
 
-function numero(caminho, rotulo, { dica, exemplo, valor, oculto } = {}) {
+function numero(caminho, rotulo, { dica, exemplo, valor, oculto, vazio } = {}) {
   const id = 'c-' + caminho.replace(/\./g, '-');
   const input = el('input', {
-    id, 'data-campo': caminho, inputmode: 'decimal', placeholder: exemplo ? 'ex.: ' + exemplo : undefined,
+    id, 'data-campo': caminho, inputmode: 'decimal', placeholder: exemplo ? 'ex.: ' + exemplo : vazio,
     value: valor == null ? '' : nf(valor, 2), 'aria-describedby': id + '-falha' + (dica ? ` ${id}-dica` : ''),
     'aria-label': oculto ? rotulo : undefined,
   });
@@ -105,11 +105,34 @@ function desenhar() {
       numero('peso_total', 'Peso total (LT)', { valor: P.peso_total, exemplo: '2.500', dica: 'O limite que o jogo mostra, sem a fada.' }),
       numero('peso_usado', 'Peso utilizado (LT)', { valor: P.peso_usado, exemplo: '600', dica: 'O que você carrega sempre, como equipamentos.' }),
       opcoes('passos_leves', 'Passos Leves da fada', Array.from({ length: OP.fada.niveis + 1 }, (_, n) => [n, n ? `Nível ${n}` : 'Não tenho']), P.passos_leves))),
+    alojamentos(),
     grupo('Vidas', el('table', {},
       el('thead', {}, el('tr', {}, ...['Vida', 'Grau', 'Nível', 'Maestria', 'Segundos por preparo'].map(t => el('th', { scope: 'col' }, t)))),
       el('tbody', {}, ...vidas))));
   travarNiveis();
 }
+/** Beds bought for each town: they cost no CP, so the empire has to know about them. */
+function alojamentos() {
+  const g = grupo('Alojamentos comprados',
+    el('p', { class: 'dica' }, 'Vagas extras para trabalhadores, compradas na Loja de Pérolas. Não gastam CP, então mudam o melhor império. Conte só as compradas, sem a vaga grátis da cidade nem as casas. Deixe em branco onde não tem.'),
+    el('div', { class: 'acoes' },
+      encher('Tenho todas', c => c.max), encher('Não tenho nenhuma', () => ''),
+      el('span', { id: 'conta-alojamentos', role: 'status' })),
+    ...OP.alojamentos.map(r => el('div', { class: 'regiao', role: 'group', 'aria-label': r.regiao },
+      el('h3', {}, r.regiao),
+      el('div', { class: 'campos vagas' }, ...r.cidades.map(c => numero('alojamentos.' + c.id, c.nome, { valor: P.alojamentos[c.id], vazio: `0 a ${c.max}` }))))));
+  g.id = 'alojamentos';
+  return g;
+}
+function encher(texto, quantas) {
+  const b = el('button', { type: 'button' }, texto);
+  b.addEventListener('click', () => {
+    for (const c of OP.alojamentos.flatMap(r => r.cidades)) $(`[data-campo="alojamentos.${c.id}"]`).value = quantas(c);
+    $('#alojamentos input').dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  return b;
+}
+const vagas = a => Object.values(a || {}).reduce((s, n) => s + (n || 0), 0);
 /** A level only makes sense with a grade chosen. */
 function travarNiveis() {
   for (const s of document.querySelectorAll('[data-grau]')) {
@@ -180,7 +203,8 @@ function linha(rotulo, valor, classe = '') {
   return el('div', { class: classe }, el('dt', {}, rotulo), el('dd', { class: classe === 'total' ? '' : classe }, valor));
 }
 function contas() {
-  const d = colher();
+  const d = colher(), n = vagas(d.alojamentos);
+  $('#conta-alojamentos').textContent = n ? `${nf(n)} ${n === 1 ? 'vaga comprada' : 'vagas compradas'}` : 'Nenhuma vaga comprada';
   if (d.peso_total) {
     const limite = d.peso_total * (1 + OP.fada.passo * d.passos_leves), livre = limite - (d.peso_usado || 0);
     $('#conta-peso').replaceChildren(

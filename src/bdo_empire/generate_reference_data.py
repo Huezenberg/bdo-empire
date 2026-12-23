@@ -142,8 +142,12 @@ def compute_lodging_bounds_costs(
     # Adjust bounds for baseline +1 free, bonus and reserved lodgings
     bounds_costs = [(ub + 1 + bonus - reserved, cost) for ub, cost in filtered]
 
-    # Filter retaining 0 <= bounds <= max_ub
-    bounds_costs = [(ub, cost) for ub, cost in bounds_costs if 0 <= ub <= max_waypoint_ub]
+    # Filter retaining 0 <= bounds, up to the first one that reaches max_ub: it also gives max_ub,
+    # and dropping it would take capacity away from a town when its bonus grows
+    bounds_costs = [(ub, cost) for ub, cost in bounds_costs if ub >= 0]
+    reach = next((i for i, (ub, _) in enumerate(bounds_costs) if ub >= max_waypoint_ub), None)
+    if reach is not None:
+        bounds_costs = [*bounds_costs[:reach], (max_waypoint_ub, bounds_costs[reach][1])]
     if not bounds_costs:
         raise ValueError(
             f"No valid lodging chains found!\n"

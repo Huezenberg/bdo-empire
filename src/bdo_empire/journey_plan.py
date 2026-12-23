@@ -196,6 +196,7 @@ def opened(folder: Path) -> dict:
             "servidor": profile["servidor"],
             "recebe": character.market_kept(profile),
             "comercio": character.level_label(profile["vidas"]["comercio"]),
+            "alojamentos": profile["alojamentos"],
         },
         "cercas_cp": fences.cost(),
         "falas": {**blight.STAGE_LINES, **blight.REACTIONS},
@@ -336,6 +337,7 @@ def job(folder: Path) -> dict:
         "servidor": profile["servidor"],
         "recebe": 1.0 if plan["guardar"] else character.market_kept(profile),
         "limite": plan["time"],
+        "alojamentos": profile["alojamentos"],
         "viavel": {
             "fator": worth["fator"],
             "prata": viability.DEFAULTS["prata"],

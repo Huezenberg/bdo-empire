@@ -7,7 +7,7 @@ has not filled in stays None: nothing is guessed on their behalf.
 
 import math
 
-from bdo_empire import progress
+from bdo_empire import lodging, progress
 
 PROFILE = "perfil"
 
@@ -81,6 +81,7 @@ def empty() -> dict:
         "anel_comerciante": False,
         "fama": 0,
         "passos_leves": 0,
+        "alojamentos": {},
         "vidas": {
             key: {"grau": None, "nivel": None, **({"maestria": None} if mastery else {})}
             for key, _, mastery in LIFE_SKILLS
@@ -149,6 +150,13 @@ def clean(data) -> dict:
         out["passos_leves"] = data.get("passos_leves", 0)
     else:
         errors["passos_leves"] = "Escolha um nível de 0 a 5."
+    beds = data.get("alojamentos") if isinstance(data.get("alojamentos"), dict) else {}
+    for key, (_, most) in lodging.TOWNS.items():
+        n = take(
+            f"alojamentos.{key}", lambda k=str(key), m=most: _number(beds.get(k), 0, m, True)
+        )
+        if n:
+            out["alojamentos"][str(key)] = n
     skills = data.get("vidas") if isinstance(data.get("vidas"), dict) else {}
     for key, _, mastery in LIFE_SKILLS:
         given = skills.get(key) if isinstance(skills.get(key), dict) else {}
@@ -231,5 +239,6 @@ def options() -> dict:
             "anel": MERCHANT_RING_BONUS,
         },
         "obrigatorios": [*REQUIRED, *(f"vidas.{k}" for k in REQUIRED_SKILLS)],
+        "alojamentos": lodging.options(),
         "fada": {"niveis": FAIRY_LEVELS, "passo": FAIRY_STEP},
     }

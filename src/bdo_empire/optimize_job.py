@@ -113,7 +113,7 @@ def _watch(folder: Path, app: int, controller) -> None:
 
 def run(folder: Path, work: dict) -> int:
     import bdo_empire.main  # noqa: F401 - sets its signal handler, only possible in this thread
-    from bdo_empire import empire_run, report_page
+    from bdo_empire import empire_run, lodging, report_page
     from bdo_empire.solver_highspy import SolverController
 
     state = json.loads((folder / STATUS).read_text(encoding="utf-8"))
@@ -141,13 +141,15 @@ def run(folder: Path, work: dict) -> int:
                 controller,
                 report,
                 time_limit=work["limite"],
+                lodging=lodging.specifications(work["alojamentos"]),
                 on_improve=lambda _value: tell(achados=state["achados"] + 1, achou=time.time()),
                 worth=work["viavel"],
                 region=work["servidor"],
                 named=work["escolhidos"],
                 favoured=work["favorecidos"],
             )
-        result |= {"foco": work["foco"], "cp": work["cp"], "servidor": work["servidor"], "feito": time.time()}
+        kept = ("foco", "cp", "servidor", "alojamentos")
+        result |= {k: work[k] for k in kept} | {"feito": time.time()}
         progress.save(progress.RESULT, result, home=folder)
         (folder / journeys.EMPIRE_FILE).write_text(
             json.dumps(result["workerman"], indent=2), encoding="utf-8"

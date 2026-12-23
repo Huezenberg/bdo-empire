@@ -75,6 +75,14 @@ def _node(key) -> tuple[str, str]:
     return _game()["nodes_pt"].get(str(key)) or english, english
 
 
+def town_place(region: int) -> tuple[str, str]:
+    """A town's name and its territory, from its region key."""
+    for key, place in _game()["exploration"].items():
+        if place.get("region_key") == region and place.get("is_worker_npc_town"):
+            return _node(key)[0], TERRITORY.get(place.get("territory_key"), "")
+    raise ValueError(f"cidade desconhecida: {region}")
+
+
 def _npc(key, fallback) -> str:
     return _game()["npcs_pt"].get(str(key)) or fallback
 

@@ -66,6 +66,8 @@ def describe(result: dict) -> dict:
         "folga_prata": result.get("gap_prata"),
         "provado": result.get("provado", False),
         "cp": result.get("cp"),
+        # None: calculated before the program asked for bought beds, so with none of them
+        "alojamentos": result.get("alojamentos"),
         "feito": result.get("feito"),
         "metas": [
             {
@@ -241,6 +243,8 @@ def render(name: str, result: dict) -> str:
     facts = [("Rende por dia", f"{br(r['prata'])} de prata"), ("Trabalhadores", str(r["nodes"]))]
     if r["cp"]:
         facts.append(("CP para os nodes", br(r["cp"])))
+    beds = sum((r["alojamentos"] or {}).values())
+    facts.append(("Alojamentos comprados", f"{br(beds)} vagas" if beds else "Nenhum"))
     if r["viavel"]:
         facts.append(("Nodes cortados", str(sum(not c["forcado"] for c in r["viavel"]["cortados"]))))
     made = f", calculado em {time.strftime('%d/%m/%Y', time.localtime(r['feito']))}" if r["feito"] else ""
