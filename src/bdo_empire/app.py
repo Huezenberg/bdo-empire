@@ -8,10 +8,12 @@ program running.
 """
 
 import ctypes
+import faulthandler
 import json
 import os
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 from bdo_empire import journeys, optimize_job, progress, workerman_server
@@ -199,16 +201,24 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
     workerman_server.start()
     window = _create_window(workerman_server.app_url())
     notes: list[str] = []
+    file = open(log, "w", encoding="utf-8", buffering=1) if log else None  # noqa: SIM115
+    if file:
+        faulthandler.enable(file)  # a crash of the process says where it was
+
+    def note(text: str) -> None:
+        notes.append(text)
+        if file:
+            print(f"{datetime.now():%H:%M:%S} {text}", file=file)
 
     def wait(what: str, script: str, seconds: float = 60) -> None:
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             try:
                 if window.evaluate_js(script):
-                    notes.append(f"ok: {what}")
+                    note(f"ok: {what}")
                     return
             except Exception as e:  # noqa: BLE001 - the page may still be loading
-                notes.append(f"{what}: {e}")
+                note(f"{what}: {e}")
             time.sleep(0.5)
         raise TimeoutError(what)
 
@@ -271,20 +281,18 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
                 "<html><head></head><body><script>'questline-imperio-v1'</script></body></html>"
             )
             window.evaluate_js(f"setTimeout(() => $('{shown} .escolher-guia').click(), 0)")
-            notes.append(f"administrador: {ctypes.windll.shell32.IsUserAnAdmin()}")
+            note(f"administrador: {ctypes.windll.shell32.IsUserAnAdmin()}")
             _answer_dialog(str(guide))
             wait(
                 "Escolher o arquivo do guia",
                 "document.querySelector('#tela-guia iframe')?.src.endsWith('/guia/')",
             )
-            notes.append("fim")
+            note("fim")
         except Exception as e:  # noqa: BLE001 - reported below
-            notes.append(f"falhou: {type(e).__name__}: {e}")
+            note(f"falhou: {type(e).__name__}: {e}")
         window.destroy()
 
     _run_window(work)
-    if log:
-        Path(log).write_text("\n".join(notes), encoding="utf-8")
     return 0 if notes and notes[-1] == "fim" else 1
 
 

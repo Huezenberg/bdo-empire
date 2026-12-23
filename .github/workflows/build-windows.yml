@@ -143,7 +143,10 @@ jobs:
           $p = Start-Process -FilePath "dist/BDO Empire/BDO Empire.exe" -ArgumentList "teste-janela", $log -PassThru
           if (-not $p.WaitForExit(1680000)) { $p.Kill(); Write-Host "the window did not close" }
           if (Test-Path $log) { Get-Content $log }
-          if (-not $p.HasExited -or $p.ExitCode -ne 0) { throw "window test failed: $($p.ExitCode)" }
+          if (-not $p.HasExited -or $p.ExitCode -ne 0) {
+            Get-ChildItem "$env:BDO_EMPIRE_PROGRESSO/jornadas/*/otimiz*" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name; Get-Content $_ -Tail 40 }
+            throw "window test failed: $($p.ExitCode)"
+          }
           Remove-Item -Recurse -Force "dist/BDO Empire/bdo-empire-data" -ErrorAction SilentlyContinue
 
       - name: Get the WebView2 installer
