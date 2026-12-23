@@ -14,6 +14,7 @@ from collections.abc import Callable
 from math import inf, isfinite
 
 from bdo_empire import data_store as ds
+from bdo_empire import profession
 from bdo_empire.api_common import FARMING_WORKER_SILVER_PER_DAY_KEY
 
 STEPS = ("prices", "values", "graph", "solve", "export")
@@ -240,12 +241,14 @@ def run(
     worth: dict | None = None,
     region: str | None = None,
     named: list[int] | None = None,
+    favoured: dict | None = None,
 ) -> dict:
     """Optimize the empire. Returns workerman json, value per day and the goals report.
 
     `worth` turns on viability.py for the items asked from all nodes:
     {"fator": ..., "prata": ..., "forcados": [node, ...]}. With `region`, goals of items the
     market can't supply come before the others, and so do the `named` ones, which the player picked.
+    `favoured` are the weights of profession.py, for a journey with a focus.
     """
     from bdo_empire import main as M
     from bdo_empire.generate_graph_data import generate_graph_data
@@ -278,6 +281,9 @@ def run(
     )
     data = generate_reference_data(config, p, {}, lodging, [])
     data["base_empire"] = None
+    favoured = {int(i): float(w) for i, w in (favoured or {}).items()}
+    if favoured:
+        profession.favour(data["plant_values"], p, favoured)
     report("graph", "Montando o mapa de nodes, cidades e caminhos...")
     data = generate_graph_data(data)
 
@@ -314,6 +320,11 @@ def run(
         )
 
     report("export", "Gerando o império para o Workerman...")
+    chosen = [pair for pair, var in variables["x_t_r"].items() if round(model.variableValue(var)) == 1]
+    # what the optimizer compared: silver, plus what the focus adds to it
+    weighed = sum(data["solver_graph"][t].get("prizes", {}).get(r, 0.0) for t, r in chosen)
+    if favoured:
+        profession.restore(data["solver_graph"], data["plant_values"])
     wm = generate_workerman_data((model, variables), lodging, data)
 
     G = data["solver_graph"]
@@ -322,12 +333,11 @@ def run(
     got: dict[int, float] = {}
     silver_day = 0.0
     taken = set()
-    for (t, r), var in variables["x_t_r"].items():
-        if round(model.variableValue(var)) == 1:
-            taken.add(G[t]["waypoint_key"])
-            silver_day += G[t].get("prizes", {}).get(r, 0.0)
-            for item, q in G[t].get("yields", {}).get(r, {}).items():
-                got[int(item)] = got.get(int(item), 0) + q
+    for t, r in chosen:
+        taken.add(G[t]["waypoint_key"])
+        silver_day += G[t].get("prizes", {}).get(r, 0.0)
+        for item, q in G[t].get("yields", {}).get(r, {}).items():
+            got[int(item)] = got.get(int(item), 0) + q
     for row in viable["cortados"] if viable else []:
         row["usado"] = row["node"] in taken
     goals = [
@@ -339,10 +349,14 @@ def run(
         "value": silver_day,
         "objective": info.objective_function_value,
         "gap": 0.0 if searched["provado"] else distance(info.objective_function_value, searched),
-        "gap_prata": silver_distance(info.objective_function_value, silver_day / 1e6, searched),
+        "gap_prata": silver_distance(info.objective_function_value, weighed / 1e6, searched),
         "provado": searched["provado"],
         "seconds": time.time() - t0,
         "goals": goals,
+        "favorecidos": sorted(
+            ({"item": i, "peso": w, "por_dia": got[i]} for i, w in favoured.items() if got.get(i)),
+            key=lambda m: -m["peso"],
+        ),
         "viabilidade": viable,
         "nodes": sum(
             1 for w in wm.get("userWorkers", []) if isinstance(w.get("job"), dict)

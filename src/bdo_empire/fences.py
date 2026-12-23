@@ -228,7 +228,7 @@ def options() -> dict:
 
 
 # ---------- what the recipes ask ----------
-def _group(item: int, kind: str) -> tuple[tuple[int, ...], dict[str, int]]:
+def group(item: int, kind: str) -> tuple[tuple[int, ...], dict[str, int]]:
     """The crops that can take the place of this one in a recipe, and the worth of each grade."""
     if kind in REPLACING:
         for members, worth in SHARED.values():
@@ -253,7 +253,7 @@ def _needs(wanted: dict[str, float]) -> tuple[list[dict], set[int]]:
     found: dict[tuple, dict] = {}
 
     def ask(item, kind, crafts, each):
-        members, worth = _group(item, kind)
+        members, worth = group(item, kind)
         if not any(m in _crops() for m in members):
             return
         need = found.setdefault(
@@ -516,7 +516,7 @@ def plan(data) -> dict:
         on_sale, offer = (None, None) if stock is None else _on_sale(need, stock)
         short = on_sale is None or on_sale < 1
         # corn to grind and corn to cook with are two needs: grinding takes no replacement
-        exact = len(need["vale"]) == 1 and len(_group(item, "Cooking")[1]) > 1
+        exact = len(need["vale"]) == 1 and len(group(item, "Cooking")[1]) > 1
         worked = any(m in drops for m in need["membros"])
         # what can't be bought nor worked for comes first, what the market has comes last
         crops.append(

@@ -143,8 +143,9 @@ def run(folder: Path, work: dict) -> int:
                 worth=work["viavel"],
                 region=work["servidor"],
                 named=work["escolhidos"],
+                favoured=work["favorecidos"],
             )
-        result |= {"cp": work["cp"], "servidor": work["servidor"], "feito": time.time()}
+        result |= {"foco": work["foco"], "cp": work["cp"], "servidor": work["servidor"], "feito": time.time()}
         progress.save(progress.RESULT, result, home=folder)
         (folder / journeys.EMPIRE_FILE).write_text(
             json.dumps(result["workerman"], indent=2), encoding="utf-8"

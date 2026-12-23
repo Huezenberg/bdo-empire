@@ -8,7 +8,8 @@ Everything here takes the journey's folder, so several can be looked at in one p
     crates    {recipe: share} trade crates
     extra     {item: share}   node materials asked for directly (from the shopping list)
     buy       [item]          backpack items to buy ready, which bring no goals
-    foco      culinaria | alquimia | misto | prata | None, the starting point chosen
+    foco      culinaria | alquimia | misto | prata | None; the first three favour a whole
+              profession (see profession.py) and only the backpack asks for items
     viavel    viability.py's settings; forcados are cut nodes the player wants anyway
 """
 
@@ -18,14 +19,18 @@ import time
 import unicodedata
 from pathlib import Path
 
-from bdo_empire import blight, character, empire_run, fences, journeys, progress, viability
+from bdo_empire import (
+    blight,
+    character,
+    empire_run,
+    fences,
+    journeys,
+    profession,
+    progress,
+    viability,
+)
 
-FOCUS = {
-    "culinaria": [9601, 9609],
-    "alquimia": [1407, 5960],
-    "misto": [9601, 9609, 1407, 5960],
-    "prata": [],
-}
+FOCUS = (*profession.OF_FOCUS, "prata")
 SUGGESTIONS = {
     1407: "alquimia, o favorito do PvE",
     5960: "material escasso de escavação",
@@ -183,7 +188,7 @@ def opened(folder: Path) -> dict:
         "resultado": present(result) if result else None,
         "itens": [card(i) for i in items],
         "sugestoes": [card(i, hint) for i, hint in SUGGESTIONS.items()],
-        "focos": FOCUS,
+        "favorece": {k: [name(i) for i in profession.most_used(k)] for k in profession.KINDS},
         "tempos": [{"nome": n, "segundos": s} for n, s in empire_run.TIME_OPTIONS],
         "fatores": viability.FACTORS,
         "personagem": {
@@ -325,6 +330,8 @@ def job(folder: Path) -> dict:
     return {
         "cp": budget,
         "metas": shares,
+        "foco": plan["foco"],
+        "favorecidos": profession.weights(plan["foco"]),
         "escolhidos": [int(i) for i in plan["backpack"] if i in shares and int(i) not in plan["buy"]],
         "servidor": profile["servidor"],
         "recebe": 1.0 if plan["guardar"] else character.market_kept(profile),

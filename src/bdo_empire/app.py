@@ -222,6 +222,9 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
             workerman_server.show_screen("jornada", journey)
             wait("Mochila", "document.querySelectorAll('#etapa .foco').length === 4", 200)
             window.evaluate_js("document.querySelector('#etapa .foco[data-foco=culinaria]').click()")
+            window.evaluate_js(
+                "[...document.querySelectorAll('#etapa .itens .item')].slice(0, 2).forEach(b => b.click())"
+            )
             wait("Itens na mochila", "document.querySelectorAll('#etapa .na-mochila li').length === 2")
             window.evaluate_js("BDO.etapa('Ritmo')")
             wait("Ritmo", "!!document.querySelector('#etapa input[name=viavel]')")

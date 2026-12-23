@@ -54,8 +54,11 @@ def _reason(why: dict, factor: float, silver: float) -> str:
 
 def describe(result: dict) -> dict:
     """A saved result without the empire itself, with names and reasons."""
+    from bdo_empire import profession
     from bdo_empire.journey_plan import name
 
+    focus = result.get("foco")
+    uses = {k: profession.uses(k) for k in profession.OF_FOCUS.get(focus or "", [])}
     out = {
         "prata": result["value"],
         "nodes": result["nodes"],
@@ -74,6 +77,15 @@ def describe(result: dict) -> dict:
                 "ok": g["got"] >= g["target"] * 0.999,
             }
             for g in sorted(result["goals"], key=lambda g: not g.get("escasso"))
+        ],
+        "foco": focus if uses else None,
+        "favorecidos": [
+            {
+                "nome": name(m["item"]),
+                "por_dia": m["por_dia"],
+                "receitas": sum(count.get(m["item"], 0) for count in uses.values()),
+            }
+            for m in result.get("favorecidos") or []
         ],
         "viavel": None,
     }
@@ -111,9 +123,24 @@ def _table(heads: list[str], rows: list[list[str]], numbers: set[int]) -> str:
     return f"<div class=t><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>"
 
 
+FOCUS_NAMES = {"culinaria": "Culinária", "alquimia": "Alquimia", "misto": "Culinária e Alquimia"}
+
+
+def _focus(r: dict) -> str:
+    if not r["foco"]:
+        return ""
+    rows = [
+        [escape(m["nome"]), br(m["por_dia"]), br(m["receitas"])] for m in r["favorecidos"]
+    ]
+    return f"<h2>Materiais de {FOCUS_NAMES[r['foco']]}</h2>" + _table(
+        ["Material", "Produz por dia", "Receitas que usam"], rows, {1, 2}
+    )
+
+
 def _goals(r: dict) -> str:
     if not r["metas"]:
-        return "<p>Esta jornada não tem metas: todo o CP foi usado para render prata.</p>"
+        rest = "favorecer o foco e render prata" if r["foco"] else "render prata"
+        return f"<p>Esta jornada não tem metas: todo o CP foi usado para {rest}.</p>"
     rows = [
         [
             escape(g["nome"]) + (" (falta no mercado, tem prioridade)" if g["escasso"] else ""),
@@ -221,7 +248,7 @@ def render(name: str, result: dict) -> str:
         title=escape(name),
         made=made,
         facts="".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts),
-        goals=_goals(r),
+        goals=_goals(r) + _focus(r),
         items=_items(r),
         cuts=_cuts(r),
     )

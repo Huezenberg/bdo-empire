@@ -136,23 +136,21 @@ function irPara(etapa) {
 
 /* ---------- I Mochila ---------- */
 const FOCOS = {
-  culinaria: ['Culinária', 'Refeições de Balenos e de Valência.'],
-  alquimia: ['Alquimia', 'Fármaco da Harmonia de Edania e Vestígio da Natureza.'],
-  misto: ['Misto', 'Um pouco dos dois.'],
-  prata: ['100% prata', 'Sem metas: os nodes que mais rendem.'],
+  culinaria: ['Culinária', 'Prefere os materiais que mais receitas de culinária usam.'],
+  alquimia: ['Alquimia', 'Prefere os materiais que mais elixires, óleos e reagentes usam.'],
+  misto: ['Misto', 'Prefere os materiais das duas profissões.'],
+  prata: ['100% prata', 'Só o que rende mais prata, sem itens.'],
 };
+const NOME_FOCO = { culinaria: 'Culinária', alquimia: 'Alquimia', misto: 'Culinária e Alquimia' };
+/** Clicking the focus again takes it off. Only 100% prata touches the backpack, and gives it back. */
 function focar(foco) {
-  const p = J.plano, antes = J.focos[p.foco] || []; // only what the last focus put there goes away
-  if (foco === p.foco) return;
-  if (foco === 'prata') {
+  const p = J.plano, novo = foco === p.foco ? null : foco;
+  if (p.foco === 'prata' && J.guardado) { Object.assign(p, J.guardado); J.guardado = null; }
+  if (novo === 'prata') {
     J.guardado = { backpack: p.backpack, crates: p.crates, extra: p.extra };
     Object.assign(p, { backpack: {}, crates: {}, extra: {} });
-  } else {
-    if (p.foco === 'prata' && J.guardado) Object.assign(p, J.guardado);
-    for (const i of antes) if (!J.focos[foco].includes(i)) delete p.backpack[i];
-    for (const i of J.focos[foco]) p.backpack[i] ??= 0.5;
   }
-  p.foco = foco;
+  p.foco = novo;
   irPara('Mochila');
 }
 function alternar(c) {
@@ -176,11 +174,14 @@ function marcarFoco() {
 }
 function desenharMochila() {
   const p = J.plano, ids = Object.keys(p.backpack);
-  $('#etapa .na-mochila').replaceChildren(...(ids.length ? ids.map(i => el('li', {}, icone(i), el('span', {}, nomeDe(i), (J.focos[p.foco] || []).includes(Number(i)) ? el('small', { class: 'dica' }, `do foco ${FOCOS[p.foco][0]}`) : el('small', { class: 'dica' }, 'você somou')),
+  $('#etapa .na-mochila').replaceChildren(...(ids.length ? ids.map(i => el('li', {}, icone(i), el('span', {}, nomeDe(i)),
     acao('Tirar', () => alternar(J.cartoes.get(Number(i)) || { item: Number(i) }), { 'aria-label': `Tirar ${nomeDe(i)}` })))
-    : [el('li', { class: 'vazio' }, p.foco === 'prata' ? 'Vazia, porque o foco é 100% prata.' : 'Vazia. Escolha um foco, uma sugestão ou busque um item.')]));
-  $('#resumo-mochila').textContent = ids.length > 1 ? `Os ${ids.length} itens juntos, não um ou outro. O CP que sobrar vai para os nodes que mais rendem prata.`
-    : ids.length ? 'O CP que sobrar vai para os nodes que mais rendem prata.' : p.foco === 'prata' ? 'Todo o CP vai para os nodes que mais rendem prata. Somar um item desliga este foco.' : '';
+    : [el('li', { class: 'vazio' }, p.foco === 'prata' ? 'Vazia, porque o foco é 100% prata.' : 'Nenhum item garantido. Escolha uma sugestão ou busque um item.')]));
+  const nome = NOME_FOCO[p.foco], resto = nome ? `O CP que sobrar prefere materiais de ${nome}, sem deixar a prata de lado.` : 'O CP que sobrar vai para os nodes que mais rendem prata.';
+  $('#resumo-mochila').textContent = p.foco === 'prata' ? 'Todo o CP vai para os nodes que mais rendem prata. Somar um item desliga este foco.'
+    : ids.length ? `${ids.length > 1 ? `Os ${ids.length} itens juntos, não um ou outro. ` : ''}${resto}` : resto.replace('O CP que sobrar', 'Todo o CP');
+  const favorece = { culinaria: ['culinaria'], alquimia: ['alquimia'], misto: ['culinaria', 'alquimia'] }[p.foco] || [];
+  $('#favorece').replaceChildren(...favorece.map(k => el('p', { class: 'dica' }, `Os mais usados em ${NOME_FOCO[k]}: ${J.favorece[k].join(', ')}.`)));
   for (const b of document.querySelectorAll('#etapa .item')) b.setAttribute('aria-pressed', String(b.dataset.item in p.backpack));
 }
 function mochila() {
@@ -194,14 +195,14 @@ function mochila() {
   buscador(busca, { id: 'busca-mochila', marcado: tem, escolher: alternar });
   queueMicrotask(desenharMochila);
   return [
-    el('h2', {}, 'Comece por um foco'),
-    el('p', { class: 'dica' }, 'O foco só coloca itens prontos na mochila. Depois você pode somar outros ou tirar algum.'),
+    el('h2', {}, 'Qual profissão favorecer?'),
+    el('p', { class: 'dica' }, 'O foco vale para a profissão inteira: na dúvida entre dois nodes, o cálculo prefere o que dá materiais usados em mais receitas. Clique de novo para tirar.'),
     el('div', { class: 'focos' }, ...focos),
     el('div', { class: 'mochila' },
       el('div', {},
-        el('h2', {}, 'E some o que mais quiser'), el('p', { class: 'dica' }, 'Clique para somar ao foco. Clique de novo para tirar.'), el('div', { class: 'itens' }, ...J.sugestoes.map(c => itemBotao(c, tem(c.item), alternar))),
+        el('h2', {}, 'O que você quer de verdade?'), el('p', { class: 'dica' }, 'Os itens daqui viram metas e vêm antes do foco. Clique de novo para tirar.'), el('div', { class: 'itens' }, ...J.sugestoes.map(c => itemBotao(c, tem(c.item), alternar))),
         el('h3', {}, 'Buscar qualquer item'), busca),
-      el('section', { class: 'placa', 'aria-label': 'Na mochila' }, el('h2', {}, 'O império vai produzir'), el('ul', { class: 'na-mochila' }), el('p', { class: 'dica', id: 'resumo-mochila' }))),
+      el('section', { class: 'placa', 'aria-label': 'Na mochila' }, el('h2', {}, 'O império vai produzir'), el('ul', { class: 'na-mochila' }), el('p', { class: 'dica', id: 'resumo-mochila' }), el('div', { id: 'favorece' }))),
   ];
 }
 
@@ -210,7 +211,7 @@ const parte = s => s <= 0 ? 'Nenhum' : s >= 1 ? 'TODOS os nodes' : `${Math.round
 function ritmo() {
   const p = J.plano, ids = Object.keys(p.backpack), v = p.viavel;
   if (!ids.length) {
-    return [el('p', { class: 'vazio' }, p.foco === 'prata' ? 'Com foco em prata não há ritmo para definir. Continue para a Caravana.' : 'A mochila está vazia. Volte e escolha um item, ou continue para usar todo o CP em prata.')];
+    return [el('p', { class: 'vazio' }, p.foco === 'prata' ? 'Com foco em prata não há ritmo para definir. Continue para a Caravana.' : NOME_FOCO[p.foco] ? `Sem itens na mochila não há ritmo para definir. O foco em ${NOME_FOCO[p.foco]} já vale. Continue para a Caravana.` : 'A mochila está vazia. Volte e escolha um item, ou continue para usar todo o CP em prata.')];
   }
   const linhas = ids.map(i => {
     const texto = el('output', { for: 'r-' + i }, parte(p.backpack[i])), mats = el('p', { class: 'dica', 'data-mats': i }, 'Vendo os materiais...');
@@ -426,7 +427,7 @@ function qualidade(r) {
   if (r.provado) return 'Provado: não existe império melhor com essas metas e esse CP';
   if (r.folga == null) return 'Sem prova: o cálculo parou cedo';
   const minimo = folga => `No mínimo ${nf(Math.floor(1000 - folga * 1000) / 10, 1)}%`;
-  return r.folga_prata != null ? `${minimo(r.folga_prata)} da melhor prata possível, com as metas cumpridas`
+  return r.folga_prata != null ? `${minimo(r.folga_prata)} ${r.foco ? 'do melhor possível, contando a prata e o foco' : 'da melhor prata possível'}${r.metas.length ? ', com as metas cumpridas' : ''}`
     : `${minimo(r.folga)} do melhor possível, contando as metas antes da prata`;
 }
 function resultado() {
@@ -457,7 +458,9 @@ function resultado() {
     el('h2', {}, 'Metas'),
     r.metas.length ? tabela(['Material', 'Pedido por dia', 'Produz por dia', 'Meta'], r.metas.map(g => [el('span', {}, g.nome, g.escasso ? el('small', { class: 'dica' }, ' falta no mercado, tem prioridade') : null), { n: nf(g.pedido) }, { n: nf(g.produz) },
       el('span', { class: g.ok ? 'ganho' : 'perda' }, g.ok ? 'Atingida' : 'Faltou CP')]))
-      : el('p', { class: 'vazio' }, 'Sem metas: todo o CP foi para prata.'),
+      : el('p', { class: 'vazio' }, r.foco ? 'Sem metas: todo o CP foi para o foco e para a prata.' : 'Sem metas: todo o CP foi para prata.'),
+    ...(r.foco ? [el('h2', {}, `Materiais de ${NOME_FOCO[r.foco]}`), r.favorecidos.length ? tabela(['Material', 'Produz por dia', 'Receitas que usam'], r.favorecidos.map(m => [m.nome, { n: nf(m.por_dia) }, { n: nf(m.receitas) }]))
+      : el('p', { class: 'vazio' }, 'Nenhum material dessa profissão entrou no império.')] : []),
     el('h2', {}, 'Nodes que ficaram de fora'),
     semNode.length ? el('p', {}, el('strong', {}, `Nenhum node vale a pena para: ${semNode.join(', ')}.`), ' Compre no mercado ou veja se dá para plantar em ', el('a', { href: '#cercas' }, 'Cercas'), '.') : null,
     ...cortes)];

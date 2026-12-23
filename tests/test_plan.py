@@ -16,6 +16,7 @@ from bdo_empire import (
     guide_build,
     guide_page,
     journey_plan,
+    profession,
     shopping,
     viability,
     wizard_data,
@@ -142,6 +143,32 @@ class PlanTest(unittest.TestCase):
         ):
             plan = fences.plan({"objetivo": "ambos", "cercas": {"dura": 3}, "receitas": {str(item): 5}})
         self.assertEqual([bool(f.get("contribuicao")) for f in plan["cercas"]], [False, True, True])
+
+    def test_a_focus_favours_the_whole_profession(self):
+        for focus in ("culinaria", "alquimia"):
+            weight = profession.weights(focus)
+            self.assertGreater(len(weight), 25)
+            self.assertEqual(max(weight.values()), 1.0)
+        mixed = profession.weights("misto")
+        self.assertEqual(set(mixed), set(profession.weights("culinaria")) | set(profession.weights("alquimia")))
+        self.assertEqual(profession.weights("prata"), {})
+        self.assertEqual(profession.weights(None), {})
+        # a focus asks for no item: only the backpack does
+        plan = journey_plan.clean({"foco": "alquimia"})
+        self.assertEqual((plan["foco"], journey_plan.goal_shares(plan)), ("alquimia", {}))
+
+    def test_favoured_nodes_get_their_silver_back(self):
+        values = {105: {5: {"value": 100.0, "yields": {"7": 10.0, "8": 1.0}}}}
+        profession.favour(values, {"7": 3, "8": 50}, {7: 1.0})
+        self.assertEqual(values[105][5]["value"], 100.0 + profession.EXTRA * 30)
+        G = rx.PyDiGraph()
+        t = G.add_node({"waypoint_key": 105})
+        town = G.add_node({"waypoint_key": 1, "region_key": 5})
+        G[t]["prizes"] = {town: int(values[105][5]["value"])}
+        G.attrs = {"terminals": [t]}
+        profession.restore(G, values)
+        self.assertEqual((G[t]["prizes"][town], values[105][5]["value"]), (100, 100.0))
+        self.assertNotIn("silver", values[105][5])
 
     def test_a_new_installation_needs_no_site(self):
         with mock.patch.object(data_store, "is_file", return_value=False):

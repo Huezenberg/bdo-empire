@@ -42,7 +42,8 @@ exporte em **Settings** no Workerman antigo e importe no novo.
 Em **Jornadas**, clique em **Nova jornada**, dê um nome e siga as 6 etapas:
 
 1. **Mochila**: escolha o foco (culinária, alquimia, misto ou 100% prata) e os itens.
-   As duas escolhas se somam: o império produz para o foco **e** para os itens que você marcar.
+   O foco vale para a profissão inteira: o cálculo prefere os materiais que mais receitas usam,
+   sem garantir nenhum. Os itens que você marcar viram metas e vêm antes do foco.
 2. **Ritmo**: quanto dos nodes de cada item, de pouco até TODOS.
 3. **Caravana** (opcional): caixas de comércio mais rentáveis para o seu nível.
 4. **Império**: quantos pontos de contribuição usar e o tempo de cálculo.
