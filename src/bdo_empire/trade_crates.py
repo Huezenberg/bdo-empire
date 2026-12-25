@@ -48,6 +48,13 @@ def load_workerman() -> dict[str, Any]:
     return data
 
 
+def names_pt() -> dict[str, str]:
+    """{English node name: Portuguese name}, for the towns in the ranking."""
+    english = json.loads(ds.read_text("loc.json"))["en"]["node"]
+    portuguese = json.loads(ds.read_text("nodes_pt.json"))
+    return {en: portuguese.get(key, en) for key, en in english.items()}
+
+
 def distance_bonus(origin: list[float], destination: list[float]) -> float:
     dist = math.hypot(origin[0] - destination[0], origin[1] - destination[1])
     return min(dist * 68 / 1e8, MAX_DISTANCE_BONUS)
@@ -82,7 +89,7 @@ def towns_per_recipe(wm: dict) -> dict[str, set[str]]:
     return ret
 
 
-def fetch_market_prices(item_keys: list[str], region: str) -> dict[str, float]:
+def fetch_market_prices(item_keys: list[str], region: str, report=None) -> dict[str, float]:
     """Base prices from arsha.io (the same API Workerman falls back to)."""
     prices: dict[str, float] = {}
     for i in range(0, len(item_keys), 10):
@@ -94,6 +101,8 @@ def fetch_market_prices(item_keys: list[str], region: str) -> dict[str, float]:
             for e in entries if isinstance(entries, list) else [entries]:
                 if e.get("basePrice"):
                     prices[str(e["id"])] = e["basePrice"]
+        if report:  # units done, of how many
+            report(min(i + 10, len(item_keys)), len(item_keys))
         time.sleep(0.3)
     return prices
 

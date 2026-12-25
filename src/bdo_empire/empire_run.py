@@ -11,10 +11,12 @@ import json
 import time
 import urllib.request
 from collections.abc import Callable
-from math import inf
+from math import inf, isfinite
 
 from bdo_empire import data_store as ds
+from bdo_empire import profession
 from bdo_empire.api_common import FARMING_WORKER_SILVER_PER_DAY_KEY
+from bdo_empire.storage import Plan
 
 STEPS = ("prices", "values", "graph", "solve", "export")
 
@@ -32,15 +34,15 @@ WORKERMAN_REGION = {
     "th": "ASIA",
 }
 TAX_OPTIONS = [  # label, market tax kept (same table as workerman's settings)
-    ("Sem Pacote de Valor, fama < 1000", 0.65),
-    ("Sem Pacote de Valor, fama 1000+", 0.65325),
-    ("Sem Pacote de Valor, fama 4000+", 0.6565),
-    ("Sem Pacote de Valor, fama 7000+", 0.65975),
-    ("Com Pacote de Valor, fama < 1000", 0.845),
-    ("Com Pacote de Valor, fama 1000+", 0.84825),
-    ("Com Pacote de Valor, fama 4000+", 0.8515),
-    ("Com Pacote de Valor, fama 7000+", 0.85475),
-    ("Com Pacote de Valor, fama 7000+ e anel do mercador", 0.88725),
+    ("Sem Pacote Econômico, fama < 1000", 0.65),
+    ("Sem Pacote Econômico, fama 1000+", 0.65325),
+    ("Sem Pacote Econômico, fama 4000+", 0.6565),
+    ("Sem Pacote Econômico, fama 7000+", 0.65975),
+    ("Com Pacote Econômico, fama < 1000", 0.845),
+    ("Com Pacote Econômico, fama 1000+", 0.84825),
+    ("Com Pacote Econômico, fama 4000+", 0.8515),
+    ("Com Pacote Econômico, fama 7000+", 0.85475),
+    ("Com Pacote Econômico, fama 7000+ e Anel de Comerciante Rico", 0.88725),
     ("Não vou vender nada (guardar tudo)", 1.0),
 ]
 TIME_OPTIONS = [  # label, solver time limit in seconds
@@ -61,7 +63,8 @@ def drop_items() -> list[str]:
     )
 
 
-def _arsha(region: str, ids: list[str]) -> dict[str, int]:
+def _arsha(region: str, ids: list[str]) -> dict[str, tuple[int, int]]:
+    """{item: (base price, units for sale)} of the ones the market lists."""
     query = "&".join(f"id={i}" for i in ids)
     url = f"https://api.arsha.io/v2/{ARSHA_REGION.get(region, region)}/item?{query}&lang=en"
     req = urllib.request.Request(url, headers={"User-Agent": "bdo-empire"})
@@ -70,7 +73,7 @@ def _arsha(region: str, ids: list[str]) -> dict[str, int]:
     out = {}
     for e in data if isinstance(data, list) else [data]:
         if isinstance(e, dict) and e.get("basePrice", 0) > 0:
-            out[str(e["id"])] = int(e["basePrice"])
+            out[str(e["id"])] = int(e["basePrice"]), int(e.get("currentStock", 0))
     return out
 
 
@@ -109,11 +112,11 @@ def fetch_prices(
         except ValueError:
             cache = {}
     market: dict[str, int] = cache.get("prices", {})
-    fresh = time.time() - cache.get("time", 0) < max_age_h * 3600
+    fresh = "stock" in cache and time.time() - cache.get("time", 0) < max_age_h * 3600
     if not fresh:
         from concurrent.futures import ThreadPoolExecutor
 
-        market = {}
+        found: dict[str, tuple[int, int]] = {}
         batches = [need[k : k + 10] for k in range(0, len(need), 10)]
         done = 0
 
@@ -125,16 +128,17 @@ def fetch_prices(
 
         with ThreadPoolExecutor(max_workers=6) as pool:
             for part in pool.map(get, batches):
-                market.update(part)
+                found.update(part)
                 done += 1
                 report(
                     "prices",
                     f"Consultando o mercado: {min(done * 10, len(need))} de {len(need)} itens",
                 )
-        missing = [i for i in need if i not in market]
+        missing = [i for i in need if i not in found]
         with ThreadPoolExecutor(max_workers=6) as pool:
             for part in pool.map(get, [[i] for i in missing]):
-                market.update(part)
+                found.update(part)
+        market = {i: price for i, (price, _) in found.items()}
         if len(market) < len(need) * 0.5:
             old = cache.get("prices", {})
             if not old:
@@ -147,7 +151,14 @@ def fetch_prices(
             market = old
         else:
             cache_file.write_text(
-                json.dumps({"time": time.time(), "prices": market}), encoding="utf-8"
+                json.dumps(
+                    {
+                        "time": time.time(),
+                        "prices": market,
+                        "stock": {i: n for i, (_, n) in found.items()},
+                    }
+                ),
+                encoding="utf-8",
             )
 
     prices: dict[str, float] = {}
@@ -171,6 +182,54 @@ def fetch_prices(
     return {i: prices.get(i, 0) for i in items} | {i: prices[i] for i in calculated}
 
 
+def scarce_items(region: str, wanted: dict[int, float]) -> set[int]:
+    """Items that can't simply be bought: no NPC sells them, and the market, as fetch_prices
+    last saw it, has less for sale than the `wanted` units a day."""
+    from bdo_empire.shopping import npc_prices
+
+    try:
+        cache = json.loads(
+            (ds.path() / f"market_prices_{region}.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return set()  # unknown stock: judge by silver alone
+    stock = cache.get("stock")
+    if stock is None:
+        return set()
+    short = [i for i, qty in wanted.items() if stock.get(str(i), 0) < qty]
+    npc = npc_prices(short) if short else {}
+    return {i for i in short if not npc[str(i)]["npc"]}
+
+
+MET = 0.001  # goals missed by less than this share count as met, as in the report
+
+
+def distance(value: float, searched: dict) -> float | None:
+    """Share of the best empire possible that this one may lack, at most, by HiGHS's proof.
+
+    None when the calculation stopped before HiGHS had any proof.
+
+    Counted from an empty empire: no silver and every goal missed is worth nothing.
+    """
+    if not isfinite(searched["limite"]):
+        return None
+    nothing = -searched["metas"]
+    most = searched["limite"] - nothing
+    return min(max(searched["limite"] - value, 0.0) / most, 1.0) if most > 0 else 0.0
+
+
+def silver_distance(value: float, silver: float, searched: dict) -> float | None:
+    """Share of the best silver possible that this empire may lack, when it already meets the goals.
+
+    The goals weigh thousands of times more than silver, so `distance` alone would look perfect.
+    `silver` is in millions a day, as `value`. None without a proof or with goals still to meet.
+    """
+    if not isfinite(searched["limite"]) or silver - value > MET * searched["metas"]:
+        return None
+    lack = max(searched["limite"] - value, 0.0)
+    return lack / (silver + lack) if silver + lack > 0 else 0.0
+
+
 def run(
     budget: int,
     shares: dict,
@@ -180,8 +239,24 @@ def run(
     time_limit: float = 900,
     lodging: dict | None = None,
     on_improve: Callable[[float], None] | None = None,
+    on_news: Callable[..., None] | None = None,
+    worth: dict | None = None,
+    region: str | None = None,
+    named: list[int] | None = None,
+    favoured: dict | None = None,
+    value_pack: bool = False,
+    slots: dict | None = None,
+    ignore_slots: bool = False,
 ) -> dict:
-    """Optimize the empire. Returns workerman json, value per day and the goals report."""
+    """Optimize the empire. Returns workerman json, value per day and the goals report.
+
+    `worth` turns on viability.py for the items asked from all nodes:
+    {"fator": ..., "prata": ..., "forcados": [node, ...]}. With `region`, goals of items the
+    market can't supply come before the others, and so do the `named` ones, which the player picked.
+    `favoured` are the weights of profession.py, for a journey with a focus.
+    The budget covers all that Workerman counts: nodes, lodging and warehouses. `slots` are the
+    ones bought for each town, and with `ignore_slots` no point is kept for warehouses.
+    """
     from bdo_empire import main as M
     from bdo_empire.generate_graph_data import generate_graph_data
     from bdo_empire.generate_reference_data import generate_reference_data
@@ -191,6 +266,7 @@ def run(
         optimize,
         resolve_item_goals,
     )
+    from bdo_empire.solver_highspy import SolverController
 
     report = report or (lambda *_: None)
     config = M.optimize_config.copy()
@@ -200,6 +276,7 @@ def run(
     solver["mip_improvement_timeout"] = inf
     solver["log_to_console"] = False
     config["solver"] = solver
+    config["guided"] = True
     config["item_goals"] = {}
     config["item_shares"] = {int(k): float(v) for k, v in shares.items()}
     lodging = lodging or M.lodging_specifications
@@ -212,46 +289,112 @@ def run(
     )
     data = generate_reference_data(config, p, {}, lodging, [])
     data["base_empire"] = None
+    favoured = {int(i): float(w) for i, w in (favoured or {}).items()}
+    if favoured:
+        profession.favour(data["plant_values"], p, favoured)
     report("graph", "Montando o mapa de nodes, cidades e caminhos...")
     data = generate_graph_data(data)
 
+    viable = None
+    full = [int(k) for k, v in shares.items() if float(v) >= 1]
+    best = max_item_yields(data["solver_graph"])
+    scarce = scarce_items(region, {int(i): best.get(int(i), 0.0) for i in shares}) if region else set()
+    config["scarce_goals"] = data["config"]["scarce_goals"] = sorted(scarce)
+    config["named_goals"] = data["config"]["named_goals"] = list(named or [])
+    if worth and full:
+        from bdo_empire.viability import assess
+
+        report("graph", "Separando os nodes que não valem o CP...")
+        viable = assess(
+            data["solver_graph"],
+            full,
+            scarce,
+            budget,
+            worth["fator"],
+            worth["prata"],
+            {int(n) for n in worth.get("forcados", [])},
+        )
+
     if on_improve:  # set after value generation: callables can't go to the worker pool
         data["config"]["on_improve"] = on_improve
+    if on_news:
+        data["config"]["on_news"] = on_news
+        data["config"]["silver"] = {  # without what the focus adds
+            (node, town): prize.get("silver", prize["value"])
+            for node, towns in data["plant_values"].items()
+            for town, prize in towns.items()
+        }
     report("solve", "Procurando a melhor combinação de nodes...")
     t0 = time.time()
-    model, variables = optimize(data, controller)
-    status = model.getModelStatus()
+    model, variables = found = optimize(data, controller)
+    plan = Plan(*found, data["solver_graph"], lodging, region, value_pack, slots, ignore_slots)
+    for _ in range(6):
+        if plan.total <= budget:
+            break
+        # only servers with few free slots get here: leave room for the warehouses
+        report("solve", "Abrindo espaço nos pontos para os armazéns...")
+        data["config"]["budget"] -= plan.total - budget
+        data["config"]["solver"]["time_limit"] = max(60.0, float(time_limit) * 0.3)
+        model, variables = found = optimize(data, SolverController())
+        plan = Plan(*found, data["solver_graph"], lodging, region, value_pack, slots, ignore_slots)
     info = model.getInfo()
-    if info.primal_solution_status == 0:
+    searched = variables["search"]
+    if info.primal_solution_status == 0 or plan.total > budget:
         raise RuntimeError(
             "o otimizador não encontrou nenhuma solução válida. Tente mais CP ou menos metas."
         )
 
     report("export", "Gerando o império para o Workerman...")
+    chosen = [pair for pair, var in variables["x_t_r"].items() if round(model.variableValue(var)) == 1]
+    # what the optimizer compared: silver, plus what the focus adds to it
+    weights = {(t, r): data["solver_graph"][t].get("prizes", {}).get(r, 0.0) for t, r in chosen}
+    weighed = sum(weights.values())
+    if favoured:
+        profession.restore(data["solver_graph"], data["plant_values"])
     wm = generate_workerman_data((model, variables), lodging, data)
+    plan.apply(wm, WORKERMAN_REGION.get(region or ""), value_pack)
+    searched["provado"] = searched["provado"] and data["config"]["budget"] == int(budget)
 
     G = data["solver_graph"]
     targets = resolve_item_goals(G, config)
     best = max_item_yields(G)
     got: dict[int, float] = {}
     silver_day = 0.0
-    for (t, r), var in variables["x_t_r"].items():
-        if round(model.variableValue(var)) == 1:
-            silver_day += G[t].get("prizes", {}).get(r, 0.0)
-            for item, q in G[t].get("yields", {}).get(r, {}).items():
-                got[int(item)] = got.get(int(item), 0) + q
+    taken = set()
+    workers = {}
+    for t, r in chosen:
+        workers[str(G[t]["waypoint_key"])] = {
+            "prata": G[t].get("prizes", {}).get(r, 0.0),
+            "peso": weights[t, r],
+            "itens": {str(i): q for i, q in G[t].get("yields", {}).get(r, {}).items()},
+        }
+        taken.add(G[t]["waypoint_key"])
+        silver_day += G[t].get("prizes", {}).get(r, 0.0)
+        for item, q in G[t].get("yields", {}).get(r, {}).items():
+            got[int(item)] = got.get(int(item), 0) + q
+    for row in viable["cortados"] if viable else []:
+        row["usado"] = row["node"] in taken
     goals = [
-        {"item": k, "target": v, "got": got.get(k, 0.0), "max": best.get(k, 0.0)}
+        {"item": k, "escasso": k in scarce, "target": v, "got": got.get(k, 0.0), "max": best.get(k, 0.0)}
         for k, v in sorted(targets.items(), key=lambda kv: -kv[1])
     ]
     return {
         "workerman": wm,
+        "trabalhadores": workers,  # by worker node, for warehouses.py
+        "espacos": dict(slots or {}),
+        "cp_usado": plan.summary(),
         "value": silver_day,
         "objective": info.objective_function_value,
-        "gap": info.mip_gap,
-        "status": model.modelStatusToString(status),
+        "gap": 0.0 if searched["provado"] else distance(info.objective_function_value, searched),
+        "gap_prata": silver_distance(info.objective_function_value, weighed / 1e6, searched),
+        "provado": searched["provado"],
         "seconds": time.time() - t0,
         "goals": goals,
+        "favorecidos": sorted(
+            ({"item": i, "peso": w, "por_dia": got[i]} for i, w in favoured.items() if got.get(i)),
+            key=lambda m: -m["peso"],
+        ),
+        "viabilidade": viable,
         "nodes": sum(
             1 for w in wm.get("userWorkers", []) if isinstance(w.get("job"), dict)
         ),

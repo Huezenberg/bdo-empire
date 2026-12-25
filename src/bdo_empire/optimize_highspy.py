@@ -10,6 +10,24 @@ from bdo_empire.solver_highspy import SolverController, solve
 SUPER_ROOT = 99999
 # Objective penalty (in millions of silver/day) for missing an item goal entirely.
 GOAL_PENALTY = 1e5
+SCARCE_WEIGHT = 5
+NAMED_WEIGHT = 5
+# Ancado can only lodge workers when one of these ways to a near town is open.
+ANCADO_PATHS = [[1321, 1327, 1328, 1329, 1376], [1321, 1327, 1328, 1329, 1330, 1375], [1339]]
+
+
+def goal_weights(goals: dict[int, float], config: dict) -> dict[int, float]:
+    """What missing each goal entirely costs, in the objective's millions of silver.
+
+    An item that can't be bought ("scarce_goals") comes before the ones that can,
+    and what the player asked for by name comes before the ingredients of the rest.
+    """
+    scarce = set(config.get("scarce_goals") or ())
+    named = set(config.get("named_goals") or ())
+    return {
+        i: GOAL_PENALTY * (SCARCE_WEIGHT if i in scarce else 1) * (NAMED_WEIGHT if i in named else 1)
+        for i in goals
+    }
 
 
 def create_model(
@@ -110,12 +128,16 @@ def create_model(
             x_t_r[(t, r)] * G[t]["yields"][r][item]
             for t in terminal_indices
             for r in G[t]["prizes"]
-            if item in G[t].get("yields", {}).get(r, {})
+            if item in G[t].get("yields", {}).get(r, {}) and item not in G[t].get("cut_items", ())
         )
         shortfall = model.addVariable(lb=0, ub=target, name=f"goal_shortfall_{item}")
         goal_shortfall[item] = shortfall
         model.addConstr(produced + shortfall >= target, name=f"goal_{item}")
-    goal_penalty = model.qsum(goal_shortfall[i] * (GOAL_PENALTY / item_goals[i]) for i in item_goals)
+    weight = goal_weights(item_goals, config)
+    goal_penalty = model.qsum(
+        goal_shortfall[i] * (weight[i] / item_goals[i])
+        for i in item_goals
+    )
 
     model.setObjective(prizes + farm_prizes - goal_penalty, sense=ObjSense.kMaximize)
 
@@ -128,19 +150,6 @@ def create_model(
     model.addConstr(capacity_cost + node_cost <= budget, name="budget")
 
     # (Terminal, root) assignment constraints
-
-    # Minimum and Maximum bounds on number of terminals assigned
-    t_count_ub = round(
-        3.98980981766944
-        + 0.552618716162738 * budget
-        + 2.98921916296481e-7 * budget**3
-        - 0.000503850929485882 * budget**2
-    )
-    logger.info(f"*** Setting min/max terminal count cutoff = [{int(t_count_ub * 0.6)}, {t_count_ub}]")
-    model.addConstr(model.qsum(x[t] for t in terminal_indices) >= int(t_count_ub * 0.6))
-
-    # TODO: Recalculate upper bounds post 06/04/26 CP reduction patch with max p2w lodging.
-    # model.addConstr(model.qsum(x[t] for t in terminal_indices) <= t_count_ub)
 
     for r in roots_indices:
         assigned = model.qsum(x_t_r[(t, r)] for t in terminal_indices if (t, r) in x_t_r)
@@ -253,14 +262,13 @@ def create_model(
                 # Flow at intermediate node
                 model.addConstr(out_flow - in_flow == 0)
 
-    # Ancado Inner Harbor Special Case Handling.
+    # Ancado Inner Harbor Special Case Handling (see ANCADO_PATHS).
     # If selected for any reason (including farm fences), it must be connected to a near town.
     # There are three connection paths to select from...
     ancado_node_id = G.attrs["node_key_by_index"].inv[ANCADO_INNER_HARBOR_KEY]
 
-    connect_sets_wp = [[1321, 1327, 1328, 1329, 1376], [1321, 1327, 1328, 1329, 1330, 1375], [1339]]
     connect_sets_indices = [
-        [G.attrs["node_key_by_index"].inv[i] for i in connect_set] for connect_set in connect_sets_wp
+        [G.attrs["node_key_by_index"].inv[i] for i in path] for path in ANCADO_PATHS
     ]
 
     connect_vars = []
@@ -282,7 +290,10 @@ def create_model(
 
 
 def max_item_yields(G: PyDiGraph) -> dict[int, float]:
-    """Daily quantity of each item if every node that drops it had a worker (best town per node)."""
+    """Daily quantity of each item if every node that drops it had a worker (best town per node).
+
+    Nodes that viability.py cut for an item don't count for it.
+    """
     best: dict[int, float] = {}
     for t in G.node_indices():
         per_item: dict[int, float] = {}
@@ -290,6 +301,8 @@ def max_item_yields(G: PyDiGraph) -> dict[int, float]:
             for item, qty in yields.items():
                 per_item[item] = max(per_item.get(item, 0.0), qty)
         for item, qty in per_item.items():
+            if item in G[t].get("cut_items", ()):
+                continue
             best[item] = best.get(item, 0.0) + qty
     return best
 
@@ -351,7 +364,12 @@ def optimize(
     vars["base_farm_counts"] = base_farm_counts
 
     print("Solving mip problem...")
-    model = solve(model, data["config"], controller)
+    if data["config"].get("guided"):  # the guided journey
+        from bdo_empire.empire_search import search
+
+        model, vars["search"] = search(G, model, vars, data["config"], controller)
+    else:
+        model = solve(model, data["config"], controller)
     report_item_goals(G, model, vars, data["config"])
 
     return model, vars

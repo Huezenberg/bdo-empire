@@ -79,6 +79,15 @@ def read_json(filename: str) -> dict:
     return json.loads(content, object_pairs_hook=convert_keys_to_int)
 
 
+@cache
+def codex(part: str) -> dict:
+    """What came with the program from bdocodex: "catalog", "recipes" or "npc" (keys are text)."""
+    import gzip
+
+    with gzip.open(path().joinpath("codex.json.gz"), "rt", encoding="utf-8") as f:
+        return json.load(f)[part]
+
+
 def write_json(filename: str, data: dict | str) -> None:
     if isinstance(data, str):
         try:

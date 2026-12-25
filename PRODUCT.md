@@ -8,7 +8,10 @@
 
 ## Platform
 
-Windows desktop (customtkinter / Tk, frozen with PyInstaller into a portable `.exe`).
+Windows desktop, frozen with PyInstaller. The app's window is WebView2 (Edge's Chromium, via
+pywebview) over pages served on 127.0.0.1: `src/bdo_empire/web` (menu, Meu personagem), the
+bundled Workerman, the cooking calculator and the mission guides. The whole journey runs in these
+pages; the optimizer is a hidden process of the same program.
 
 ## Users
 
@@ -18,15 +21,16 @@ They are not necessarily technical; the owner asked for a journey that "guides a
 
 ## Product Purpose
 
-The goals wizard (`bdo-goals-wizard.exe`, "Assistente do Blight") walks the player through five
-stages (Mochila, Ritmo, Caravana, Compras, Pergaminho) and writes `goals.json` (node material
-shares for the optimizer's Item Goals field), `metas.json` (the choices) and an optional
-shopping list CSV. Success: a valid goals file saved and handed to the optimizer.
+One program for a worker empire: the player's profile, journeys that turn wishes into an optimized
+empire, fences, the map (Workerman), a mission guide, and utilities (net profit, shopping list,
+cooking cycles). A journey has six stages (Mochila, Ritmo, Caravana, Império, Otimizar, Resultado).
+Success: a player with few or many contribution points gets an empire they can build in the game,
+and understands why each expensive node was left out.
 
 ## Positioning
 
 A planning tool with a host: Blight, a grumpy raccoon with acid, dark, passive-aggressive humour,
-reacts to every choice and hands out XP and achievements. The jokes are part of the product.
+comments each stage and choice. The jokes are part of the product.
 
 ## Operating Context
 
@@ -35,10 +39,10 @@ long sessions *(inferred)*. Data comes from BDO game data and market prices down
 
 ## Capabilities and Constraints
 
-- Five-stage flow; stage logic, file formats and the optimizer contract must not change.
+- Hard to buy ingredients outrank silver; a node not worth its CP is left out and explained.
 - Item icons come from the game data; item grade colours carry game meaning.
 - Crate ranking by trade level and market region; search over all crates (profitable and not).
-- Must run as a single portable exe with no installed fonts or runtimes.
+- Everything happens in one window. No installed fonts or runtimes needed (WebView2 aside).
 - UI language: Portuguese (BR).
 
 ## Brand Commitments
@@ -54,7 +58,7 @@ claims to display.
 
 ## Product Principles
 
-1. The player always knows which of the five stages they are in and what is left.
+1. The player always knows which of the six stages they are in and what is left.
 2. Numbers that decide money (profit, cost) are the most legible thing on screen.
 3. Blight comments; he never blocks the task.
-4. Nothing is lost: every choice can be undone before saving.
+4. Nothing is lost: every choice can be undone, and every journey is saved by itself.

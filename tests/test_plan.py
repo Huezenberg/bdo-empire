@@ -1,0 +1,204 @@
+"""Worth of nodes, fences, reports and guides. Run: python -m unittest discover tests"""
+
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import rustworkx as rx
+
+from bdo_empire import (
+    craft_goals,
+    data_store,
+    fences,
+    guide_build,
+    guide_page,
+    journey_plan,
+    profession,
+    shopping,
+    viability,
+    wizard_data,
+)
+
+
+def star(costs: dict[str, tuple[int, float]]):
+    """A town with one road to each node: {name: (CP, units a day of item 1)}."""
+    G = rx.PyDiGraph()
+    town = G.add_node({"need_exploration_point": 0})
+    ids = {}
+    for name, (cp, amount) in costs.items():
+        node = {"waypoint_key": 100 + len(ids), "need_exploration_point": cp}
+        n = G.add_node(node | {"yields": {town: {1: amount}}, "prizes": {town: 1e6}})
+        G.add_edge(town, n, {"need_exploration_point": cp})
+        G.add_edge(n, town, {"need_exploration_point": 0})
+        ids[name] = n
+    G.attrs = {"root_indices": [town], "terminals": list(ids.values())}
+    return G, ids
+
+
+class PlanTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        env = mock.patch.dict(os.environ, {"BDO_EMPIRE_PROGRESSO": tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_far_node_is_cut_unless_the_player_wants_it(self):
+        costs = {f"n{i}": (2, 90) for i in range(5)} | {"longe": (12, 8)}
+        G, ids = star(costs)
+        found = viability.assess(G, [1], {1}, 300)
+        self.assertEqual([c["node"] for c in found["cortados"]], [105])
+        self.assertEqual(G[ids["longe"]]["cut_items"], {1})
+        G, ids = star(costs)
+        viability.assess(G, [1], {1}, 300, keep={105})
+        self.assertFalse(G[ids["longe"]].get("cut_items"))
+
+    def test_fence_hours_and_filling(self):
+        crops = json.loads(data_store.read_text("cultivos.json"))
+        for c in crops["cultivos"]:
+            for t in crops["cidades"]:
+                self.assertIn(fences.hours(c["item"], t["temperatura"]), (20, 21, 22))
+        need = {"por_dia": {"comum": 10.0}, "vale": fences.WHITE}
+        for slots in (4, 7, 10):
+            for seed in fences.SEEDS:
+                used = sum(p["ocupa"] for p in fences._filling(1, slots, seed, need)["plantas"])
+                self.assertLessEqual(used, slots)
+
+    def test_fence_grades(self):
+        # 10 white mushrooms a craft: high quality counts as 18 and special as 108
+        mushroom = {"por_dia": {"comum": 100.0, "alta": 10.0, "especial": 10.0}, "vale": fences.MUSHROOM}
+        self.assertEqual(fences._days(7303 + 10000, "especial", 20, mushroom), (2.0, "especial"))
+        # the seed vendor's swap wins where grades aren't worth more: 1 special for 4 white
+        white = {"por_dia": {"comum": 100.0}, "vale": fences.WHITE}
+        self.assertEqual(fences._days(7301, "especial", 50, white), (2.0, "comum"))
+        self.assertEqual(fences._days(7304, "especial", 50, white)[0], 0.0)
+        # high quality isn't traded for common
+        self.assertEqual(fences._days(7301, "alta", 50, white)[0], 0.0)
+
+    def test_the_seed_is_explained(self):
+        # one mushroom a craft, of either better grade: the bigger harvest wins, and says so
+        mushroom = {"por_dia": {"comum": 60.0, "alta": 20.0, "especial": 20.0}, "vale": fences.MUSHROOM}
+        best = fences._best_filling(5420, 10, "auto", mushroom)
+        self.assertEqual(best["plantas"][0]["semente"], "alta")
+        self.assertIn("sementes especiais fariam 40% menos", best["motivo"])
+        self.assertIn("150 por espaço, contra 250", best["motivo"])
+        # garlic swaps 1 special for 2 of high quality
+        garlic = {"por_dia": {"comum": 60.0, "alta": 20.0, "especial": 20.0}, "vale": fences.SPICE}
+        self.assertEqual(fences._best_filling(7302, 10, "auto", garlic)["plantas"][0]["semente"], "magica")
+        self.assertNotIn("motivo", fences._best_filling(7302, 10, "alta", garlic))
+
+    def test_nothing_an_npc_sells_goes_in_a_fence(self):
+        item = next(iter(fences._crops()))
+        need = {"itens": {item: 5.0}, "membros": (item,), "vale": fences.WHITE, "por_dia": {"comum": 5.0}}
+        for sold in (True, False):
+            npc = {str(item): {"npc": sold, "price": 90}}
+            with (
+                mock.patch.object(fences, "_needs", return_value=([need], set())),
+                mock.patch.object(fences, "_stock", return_value={}),
+                mock.patch("bdo_empire.shopping.npc_prices", return_value=npc),
+                mock.patch.object(journey_plan, "name", side_effect=str),  # no network in tests
+            ):
+                plan = fences.plan({"cercas": {"abundancia": 1}, "receitas": {str(item): 5}})
+            self.assertEqual(bool(plan["npc"]), sold)
+            self.assertEqual(len(plan["cultivos"]), 0 if sold else 1)
+
+    def test_fences_are_checked(self):
+        with self.assertRaises(ValueError):
+            fences.clean({"cercas": {"abundancia": 8, "dura": 9}})
+        self.assertEqual(fences.clean({"cercas": {"finto": 5}})["cercas"]["finto"], 1)
+        # Resistente is the same paid fence, so both share the limit of 8
+        owned = fences.clean({"cercas": {"resistente": 8, "clow": 2}})["cercas"]
+        self.assertEqual((owned["resistente"], owned["clow"]), (8, 2))
+        with self.assertRaises(ValueError):
+            fences.clean({"cercas": {"abundancia": 4, "resistente": 5}})
+        fences.save({"cercas": {"abundancia": 2, "dura": 1}})
+        self.assertEqual(fences.cost(), {"cercas": 3, "aluguel": 10, "trabalhadores": 3, "cp": 13})
+
+    def test_fences_for_contribution(self):
+        data = {"objetivo": "contribuicao", "cercas": {"resistente": 8, "clow": 1, "pequena": 1}}
+        with (
+            mock.patch.object(journey_plan, "name", side_effect=str),  # no network in tests
+            mock.patch.object(fences, "_magical", return_value={}),
+            mock.patch.object(fences.character, "load", return_value={"cp": 310}),
+        ):
+            plan = fences.plan(data)
+        gain = plan["contribuicao"]
+        self.assertEqual((len(plan["cercas"]), gain["sementes"], gain["pequenas"]), (9, 18, 1))
+        self.assertEqual(gain["exp"], 18 * fences.LEAVES / 20 * 900)
+        self.assertEqual((gain["exp_ponto"], gain["horas"]), (8_100, 20))
+
+    def test_both_aims_share_the_fences(self):
+        item = next(iter(fences._crops()))
+        need = {"itens": {item: 5.0}, "membros": (item,), "vale": fences.WHITE, "por_dia": {"comum": 5.0}}
+        with (
+            mock.patch.object(fences, "_needs", return_value=([need], set())),
+            mock.patch.object(fences, "_stock", return_value={}),
+            mock.patch.object(fences, "_magical", return_value={}),
+            mock.patch("bdo_empire.shopping.npc_prices", return_value={str(item): {"npc": False, "price": 0}}),
+            mock.patch.object(journey_plan, "name", side_effect=str),
+        ):
+            plan = fences.plan({"objetivo": "ambos", "cercas": {"dura": 3}, "receitas": {str(item): 5}})
+        self.assertEqual([bool(f.get("contribuicao")) for f in plan["cercas"]], [False, True, True])
+
+    def test_a_focus_favours_the_whole_profession(self):
+        for focus in ("culinaria", "alquimia"):
+            weight = profession.weights(focus)
+            self.assertGreater(len(weight), 25)
+            self.assertEqual(max(weight.values()), 1.0)
+        mixed = profession.weights("misto")
+        self.assertEqual(set(mixed), set(profession.weights("culinaria")) | set(profession.weights("alquimia")))
+        self.assertEqual(profession.weights("prata"), {})
+        self.assertEqual(profession.weights(None), {})
+        # a focus asks for no item: only the backpack does
+        plan = journey_plan.clean({"foco": "alquimia"})
+        self.assertEqual((plan["foco"], journey_plan.goal_shares(plan)), ("alquimia", {}))
+
+    def test_favoured_nodes_get_their_silver_back(self):
+        values = {105: {5: {"value": 100.0, "yields": {"7": 10.0, "8": 1.0}}}}
+        profession.favour(values, {"7": 3, "8": 50}, {7: 1.0})
+        self.assertEqual(values[105][5]["value"], 100.0 + profession.EXTRA * 30)
+        G = rx.PyDiGraph()
+        t = G.add_node({"waypoint_key": 105})
+        town = G.add_node({"waypoint_key": 1, "region_key": 5})
+        G[t]["prizes"] = {town: int(values[105][5]["value"])}
+        G.attrs = {"terminals": [t]}
+        profession.restore(G, values)
+        self.assertEqual((G[t]["prizes"][town], values[105][5]["value"]), (100, 100.0))
+        self.assertNotIn("silver", values[105][5])
+
+    def test_a_new_installation_needs_no_site(self):
+        with mock.patch.object(data_store, "is_file", return_value=False):
+            with mock.patch.object(data_store, "request_content", side_effect=AssertionError):
+                recipes = craft_goals.load_recipes()["recipes"]
+                self.assertEqual(wizard_data.load_catalog()["9601"]["name"] != "", True)
+                self.assertTrue(shopping.npc_prices([7304])["7304"]["npc"])
+        self.assertTrue(all(isinstance(k, int) for k in recipes))
+
+    def test_a_blocked_page_is_not_an_answer(self):
+        page = "<script>function get_jhash(b)</script>"
+        with (
+            mock.patch.object(data_store, "request_content", return_value=page),
+            mock.patch.object(data_store, "write_json"),
+        ):
+            self.assertTrue(shopping.npc_prices([99999999])["99999999"]["unknown"])
+
+    def test_plan_survives_bad_files(self):
+        for bad in ({}, {"viavel": {"fator": 99}}, {"etapa": "Nada"}):
+            plan = journey_plan.clean(bad)
+            self.assertIn(plan["viavel"]["fator"], viability.FACTORS)
+            self.assertEqual(plan["etapa"], "Mochila")
+
+        with self.assertRaises(ValueError):
+            journey_plan.clean({"backpack": {"x": 1}})
+
+    def test_guide_data_cannot_add_code(self):
+        self.assertNotIn("</script><b>", guide_build.render({"x": "</script><b>"}))
+        self.assertTrue(callable(guide_page.render))
+
+
+if __name__ == "__main__":
+    unittest.main()

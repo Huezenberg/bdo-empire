@@ -1,8 +1,8 @@
 # wizard_data.py
-"""Data helpers for the goals wizard: Portuguese item names, icons and categories.
+"""The game's items for the journeys: Portuguese item names, icons and categories.
 
 Everything is downloaded on demand from bdocodex and cached in the data folder
-(next to the exe in the portable build), so the wizard works offline afterwards.
+(next to the exe in the portable build), so the app works offline afterwards.
 """
 
 import json
@@ -28,18 +28,6 @@ CATEGORY_ICON_DIRS = {
     "culinaria": {"03_etc/07_productmaterial", "03_etc/08_potion", "03_etc"},
     "alquimia": {"03_etc/08_potion"},
 }
-
-# Popular picks shown before any search, with a one-line hint each.
-SUGGESTIONS = [
-    (1399, "o queridinho do PvE"),
-    (9601, "buff de comida barato"),
-    (9609, "buff forte de XP e defesa"),
-    (5960, "de escavação, vale ouro"),
-    (4601, "base das caixas de madeira"),
-    (4602, "madeira para compensado"),
-    (4604, "madeira para compensado"),
-    (5007, "vai nos sangues de alquimia"),
-]
 
 _ICON_RE = re.compile(r'img src="([^"]+\.webp)"')
 _NAME_RE = re.compile(r"<b>(?:<span></span>)?(.*?)</b>")
@@ -84,6 +72,8 @@ def load_catalog(refresh: bool = False) -> dict[str, dict]:
     """{item key: {"name": pt name, "icon": codex icon path, "grade": 0..5}}."""
     if not refresh and ds.is_file(CATALOG_FILE):
         return json.loads(ds.read_text(CATALOG_FILE))
+    if not refresh:
+        return ds.codex("catalog")
     raw = json.loads(fetch_bytes(f"{CODEX}/query.php?a=items&l=pt", timeout=300))[
         "aaData"
     ]
@@ -107,13 +97,15 @@ def icon_path(item: int | str, catalog: dict) -> Path | None:
         data = fetch_bytes(CODEX + entry["icon"], timeout=30)
     except OSError:
         return None
+    if data[:4] != b"RIFF":  # the site answered with a page instead
+        return None
     folder.mkdir(exist_ok=True)
     target.write_bytes(data)
     return target
 
 
 def load_everything(refresh: bool = False) -> dict:
-    """Catalog, recipes and the item lists of each wizard category."""
+    """Catalog, recipes and the item lists of each category."""
     catalog = load_catalog(refresh)
     recipes = load_recipes(refresh)
     categories: dict[str, list[int]] = {k: [] for k in CATEGORY_KINDS}

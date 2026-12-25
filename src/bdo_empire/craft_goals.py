@@ -117,9 +117,16 @@ def parse_codex(raw: dict[str, list]) -> dict[str, Any]:
     return {"recipes": {str(k): v for k, v in recipes.items()}, "names": {str(k): v for k, v in names.items()}}
 
 
+def _by_number(data: dict[str, Any]) -> dict[str, Any]:
+    """With whole numbers as item keys, as ds.read_json gives them."""
+    return {part: {int(k): v for k, v in rows.items()} for part, rows in data.items()}
+
+
 def load_recipes(refresh: bool = False) -> dict[str, Any]:
     if not refresh and ds.is_file(RECIPES_FILE):
         return ds.read_json(RECIPES_FILE)
+    if not refresh:
+        return _by_number(ds.codex("recipes"))
     raw = {}
     for name, query in CODEX_DATASETS.items():
         print(f"Downloading {name} recipes from bdocodex...")
@@ -129,7 +136,7 @@ def load_recipes(refresh: bool = False) -> dict[str, Any]:
         raw[name] = json.loads(content)["aaData"]
     parsed = parse_codex(raw)
     ds.write_json(RECIPES_FILE, parsed)
-    return parsed
+    return _by_number(parsed)
 
 
 def node_items() -> set[int]:

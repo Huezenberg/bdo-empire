@@ -1,5 +1,5 @@
 # logo.py
-"""The BDO Empire mark: an art-deco gold "B" set in a black faceted gem.
+"""The BDO Empire mark: an art-deco gold "H" (for Huezenberg) set in a black faceted gem.
 
 Drawn with Pillow from the bundled Marcellus SC font. `render(size)` returns a
 transparent RGBA square; `save_ico(path)` writes a Windows icon with simpler
@@ -90,10 +90,10 @@ def _glyph_mask(size_px, y_off=0):
     )
     m = Image.new("L", (S, S), 0)
     d = ImageDraw.Draw(m)
-    box = d.textbbox((0, 0), "B", font=font)
+    box = d.textbbox((0, 0), "H", font=font)
     w, h = box[2] - box[0], box[3] - box[1]
     d.text(
-        ((S - w) / 2 - box[0], (S - h) / 2 - box[1] + y_off), "B", font=font, fill=255
+        ((S - w) / 2 - box[0], (S - h) / 2 - box[1] + y_off), "H", font=font, fill=255
     )
     return m
 
@@ -144,7 +144,7 @@ def _full():
     img.alpha_composite(glow)
     # thin inner gold line
     img.alpha_composite(_gold(ImageChops.subtract(line_out, line_in)))
-    # deco bars at the waist of the B
+    # deco bars at the waist of the H
     bars = Image.new("L", (S, S), 0)
     bd = ImageDraw.Draw(bars)
     for y, h in ((486, 10), (512, 18), (546, 10)):
@@ -158,7 +158,7 @@ def _full():
     for cy in (118, 906):
         jd.polygon([(512, cy - 34), (540, cy), (512, cy + 34), (484, cy)], fill=255)
     img.alpha_composite(_gold(jew))
-    # the B: dark outline, gold gradient fill, thin bright inline
+    # the H: dark outline, gold gradient fill, thin bright inline
     glyph = _glyph_mask(600, 6)
     out = glyph.filter(ImageFilter.MaxFilter(25))
     edge = Image.new("RGBA", (S, S), (*GOLD_DEEP, 0))
@@ -179,14 +179,14 @@ def _full():
 
 @cache
 def _small():
-    """Fewer details for 16-48 px: gem, thick rim and a bold B."""
+    """Fewer details for 16-48 px: gem, thick rim and a bold H."""
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     outer = _mask(GEM)
     img.alpha_composite(_gold(outer))
     body = Image.new("RGBA", (S, S), (*BLACK, 0))
     body.putalpha(_mask(_inset(GEM, 64)))
     img.alpha_composite(body)
-    glyph = _glyph_mask(700, 6).filter(ImageFilter.MaxFilter(31))
+    glyph = _glyph_mask(580, 6).filter(ImageFilter.MaxFilter(31))
     img.alpha_composite(_gold(glyph))
     return img
 

@@ -12,6 +12,8 @@ permissions:
 
 env:
   APP_VERSION: 2.0.${{ github.run_number }}
+  # Microsoft's small installer of the WebView2 runtime (Evergreen Bootstrapper)
+  WEBVIEW2_SETUP: https://go.microsoft.com/fwlink/p/?LinkId=2124703
   # prebuilt wasm node router used by Workerman (public domain), pinned
   NODEROUTER_ZIP: https://raw.githubusercontent.com/Thell/bdo-noderouter/d562a96b57d12916bcd56b267920d3bb9f75339d/pkg.zip
 
@@ -24,7 +26,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Huezenberg/workermanjs
-          ref: main
+          # with plannedNodes, so that Workerman keeps the optimizer's roads and CP
+          ref: b3a1e340d1e0bee872d38d55bf3a988816045ac1
           path: workermanjs
 
       - uses: actions/setup-node@v4
@@ -61,7 +64,13 @@ jobs:
           # our own launcher instead of the prebuilt one every PyInstaller program shares
           PYINSTALLER_COMPILE_BOOTLOADER: "1"
 
-      - name: Test saved progress
+      - name: Compile the processor's search
+        shell: bash
+        run: |
+          cd src/bdo_empire/search
+          gcc -O3 -shared -static -s -Wall -o walk.dll walk.c
+
+      - name: Test the server, the profile, saved progress and the search
         run: uv run python -m unittest discover tests
         env:
           PYTHONPATH: src
@@ -72,7 +81,10 @@ jobs:
           PYTHONPATH: src
 
       - name: Write version details
-        run: uv run python installer/version_info.py ${{ env.APP_VERSION }} installer/version.txt
+        shell: bash
+        run: |
+          uv run python installer/version_info.py "$APP_VERSION" installer/version.txt
+          echo "$APP_VERSION" > src/bdo_empire/assets/versao.txt
 
       - name: Build app (one folder, Python and everything inside)
         run: >
@@ -83,15 +95,31 @@ jobs:
           --paths src
           --add-data "src/bdo_empire/data;bdo_empire/data"
           --add-data "src/bdo_empire/assets;bdo_empire/assets"
+          --add-data "src/bdo_empire/web;bdo_empire/web"
           --add-data "src/bdo_empire/workerman;bdo_empire/workerman"
           --collect-all customtkinter
           --collect-all CTkToolTip
           --collect-all highspy
           --collect-all rustworkx
           --collect-submodules PIL
+          --collect-all webview
+          --collect-all clr_loader
+          --collect-all pythonnet
+          --hidden-import clr
+          --hidden-import bdo_empire.app
+          --hidden-import bdo_empire.character
+          --hidden-import bdo_empire.journeys
           --hidden-import bdo_empire.main
-          --hidden-import bdo_empire.wizard
           --hidden-import bdo_empire.wizard_data
+          --hidden-import bdo_empire.journey_plan
+          --hidden-import bdo_empire.optimize_job
+          --add-binary "src/bdo_empire/search/walk.dll;bdo_empire/search"
+          --hidden-import bdo_empire.search.processor
+          --hidden-import bdo_empire.search.hunt
+          --hidden-import bdo_empire.viability
+          --hidden-import bdo_empire.fences
+          --hidden-import bdo_empire.report_page
+          --hidden-import bdo_empire.guide_build
           --hidden-import bdo_empire.empire_run
           --hidden-import bdo_empire.workerman_server
           --hidden-import bdo_empire.progress
@@ -109,6 +137,30 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "selftest failed: $($p.ExitCode)" }
           if (-not (Test-Path "dist/BDO Empire/bdo-empire-data/plantzone_drops.json")) { throw "data folder not created next to exe" }
           Remove-Item -Recurse -Force "dist/BDO Empire/bdo-empire-data"
+
+      - name: Test the window (every screen, in the real WebView2)
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          $env:BDO_EMPIRE_PROGRESSO = "$env:RUNNER_TEMP\progresso-teste"
+          $log = "$env:RUNNER_TEMP\janela.txt"
+          $p = Start-Process -FilePath "dist/BDO Empire/BDO Empire.exe" -ArgumentList "teste-janela", $log -PassThru
+          if (-not $p.WaitForExit(1680000)) { $p.Kill(); Write-Host "the window did not close" }
+          if (Test-Path $log) { Get-Content $log }
+          if (-not $p.HasExited -or $p.ExitCode -ne 0) {
+            Get-ChildItem "$env:BDO_EMPIRE_PROGRESSO/jornadas/*/otimiz*" -ErrorAction SilentlyContinue | ForEach-Object { $_.Name; Get-Content $_ -Tail 40 }
+            throw "window test failed: $($p.ExitCode)"
+          }
+          Remove-Item -Recurse -Force "dist/BDO Empire/bdo-empire-data" -ErrorAction SilentlyContinue
+
+      - name: Get the WebView2 installer
+        shell: pwsh
+        run: |
+          Invoke-WebRequest $env:WEBVIEW2_SETUP -OutFile installer/MicrosoftEdgeWebview2Setup.exe
+          $sig = Get-AuthenticodeSignature installer/MicrosoftEdgeWebview2Setup.exe
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") {
+            throw "unexpected signature: $($sig.Status) $($sig.SignerCertificate.Subject)"
+          }
 
       - name: Package portable zip
         shell: pwsh
@@ -134,10 +186,21 @@ jobs:
       - name: Test installer (silent install to Program Files, selftest, uninstall)
         shell: pwsh
         run: |
+          # an older copy in another folder, next to a file that is not the program's
+          $old = "C:\Outra Pasta"
+          $p = Start-Process -FilePath output/bdo-empire-instalador.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$old`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$old\BDO Empire.exe")) { throw "installer failed in another folder: $($p.ExitCode)" }
+          Set-Content "$old\meu projeto.txt" "do usuario"
           $p = Start-Process -FilePath output/bdo-empire-instalador.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installer failed: $($p.ExitCode)" }
           $dir = "$env:ProgramFiles\BDO Empire"
           if (-not (Test-Path "$dir\BDO Empire.exe")) { throw "not installed in Program Files" }
+          if (Test-Path "$old\BDO Empire.exe") { throw "the older copy is still there" }
+          if (-not (Test-Path "$old\meu projeto.txt")) { throw "the update deleted a file of the player" }
+          $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B6D3C1E-2F4A-4E8B-9C1D-BD0E3A1F5C21}_is1"
+          if ((Get-ItemProperty $key).InstallLocation -notlike "$dir*") { throw "Windows does not list the new folder" }
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:PUBLIC\Desktop\BDO Empire.lnk")
+          if ($link.IconLocation -notlike "*bdo-empire-h.ico*") { throw "desktop shortcut without the H icon: $($link.IconLocation)" }
           $p = Start-Process -FilePath "$dir\BDO Empire.exe" -ArgumentList "selftest" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "installed selftest failed: $($p.ExitCode)" }
           $p = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait -PassThru
