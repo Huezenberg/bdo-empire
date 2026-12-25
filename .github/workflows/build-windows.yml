@@ -27,7 +27,7 @@ jobs:
         with:
           repository: Huezenberg/workermanjs
           # with plannedNodes, so that Workerman keeps the optimizer's roads and CP
-          ref: 5158847758ba0cfde8b061aefdd8b4b9144a253f
+          ref: b3a1e340d1e0bee872d38d55bf3a988816045ac1
           path: workermanjs
 
       - uses: actions/setup-node@v4

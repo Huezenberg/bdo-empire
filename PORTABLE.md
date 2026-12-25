@@ -59,7 +59,7 @@ Assim o programa conta com todos os espaços e não gasta CP com casas nessa cid
 
 Os grupos são Oficina Imperial de Seul, Culinária, Alquimia e o resto. Cada trabalhador entrega
 tudo num armazém só, então ele vai para o do item que mais traz, e a lista mostra o que ficou fora
-do lugar. A contagem usa os espaços iniciais, o Pacote de Valor, as casas e os espaços que você
+do lugar. A contagem usa os espaços iniciais, o Pacote Econômico, as casas e os espaços que você
 comprou com pérolas (em **Meu personagem**), até 192 por cidade.
 
 Se os armazéns pedirem mais CP do que você tem, um aviso mostra as saídas: guardar o resto em outra

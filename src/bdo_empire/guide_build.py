@@ -21,8 +21,8 @@ DATA = "guia_dados"
 
 TERRITORY = {
     0: "Balenos", 1: "Serendia", 2: "Calpheon", 3: "Mediah", 4: "Valência",
-    6: "Kamasylvia", 7: "Drieghan", 8: "O'dyllita", 9: "Montanha do Inverno Eterno",
-    10: "Terra da Manhã", 11: "Ulukita", 12: "Edania", 13: "Edania",
+    6: "Kamasylvia", 7: "Drieghan", 8: "O'dyllita", 9: "Montanha do Inverno Sem Fim",
+    10: "Terra do Amanhecer", 11: "Ulukita", 12: "Edania", 13: "Edania",
 }  # fmt: skip
 ACTIVITY = {
     "Lumbering": "Lenha", "Gathering": "Coleta", "Mining": "Mina", "Excavation": "Escav",

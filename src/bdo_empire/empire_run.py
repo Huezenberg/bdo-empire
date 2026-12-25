@@ -34,15 +34,15 @@ WORKERMAN_REGION = {
     "th": "ASIA",
 }
 TAX_OPTIONS = [  # label, market tax kept (same table as workerman's settings)
-    ("Sem Pacote de Valor, fama < 1000", 0.65),
-    ("Sem Pacote de Valor, fama 1000+", 0.65325),
-    ("Sem Pacote de Valor, fama 4000+", 0.6565),
-    ("Sem Pacote de Valor, fama 7000+", 0.65975),
-    ("Com Pacote de Valor, fama < 1000", 0.845),
-    ("Com Pacote de Valor, fama 1000+", 0.84825),
-    ("Com Pacote de Valor, fama 4000+", 0.8515),
-    ("Com Pacote de Valor, fama 7000+", 0.85475),
-    ("Com Pacote de Valor, fama 7000+ e anel do mercador", 0.88725),
+    ("Sem Pacote Econômico, fama < 1000", 0.65),
+    ("Sem Pacote Econômico, fama 1000+", 0.65325),
+    ("Sem Pacote Econômico, fama 4000+", 0.6565),
+    ("Sem Pacote Econômico, fama 7000+", 0.65975),
+    ("Com Pacote Econômico, fama < 1000", 0.845),
+    ("Com Pacote Econômico, fama 1000+", 0.84825),
+    ("Com Pacote Econômico, fama 4000+", 0.8515),
+    ("Com Pacote Econômico, fama 7000+", 0.85475),
+    ("Com Pacote Econômico, fama 7000+ e Anel de Comerciante Rico", 0.88725),
     ("Não vou vender nada (guardar tudo)", 1.0),
 ]
 TIME_OPTIONS = [  # label, solver time limit in seconds

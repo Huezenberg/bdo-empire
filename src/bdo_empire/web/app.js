@@ -97,8 +97,8 @@ function desenhar() {
         lista({ id: 'servidor' }, OP.servidores.map(s => [s, SERVIDORES[s]]), P.servidor)))),
     grupo('Mercado', el('div', { class: 'campos' },
       el('div', { class: 'largo marcacoes' },
-        marcar('pacote_valor', 'Tenho o Pacote de Valor'),
-        marcar('anel_comerciante', 'Tenho o Anel do Comerciante')),
+        marcar('pacote_valor', 'Tenho o Pacote Econômico'),
+        marcar('anel_comerciante', 'Tenho o Anel de Comerciante Rico')),
       opcoes('fama', 'Bônus da Fama Familiar', OP.famas.map(f => [f, nf(f, 1) + '%']), P.fama,
         'Aumenta com a fama: 0,5% a partir de 1.000, 1% a partir de 4.000 e 1,5% a partir de 7.000.'))),
     grupo('Peso', el('div', { class: 'campos' },
@@ -144,7 +144,7 @@ function alojamentos() {
 /** Warehouse slots bought with pearls. They cost no CP either. */
 function espacos() {
   const g = grupo('Espaços de armazém comprados',
-    el('p', { class: 'dica' }, 'Se o armazém já está no máximo, marque “Já tem os 192 espaços” e não precisa contar nada. Nos outros, digite só os espaços comprados com pérolas, sem os iniciais, os das casas nem os do Pacote de Valor.'),
+    el('p', { class: 'dica' }, 'Se o armazém já está no máximo, marque “Já tem os 192 espaços” e não precisa contar nada. Nos outros, digite só os espaços comprados com pérolas, sem os iniciais, os das casas nem os do Pacote Econômico.'),
     el('div', { class: 'acoes folga' }, completar('Todos já têm 192', true), completar('Desmarcar todos', false)),
     el('div', { class: 'regioes' }, ...OP.armazens.map(r => el('table', { class: 'vagas espacos' },
       el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, r.regiao), el('th', { scope: 'col' }, 'Já tem os 192'), el('th', { scope: 'col' }, 'Comprados'))),
@@ -365,8 +365,8 @@ function contaVenda() {
   const bruto = preco * n, parte = f => Math.round(bruto * imp.base * f);
   const recebe = Math.round(bruto * imp.base * (1 + (P.pacote_valor ? imp.pacote : 0) + (P.anel_comerciante ? imp.anel : 0) + P.fama / 100));
   const linhas = [linha('Valor bruto', nf(bruto)), linha('Imposto de 35%', '−' + nf(bruto - parte(1)), 'perda')];
-  if (P.pacote_valor) linhas.push(linha('Pacote de Valor', '+' + nf(parte(imp.pacote)), 'ganho'));
-  if (P.anel_comerciante) linhas.push(linha('Anel do Comerciante', '+' + nf(parte(imp.anel)), 'ganho'));
+  if (P.pacote_valor) linhas.push(linha('Pacote Econômico', '+' + nf(parte(imp.pacote)), 'ganho'));
+  if (P.anel_comerciante) linhas.push(linha('Anel de Comerciante Rico', '+' + nf(parte(imp.anel)), 'ganho'));
   if (P.fama) linhas.push(linha('Fama Familiar', '+' + nf(parte(P.fama / 100)), 'ganho'));
   linhas.push(linha(`Você recebe ${nf(recebe / bruto * 100, 3)}%`, nf(recebe), 'total'));
   if (custo) {
@@ -377,7 +377,7 @@ function contaVenda() {
 }
 async function abrirLucro() {
   await carregarPerfil();
-  const tem = [P.pacote_valor && 'Pacote de Valor', P.anel_comerciante && 'Anel do Comerciante', P.fama && `Fama Familiar de ${nf(P.fama, 1)}%`].filter(Boolean);
+  const tem = [P.pacote_valor && 'Pacote Econômico', P.anel_comerciante && 'Anel de Comerciante Rico', P.fama && `Fama Familiar de ${nf(P.fama, 1)}%`].filter(Boolean);
   $('#bonus-venda').textContent = tem.length ? `Usando os seus bônus: ${tem.join(', ')}.` : 'Você não marcou nenhum bônus de imposto.';
   contaVenda();
 }
