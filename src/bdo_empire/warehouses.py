@@ -26,7 +26,7 @@ MODES = ("modelo", "manual", "ignorar")
 LIMIT = 192  # slots a town's warehouse can have, however they were got
 SEOUL = "1420"  # Avenida Yukjo: the Imperial Workshop only uses this warehouse
 GROUPS = {
-    "oficina": "Oficina Imperial de Seul",
+    "oficina": "Oficina Real",
     "culinaria": "Culinária",
     "alquimia": "Alquimia",
     "resto": "O resto",

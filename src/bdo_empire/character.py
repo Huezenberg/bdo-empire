@@ -43,7 +43,7 @@ LIFE_SKILLS = [
     ("comercio", "Comércio", False),
     ("pesca", "Pesca", True),
     ("caca", "Caça", True),
-    ("adestramento", "Treino", True),
+    ("adestramento", "Treinamento", True),
     ("navegacao", "Navegação", True),
     ("escambo", "Permuta", False),
 ]

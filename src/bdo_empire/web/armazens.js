@@ -150,7 +150,7 @@ async function salvarModelo(nome, modelo) {
   } catch (e) { avisar('#etapa-aviso', frase(e), true); }
 }
 const DICAS = {
-  oficina: 'Cristais, pós, fios, algodão e arroz. A oficina só usa o armazém da Avenida Yukjo.',
+  oficina: 'Cristais, pós, fios, algodão e arroz. A Oficina Real só usa o armazém da Avenida Yukjo.',
   culinaria: 'Materiais das receitas de culinária.',
   alquimia: 'Materiais das receitas de alquimia.',
   resto: 'Madeiras, minérios e o que as outras não usam.',
