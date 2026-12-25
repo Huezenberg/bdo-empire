@@ -191,13 +191,27 @@ function linhaDeItem(i) {
   return `${i.nome}${i.dia ? `, ${porDia(i.dia)}` : ''}${i.deveria ? ` (deveria ir para ${i.deveria})` : ''}`;
 }
 function tabelaDeArmazens(lista, ocupados) {
-  return el('div', { class: 'estantes' }, tabela(['Armazém', 'Espaços usados', ...(ocupados ? ['Já ocupados por você'] : []), 'CP', 'Comprar', 'O que chega'], lista.map(a => [
+  return el('div', { class: 'estantes' }, tabela(['Armazém', 'Espaços usados', ...(ocupados ? ['Já tem os 192', 'Já ocupados por você'] : []), 'CP', 'Comprar', 'O que chega'], lista.map(a => [
     el('strong', {}, a.nome),
     el('span', {}, `${nf(a.usados)} de ${nf(a.espacos)}`, el('meter', { min: '0', max: String(a.espacos), value: String(a.usados), 'aria-label': `${a.nome}: ${a.usados} de ${a.espacos} espaços` })),
-    ...(ocupados ? [quantidade('ocupado-' + a.id, `Espaços já ocupados em ${a.nome}`, A.escolha.ocupados[a.id], n => guardar({ ocupados: { ...A.escolha.ocupados, [a.id]: Math.min(n, 192) } }))] : []),
+    ...(ocupados ? [completo(a), quantidade('ocupado-' + a.id, `Espaços já ocupados em ${a.nome}`, A.escolha.ocupados[a.id], n => guardar({ ocupados: { ...A.escolha.ocupados, [a.id]: Math.min(n, 192) } }))] : []),
     { n: nf(a.cp) }, { n: a.comprar ? nf(a.comprar) : '' },
     el('details', { id: 'd-armazem-' + a.id }, el('summary', {}, `${nf(a.tipos)} ${a.tipos === 1 ? 'item' : 'itens'}${a.itens.some(i => i.deveria) ? `, ${nf(a.itens.filter(i => i.deveria).length)} fora do lugar` : ''}`), el('ul', {}, ...a.itens.map(i => el('li', {}, linhaDeItem(i))))),
   ])));
+}
+/** The same mark as in Meu personagem, so it holds for every journey. */
+function completo(a) {
+  const c = el('input', { type: 'checkbox', id: 'completo-' + a.id, checked: A.completos.includes(a.id), 'aria-label': `${a.nome} já tem os 192 espaços` });
+  c.addEventListener('change', async () => {
+    try {
+      await api('armazens-completo', { nome: J.nome, cidade: a.id, sim: c.checked });
+      const la = $(`[data-completo="${a.id}"]`); // Meu personagem may be drawn already, and saves what it shows
+      if (la) { la.checked = c.checked; travarEspacos(); }
+      if (P) P.armazens_max = c.checked ? [...P.armazens_max, a.id] : P.armazens_max.filter(i => i !== a.id);
+      await guardar({});
+    } catch (e) { avisar('#etapa-aviso', frase(e), true); }
+  });
+  return c;
 }
 function estantes() {
   return [el('h2', {}, 'Contagem dos armazéns'),

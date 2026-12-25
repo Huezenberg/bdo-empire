@@ -252,6 +252,9 @@ _API: dict[tuple[str, str], Callable] = {
     ("POST", "otimizar-parar"): lambda d: optimize_job.stop(_folder(d)) or {},
     ("POST", "armazens"): lambda d: warehouses.view(_folder(d)),
     ("POST", "armazens-salvar"): _save_warehouses,
+    ("POST", "armazens-completo"): lambda d: warehouses.complete(
+        _finished(d), d.get("cidade"), d.get("sim") is True
+    ),
     ("POST", "armazens-ajustar"): lambda d: warehouses.adjust(
         _finished(d), d.get("confirmar") is True
     ),

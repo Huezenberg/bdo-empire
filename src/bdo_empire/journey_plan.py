@@ -199,7 +199,6 @@ def opened(folder: Path) -> dict:
             "recebe": character.market_kept(profile),
             "comercio": character.level_label(profile["vidas"]["comercio"]),
             "alojamentos": lodging.total(profile),
-            "armazens": profile["armazens"],
         },
         "cercas_cp": fences.cost(),
         "falas": {**blight.STAGE_LINES, **blight.REACTIONS},
@@ -342,7 +341,7 @@ def job(folder: Path) -> dict:
         "limite": plan["time"],
         "alojamentos": lodging.total(profile),
         "pacote": profile["pacote_valor"],
-        "armazens": profile["armazens"],
+        "armazens": character.slots(profile),
         "ignorar_armazens": warehouses.load(folder)["modo"] == "ignorar",
         "viavel": {
             "fator": worth["fator"],

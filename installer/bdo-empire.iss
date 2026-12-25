@@ -40,9 +40,9 @@ CloseApplications=yes
 ; makes Windows draw the icons again, instead of the ones it remembers
 ChangesAssociations=yes
 
+; the program itself is only in Portuguese, so the installer offers no other language
 [Languages]
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
-Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

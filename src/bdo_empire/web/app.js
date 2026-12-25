@@ -110,6 +110,7 @@ function desenhar() {
       el('tbody', {}, ...vidas))),
     alojamentos(), espacos());
   travarNiveis();
+  travarEspacos();
 }
 /** Beds bought for each town: they cost no CP, so the empire has to know about them. */
 const COMPRAS = { alojamentos: 'Pérolas', alojamentos_milhagem: 'Milhagem', alojamentos_legacy: 'Legacy' };
@@ -143,13 +144,32 @@ function alojamentos() {
 /** Warehouse slots bought with pearls. They cost no CP either. */
 function espacos() {
   const g = grupo('Espaços de armazém comprados',
-    el('p', { class: 'dica' }, 'Quantos espaços você já comprou com pérolas em cada cidade. Não conte os espaços iniciais, os das casas nem os do Pacote de Valor. Se não comprou nenhum, deixe em branco.'),
+    el('p', { class: 'dica' }, 'Se o armazém já está no máximo, marque “Já tem os 192 espaços” e não precisa contar nada. Nos outros, digite só os espaços comprados com pérolas, sem os iniciais, os das casas nem os do Pacote de Valor.'),
+    el('div', { class: 'acoes folga' }, completar('Todos já têm 192', true), completar('Desmarcar todos', false)),
     el('div', { class: 'regioes' }, ...OP.armazens.map(r => el('table', { class: 'vagas espacos' },
-      el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, r.regiao), el('th', { scope: 'col' }, 'Espaços'))),
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, r.regiao), el('th', { scope: 'col' }, 'Já tem os 192'), el('th', { scope: 'col' }, 'Comprados'))),
       el('tbody', {}, ...r.cidades.map(c => el('tr', {}, el('th', { scope: 'row' }, c.nome),
+        el('td', {}, el('input', { type: 'checkbox', 'data-completo': c.id, checked: P.armazens_max.includes(c.id), 'aria-label': `${c.nome} já tem os 192 espaços` })),
         el('td', {}, ...numero(`armazens.${c.id}`, `${c.nome}, espaços de armazém`, { valor: P.armazens[c.id], vazio: '0', oculto: true })))))))));
   g.id = 'espacos';
   return g;
+}
+function completar(texto, sim) {
+  const b = el('button', { type: 'button' }, texto);
+  b.addEventListener('click', () => {
+    for (const c of document.querySelectorAll('[data-completo]')) c.checked = sim;
+    $('#espacos input').dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  return b;
+}
+/** A complete warehouse has nothing to count. */
+function travarEspacos() {
+  for (const c of document.querySelectorAll('[data-completo]')) {
+    const i = $(`[data-campo="armazens.${c.dataset.completo}"]`);
+    i.disabled = c.checked;
+    i.placeholder = c.checked ? '192' : '0';
+    if (c.checked) i.value = '';
+  }
 }
 /** What the Legacy column is for, and what is known about the yearly change of the shop. */
 function legacy() {
@@ -214,6 +234,7 @@ function colher() {
   }
   for (const c of [...Object.keys(COMPRAS), 'armazens']) for (const [k, n] of Object.entries(novo[c])) if (!n) delete novo[c][k]; // as it is saved
   for (const s of document.querySelectorAll('[data-grau]')) novo.vidas[s.dataset.grau].grau = s.value || null;
+  novo.armazens_max = [...document.querySelectorAll('[data-completo]:checked')].map(c => c.dataset.completo);
   novo.servidor = $('#servidor').value;
   for (const k of ['pacote_valor', 'anel_comerciante']) novo[k] = $(`[name=${k}]`).checked;
   for (const k of ['fama', 'passos_leves']) novo[k] = Number($(`[name=${k}]:checked`).value);
@@ -287,7 +308,7 @@ async function abrirPersonagem() {
   contas();
   conferir();
   $('#seguir').hidden = false;
-  const mudou = e => { e.target.classList.remove('falta'); travarNiveis(); contas(); conferir(); clearTimeout(espera); espera = setTimeout(gravar, 500); };
+  const mudou = e => { e.target.classList.remove('falta'); travarNiveis(); travarEspacos(); contas(); conferir(); clearTimeout(espera); espera = setTimeout(gravar, 500); };
   $('#campos').addEventListener('input', mudou);
   $('#campos').addEventListener('submit', e => e.preventDefault());
 }

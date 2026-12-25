@@ -187,6 +187,20 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(shown["faltam"], 0)
         self.assertLessEqual(self.final()["workerman"]["storageP2W"][str(YUKJO)], pearls)
 
+    def test_a_complete_warehouse_costs_nothing(self):
+        with mock.patch.object(progress, "folder", lambda: self.folder):
+            warehouses.save(self.folder, choice(grupos=all_in(YUKJO)))
+            before = warehouses.view(self.folder)["cp"]["armazens"]
+            shown = warehouses.complete(self.folder, YUKJO, True)
+            self.assertEqual(shown["completos"], [str(YUKJO)])
+            self.assertLess(shown["cp"]["armazens"], before)
+            slots = self.final()["workerman"]["storageP2W"][str(YUKJO)]
+            self.assertEqual(slots + storage.free_slots("sa", True), storage.MOST)
+            shown = warehouses.complete(self.folder, YUKJO, False)
+            self.assertEqual((shown["completos"], shown["cp"]["armazens"]), ([], before))
+            with self.assertRaises(ValueError):
+                warehouses.complete(self.folder, "nada", True)
+
     def test_adjust_and_undo(self):
         chosen = choice(grupos=all_in(YUKJO))
         warehouses.save(self.folder, chosen)

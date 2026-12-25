@@ -54,6 +54,9 @@ Depois do cálculo, a etapa **Armazéns** tem três caminhos:
 - **Configurar manualmente**: além dos grupos, você fixa um item ou um trabalhador num armazém.
 - **Ignorar armazéns e focar só nos recursos**: nenhum CP vai para armazém.
 
+Se um armazém já está no máximo, marque **Já tem os 192 espaços**, aqui ou em **Meu personagem**.
+Assim o programa conta com todos os espaços e não gasta CP com casas nessa cidade.
+
 Os grupos são Oficina Imperial de Seul, Culinária, Alquimia e o resto. Cada trabalhador entrega
 tudo num armazém só, então ele vai para o do item que mais traz, e a lista mostra o que ficou fora
 do lugar. A contagem usa os espaços iniciais, o Pacote de Valor, as casas e os espaços que você

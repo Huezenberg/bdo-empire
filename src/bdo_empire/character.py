@@ -7,7 +7,7 @@ has not filled in stays None: nothing is guessed on their behalf.
 
 import math
 
-from bdo_empire import lodging, progress
+from bdo_empire import lodging, progress, storage
 
 PROFILE = "perfil"
 
@@ -84,6 +84,7 @@ def empty() -> dict:
         "passos_leves": 0,
         **{kind: {} for kind in lodging.KINDS},
         "armazens": {},  # warehouse slots bought with pearls, by region key
+        "armazens_max": [],  # the warehouses that already have every slot, however they got them
         "vidas": {
             key: {"grau": None, "nivel": None, **({"maestria": None} if mastery else {})}
             for key, _, mastery in LIFE_SKILLS
@@ -168,6 +169,8 @@ def clean(data) -> dict:
         n = take(f"armazens.{key}", lambda v=slots.get(key): _number(v, 0, SLOTS, True))
         if n:
             out["armazens"][key] = n
+    full = data.get("armazens_max") if isinstance(data.get("armazens_max"), list) else []
+    out["armazens_max"] = [key for key in map(str, lodging.TOWNS) if key in full]
     skills = data.get("vidas") if isinstance(data.get("vidas"), dict) else {}
     for key, _, mastery in LIFE_SKILLS:
         given = skills.get(key) if isinstance(skills.get(key), dict) else {}
@@ -229,6 +232,16 @@ def level_label(skill: dict) -> str | None:
     if skill["grau"] in ("mestre", "guru"):
         return f"{dict((k, n) for k, n, _ in GRADES)[skill['grau']]} {skill['nivel']}"
     return f"Nível {keys.index(skill['grau']) * 10 + skill['nivel']}"
+
+
+def slots(profile: dict, start: int | None = None) -> dict[str, int]:
+    """{region key: warehouse slots on top of the `start` ones, which every town has}.
+
+    A warehouse marked as complete has all that the game allows, whatever was typed for it.
+    """
+    if start is None:
+        start = storage.free_slots(profile["servidor"], profile["pacote_valor"])
+    return {**profile["armazens"], **dict.fromkeys(profile["armazens_max"], storage.MOST - start)}
 
 
 def missing(profile: dict) -> list[str]:

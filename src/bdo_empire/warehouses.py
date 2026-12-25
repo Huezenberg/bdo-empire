@@ -644,8 +644,21 @@ def summary(plan: Plan) -> dict:
     }
 
 
-def _profile() -> dict:
-    return character.load() or character.empty()
+def _slots_of(empire: Empire) -> dict[str, int]:
+    """The slots the player has now, for the server and pack this empire counts with."""
+    return character.slots(character.load() or character.empty(), empire.base)
+
+
+def complete(folder: Path, town, full: bool) -> dict:
+    """Mark in Meu personagem that a warehouse has every slot, or no longer. Shows the screen."""
+    town = _town(town)
+    if not town:
+        raise ValueError("armazém desconhecido")
+    profile = character.load() or character.empty()
+    marked = {*profile["armazens_max"]} - {town} | ({town} if full else set())
+    character.save({**profile, "armazens_max": sorted(marked)})
+    write(folder)
+    return view(folder)
 
 
 def view(folder: Path) -> dict:
@@ -657,7 +670,7 @@ def view(folder: Path) -> dict:
     if result is None:
         raise ValueError("calcule o império antes de organizar os armazéns")
     empire, choice = Empire(result), load(folder)
-    owned = _profile()["armazens"]
+    owned = _slots_of(empire)
     plan = Plan(empire, choice, owned)
     organized = choice["modo"] in ("modelo", "manual")
     where: dict[str, dict[int, None]] = {}
@@ -670,7 +683,7 @@ def view(folder: Path) -> dict:
         "grupos": [{"id": k, "nome": v} for k, v in GROUPS.items()],
         "cidades": towns(),
         "modelos": templates(),
-        "comprados": owned,
+        "completos": (character.load() or character.empty())["armazens_max"],
         "sabe": empire.known,
         "limite": empire.limit,
         "cp": plan.spent(),
@@ -760,7 +773,7 @@ def adjust(folder: Path, confirm: bool) -> dict:
     if result is None:
         raise ValueError("calcule o império antes de organizar os armazéns")
     empire, choice = Empire(result), load(folder)
-    plan = Plan(empire, choice, _profile()["armazens"])
+    plan = Plan(empire, choice, _slots_of(empire))
     gone = trim(plan)
     if not confirm:
         return {"previa": _lost(Plan(empire, choice, plan.owned, gone=gone))}
@@ -784,7 +797,7 @@ def final(folder: Path) -> dict | None:
     if result is None:
         return None
     empire, choice = Empire(result), load(folder)
-    plan = Plan(empire, choice, _profile()["armazens"])
+    plan = Plan(empire, choice, _slots_of(empire))
     out = copy.copy(result)
     wm = out["workerman"] = copy.deepcopy(result["workerman"])
     wm["storageP2W"] = _filled(Empire.saved_slots(result))
