@@ -22,6 +22,10 @@ STAGE_LINES = {
     "Otimizar": [
         "Hora da matemática pesada. Clique em calcular. Eu faço as contas que você teria errado à mão.",
     ],
+    "Armazéns": [
+        "Agora diga onde guardar tudo isso. Eu conto os espaços, porque você claramente ia parar em 'cabe mais um'.",
+        "Um lugar para cada coisa. Conceito novo para quem guarda minério junto com peixe.",
+    ],
     "Resultado": [
         "Pronto, seu império. O que eu cortei está ali embaixo, com o motivo. De nada, por mais uma vez.",
     ],

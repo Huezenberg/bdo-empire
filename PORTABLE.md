@@ -46,6 +46,22 @@ Em **Meu personagem**, diga quantas vagas de alojamento você comprou em cada ci
 pérolas, com milhagem e nas temporadas de milhagem já fechadas (**Legacy**). O programa soma as três. Elas não gastam CP, então mudam o melhor império. O cálculo, o Workerman e o guia usam o
 mesmo número. Se você mudar as vagas depois, o Resultado avisa que é preciso calcular de novo.
 
+## Armazéns
+
+Depois do cálculo, a etapa **Armazéns** tem três caminhos:
+
+- **Usar um modelo**: tudo num armazém, um armazém por grupo ou um modelo que você salvou.
+- **Configurar manualmente**: além dos grupos, você fixa um item ou um trabalhador num armazém.
+- **Ignorar armazéns e focar só nos recursos**: nenhum CP vai para armazém.
+
+Os grupos são Oficina Imperial de Seul, Culinária, Alquimia e o resto. Cada trabalhador entrega
+tudo num armazém só, então ele vai para o do item que mais traz, e a lista mostra o que ficou fora
+do lugar. A contagem usa os espaços iniciais, o Pacote de Valor, as casas e os espaços que você
+comprou com pérolas (em **Meu personagem**), até 192 por cidade.
+
+Se os armazéns pedirem mais CP do que você tem, um aviso mostra as saídas: guardar o resto em outra
+cidade, comprar espaços com pérolas ou tirar os nodes que rendem menos. Nada muda sem você escolher.
+
 ## Atualizar
 
 Ao abrir, o programa vê no GitHub se saiu uma versão nova, e o menu avisa. Em **Início**, o botão
@@ -55,7 +71,7 @@ portátil, baixe o `.zip` novo pela página de downloads.
 
 ## A jornada
 
-Em **Jornadas**, clique em **Nova jornada**, dê um nome e siga as 6 etapas:
+Em **Jornadas**, clique em **Nova jornada**, dê um nome e siga as 7 etapas:
 
 1. **Mochila**: escolha o foco (culinária, alquimia, misto ou 100% prata) e os itens.
    O foco vale para a profissão inteira: o cálculo prefere os materiais que mais receitas usam,
@@ -65,7 +81,8 @@ Em **Jornadas**, clique em **Nova jornada**, dê um nome e siga as 6 etapas:
 4. **Império**: quantos pontos de contribuição usar e o tempo de cálculo. O limite vale para tudo:
    nodes, alojamentos e armazéns. O Workerman mostra o mesmo total.
 5. **Otimizar**: o cálculo pesado. Leva vários minutos. Não feche o programa.
-6. **Resultado**: o império, as metas e os nodes que ficaram de fora.
+6. **Armazéns**: onde guardar o que os trabalhadores trazem, com a lista real de itens.
+7. **Resultado**: o império, quantos itens únicos ele traz, as metas e os nodes que ficaram de fora.
 
 Com **Só nodes que valem o CP** ligado, os itens marcados em TODOS deixam de fora os nodes
 caros demais, contando o caminho até eles:

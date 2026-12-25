@@ -20,7 +20,7 @@ import threading
 import time
 from pathlib import Path
 
-from bdo_empire import journeys, progress
+from bdo_empire import progress
 
 COMMAND = "otimizar-jornada"
 STATUS, STOP = "otimizando.json", "parar"
@@ -167,7 +167,7 @@ class Search:
 
 def run(folder: Path, work: dict) -> int:
     import bdo_empire.main  # noqa: F401 - sets its signal handler, only possible in this thread
-    from bdo_empire import empire_run, lodging, report_page
+    from bdo_empire import empire_run, lodging, warehouses
     from bdo_empire.solver_highspy import SolverController
 
     state = json.loads((folder / STATUS).read_text(encoding="utf-8"))
@@ -211,15 +211,14 @@ def run(folder: Path, work: dict) -> int:
                 named=work["escolhidos"],
                 favoured=work["favorecidos"],
                 value_pack=work["pacote"],
+                slots=work["armazens"],
+                ignore_slots=work["ignorar_armazens"],
             )
         result["busca"] = {k: search.now[k] for k in ("testadas", "trechos", "possiveis") if k in search.now}
         kept = ("foco", "cp", "servidor", "alojamentos")
         result |= {k: work[k] for k in kept} | {"feito": time.time()}
         progress.save(progress.RESULT, result, home=folder)
-        (folder / journeys.EMPIRE_FILE).write_text(
-            json.dumps(result["workerman"], indent=2), encoding="utf-8"
-        )
-        report_page.write(folder)
+        warehouses.write(folder)
         tell(estado=DONE)
         return 0
     except Exception as e:  # noqa: BLE001 - told to the player, with the details in the log

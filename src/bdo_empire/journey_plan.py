@@ -29,6 +29,7 @@ from bdo_empire import (
     profession,
     progress,
     viability,
+    warehouses,
 )
 
 FOCUS = (*profession.OF_FOCUS, "prata")
@@ -183,7 +184,7 @@ def opened(folder: Path) -> dict:
     plan = load(folder)
     profile = character.load() or character.empty()
     items = {*plan["backpack"], *map(str, SUGGESTIONS)}
-    result = progress.load(progress.RESULT, folder)
+    result = warehouses.final(folder)
     return {
         "plano": plan,
         "resultado": present(result) if result else None,
@@ -198,6 +199,7 @@ def opened(folder: Path) -> dict:
             "recebe": character.market_kept(profile),
             "comercio": character.level_label(profile["vidas"]["comercio"]),
             "alojamentos": lodging.total(profile),
+            "armazens": profile["armazens"],
         },
         "cercas_cp": fences.cost(),
         "falas": {**blight.STAGE_LINES, **blight.REACTIONS},
@@ -340,6 +342,8 @@ def job(folder: Path) -> dict:
         "limite": plan["time"],
         "alojamentos": lodging.total(profile),
         "pacote": profile["pacote_valor"],
+        "armazens": profile["armazens"],
+        "ignorar_armazens": warehouses.load(folder)["modo"] == "ignorar",
         "viavel": {
             "fator": worth["fator"],
             "prata": viability.DEFAULTS["prata"],

@@ -108,7 +108,7 @@ function desenhar() {
     grupo('Vidas', el('table', {},
       el('thead', {}, el('tr', {}, ...['Vida', 'Grau', 'Nível', 'Maestria', 'Segundos por preparo'].map(t => el('th', { scope: 'col' }, t)))),
       el('tbody', {}, ...vidas))),
-    alojamentos());
+    alojamentos(), espacos());
   travarNiveis();
 }
 /** Beds bought for each town: they cost no CP, so the empire has to know about them. */
@@ -138,6 +138,17 @@ function alojamentos() {
         ...Object.entries(COMPRAS).map(([k, t]) => el('td', {}, ...numero(`${k}.${c.id}`, `${c.nome}, ${t}`, { valor: P[k][c.id], vazio: '0', oculto: true }))),
         el('td', { 'data-soma-cidade': c.id }))))))));
   g.id = 'alojamentos';
+  return g;
+}
+/** Warehouse slots bought with pearls. They cost no CP either. */
+function espacos() {
+  const g = grupo('Espaços de armazém comprados',
+    el('p', { class: 'dica' }, 'Quantos espaços você já comprou com pérolas em cada cidade. Não conte os espaços iniciais, os das casas nem os do Pacote de Valor. Se não comprou nenhum, deixe em branco.'),
+    el('div', { class: 'regioes' }, ...OP.armazens.map(r => el('table', { class: 'vagas espacos' },
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, r.regiao), el('th', { scope: 'col' }, 'Espaços'))),
+      el('tbody', {}, ...r.cidades.map(c => el('tr', {}, el('th', { scope: 'row' }, c.nome),
+        el('td', {}, ...numero(`armazens.${c.id}`, `${c.nome}, espaços de armazém`, { valor: P.armazens[c.id], vazio: '0', oculto: true })))))))));
+  g.id = 'espacos';
   return g;
 }
 /** What the Legacy column is for, and what is known about the yearly change of the shop. */
@@ -201,7 +212,7 @@ function colher() {
     const alvo = partes.slice(0, -1).reduce((o, k) => o[k], novo);
     alvo[partes.at(-1)] = Number.isNaN(v) ? null : v;
   }
-  for (const c of Object.keys(COMPRAS)) for (const [k, n] of Object.entries(novo[c])) if (!n) delete novo[c][k]; // as it is saved
+  for (const c of [...Object.keys(COMPRAS), 'armazens']) for (const [k, n] of Object.entries(novo[c])) if (!n) delete novo[c][k]; // as it is saved
   for (const s of document.querySelectorAll('[data-grau]')) novo.vidas[s.dataset.grau].grau = s.value || null;
   novo.servidor = $('#servidor').value;
   for (const k of ['pacote_valor', 'anel_comerciante']) novo[k] = $(`[name=${k}]`).checked;

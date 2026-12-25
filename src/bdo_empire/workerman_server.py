@@ -45,6 +45,7 @@ from bdo_empire import (
     report_page,
     shopping,
     updates,
+    warehouses,
 )
 
 PORTS = range(47833, 47843)
@@ -157,9 +158,20 @@ def _optimizing(data: dict) -> dict:
     folder = _folder(data)
     state = optimize_job.status(folder)
     if state["estado"] == optimize_job.DONE:
-        result = progress.load(progress.RESULT, folder)
+        result = warehouses.final(folder)
         state["resultado"] = journey_plan.present(result) if result else None
     return state
+
+
+def _finished(data: dict) -> Path:
+    return journeys.path(_closed(data.get("nome")))
+
+
+def _save_warehouses(data: dict) -> dict:
+    """The screen after the change, and the result as it stands with it."""
+    folder = _finished(data)
+    shown = warehouses.save(folder, data.get("escolha") or {})
+    return {**shown, "resultado": journey_plan.present(warehouses.final(folder))}
 
 
 def _open_folder(data: dict) -> dict:
@@ -175,7 +187,7 @@ def _make_guide(data: dict) -> dict:
     home = _folder(data)
     guide = guide_build.build(data.get("dados") or {})
     if not guide["totals"]["profit"]:  # Workerman had no market prices
-        guide["totals"]["profit"] = (progress.load(progress.RESULT, home=home) or {}).get("value", 0) / 1e6
+        guide["totals"]["profit"] = (warehouses.final(home) or {}).get("value", 0) / 1e6
     progress.save(guide_build.DATA, guide, home=home)
     return {}
 
@@ -238,6 +250,14 @@ _API: dict[tuple[str, str], Callable] = {
     ("POST", "otimizar"): _optimize,
     ("POST", "otimizar-estado"): _optimizing,
     ("POST", "otimizar-parar"): lambda d: optimize_job.stop(_folder(d)) or {},
+    ("POST", "armazens"): lambda d: warehouses.view(_folder(d)),
+    ("POST", "armazens-salvar"): _save_warehouses,
+    ("POST", "armazens-ajustar"): lambda d: warehouses.adjust(
+        _finished(d), d.get("confirmar") is True
+    ),
+    ("POST", "armazens-modelo"): lambda d: {
+        "modelos": warehouses.save_template(d.get("nome"), d.get("modelo"))
+    },
     ("POST", "guia-criar"): _make_guide,
     ("GET", "cercas"): _fences,
     ("POST", "cercas"): _save_fences,

@@ -38,6 +38,7 @@ def selftest() -> None:
         "app.css",
         "app.js",
         "jornada.js",
+        "armazens.js",
         "utilidades.js",
         "inicio.js",
         "culinaria/index.html",

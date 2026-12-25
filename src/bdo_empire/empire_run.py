@@ -245,6 +245,8 @@ def run(
     named: list[int] | None = None,
     favoured: dict | None = None,
     value_pack: bool = False,
+    slots: dict | None = None,
+    ignore_slots: bool = False,
 ) -> dict:
     """Optimize the empire. Returns workerman json, value per day and the goals report.
 
@@ -252,7 +254,8 @@ def run(
     {"fator": ..., "prata": ..., "forcados": [node, ...]}. With `region`, goals of items the
     market can't supply come before the others, and so do the `named` ones, which the player picked.
     `favoured` are the weights of profession.py, for a journey with a focus.
-    The budget covers all that Workerman counts: nodes, lodging and warehouses.
+    The budget covers all that Workerman counts: nodes, lodging and warehouses. `slots` are the
+    ones bought for each town, and with `ignore_slots` no point is kept for warehouses.
     """
     from bdo_empire import main as M
     from bdo_empire.generate_graph_data import generate_graph_data
@@ -323,8 +326,8 @@ def run(
         }
     report("solve", "Procurando a melhor combinação de nodes...")
     t0 = time.time()
-    model, variables = optimize(data, controller)
-    plan = Plan(model, variables, data["solver_graph"], lodging, region, value_pack)
+    model, variables = found = optimize(data, controller)
+    plan = Plan(*found, data["solver_graph"], lodging, region, value_pack, slots, ignore_slots)
     for _ in range(6):
         if plan.total <= budget:
             break
@@ -332,8 +335,8 @@ def run(
         report("solve", "Abrindo espaço nos pontos para os armazéns...")
         data["config"]["budget"] -= plan.total - budget
         data["config"]["solver"]["time_limit"] = max(60.0, float(time_limit) * 0.3)
-        model, variables = optimize(data, SolverController())
-        plan = Plan(model, variables, data["solver_graph"], lodging, region, value_pack)
+        model, variables = found = optimize(data, SolverController())
+        plan = Plan(*found, data["solver_graph"], lodging, region, value_pack, slots, ignore_slots)
     info = model.getInfo()
     searched = variables["search"]
     if info.primal_solution_status == 0 or plan.total > budget:
@@ -344,7 +347,8 @@ def run(
     report("export", "Gerando o império para o Workerman...")
     chosen = [pair for pair, var in variables["x_t_r"].items() if round(model.variableValue(var)) == 1]
     # what the optimizer compared: silver, plus what the focus adds to it
-    weighed = sum(data["solver_graph"][t].get("prizes", {}).get(r, 0.0) for t, r in chosen)
+    weights = {(t, r): data["solver_graph"][t].get("prizes", {}).get(r, 0.0) for t, r in chosen}
+    weighed = sum(weights.values())
     if favoured:
         profession.restore(data["solver_graph"], data["plant_values"])
     wm = generate_workerman_data((model, variables), lodging, data)
@@ -357,7 +361,13 @@ def run(
     got: dict[int, float] = {}
     silver_day = 0.0
     taken = set()
+    workers = {}
     for t, r in chosen:
+        workers[str(G[t]["waypoint_key"])] = {
+            "prata": G[t].get("prizes", {}).get(r, 0.0),
+            "peso": weights[t, r],
+            "itens": {str(i): q for i, q in G[t].get("yields", {}).get(r, {}).items()},
+        }
         taken.add(G[t]["waypoint_key"])
         silver_day += G[t].get("prizes", {}).get(r, 0.0)
         for item, q in G[t].get("yields", {}).get(r, {}).items():
@@ -370,6 +380,8 @@ def run(
     ]
     return {
         "workerman": wm,
+        "trabalhadores": workers,  # by worker node, for warehouses.py
+        "espacos": dict(slots or {}),
         "cp_usado": plan.summary(),
         "value": silver_day,
         "objective": info.objective_function_value,

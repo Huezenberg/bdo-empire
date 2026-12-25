@@ -1,7 +1,8 @@
 'use strict';
 /* A journey, from the backpack to the result, inside the Jornadas screen. */
-const ETAPAS = ['Mochila', 'Ritmo', 'Caravana', 'Império', 'Otimizar', 'Resultado'];
-const ROMANOS = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+const ETAPAS = ['Mochila', 'Ritmo', 'Caravana', 'Império', 'Otimizar', 'Armazéns', 'Resultado'];
+const PRONTAS = ['Armazéns', 'Resultado']; // these need a calculated empire
+const ROMANOS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 let J = null; // the open journey: its name, plano, and what the server sent with it
 let salvando = Promise.resolve(), esperaSalvar;
 
@@ -104,7 +105,7 @@ async function entrarNaJornada(nome) {
   const { calculando } = await api('estado');
   if (minha !== entrada) return;
   let etapa = calculando === nome ? 'Otimizar' : J.plano.etapa;
-  if (etapa === 'Resultado' && !J.resultado) etapa = 'Otimizar';
+  if (PRONTAS.includes(etapa) && !J.resultado) etapa = 'Otimizar';
   irPara(etapa);
   lembrar();
 }
@@ -117,11 +118,11 @@ function sairDaJornada() {
 }
 function irPara(etapa) {
   if (!J) return;
-  if (etapa === 'Resultado' && !J.resultado) return;
+  if (PRONTAS.includes(etapa) && !J.resultado) return;
   J.plano.etapa = etapa;
   const n = ETAPAS.indexOf(etapa);
   $('#etapas').replaceChildren(...ETAPAS.map((e, i) => el('li', {}, acao('', () => irPara(e), {
-    'aria-current': e === etapa ? 'step' : undefined, disabled: e === 'Resultado' && !J.resultado,
+    'aria-current': e === etapa ? 'step' : undefined, disabled: PRONTAS.includes(e) && !J.resultado,
   }))));
   $('#etapas').querySelectorAll('button').forEach((b, i) => b.append(el('span', { 'aria-hidden': 'true' }, ROMANOS[i]), ETAPAS[i]));
   const volta = $('#etapa-anterior'), vai = $('#etapa-proxima');
@@ -452,7 +453,7 @@ async function acompanhar() {
   if (r.estado === 'pronto' && minha.rodava) {
     minha.rodava = false;
     minha.resultado = r.resultado;
-    irPara('Resultado');
+    irPara('Armazéns');
     falar('optimize_done', 'happy');
     return;
   }
@@ -480,8 +481,9 @@ async function acompanhar() {
   }
 }
 
-/* ---------- VI Resultado ---------- */
+/* ---------- VII Resultado ---------- */
 function qualidade(r) {
+  if (r.armazens?.fora.length) return 'Ajustado para os armazéns. A prova do cálculo valia para o império de antes do ajuste';
   if (r.provado) return 'Provado: não existe império melhor com essas metas e esse CP';
   if (r.folga == null) return 'Sem prova: o cálculo parou cedo';
   const minimo = folga => `No mínimo ${nf(Math.floor(1000 - folga * 1000) / 10, 1)}%`;
@@ -517,6 +519,7 @@ function resultado() {
       acao('Criar guia de missões', () => criarGuia(J.nome)),
       el('a', { class: 'botao', href: '/relatorio/' + encodeURIComponent(J.nome), target: '_blank', rel: 'noopener' }, 'Abrir relatório'),
       acao('Abrir a pasta', () => api('jornada-pasta', { nome: J.nome }))),
+    ...itensEArmazens(r.armazens),
     el('h2', {}, 'Metas'),
     r.metas.length ? tabela(['Material', 'Pedido por dia', 'Produz por dia', 'Meta'], r.metas.map(g => [el('span', {}, g.nome, g.escasso ? el('small', { class: 'dica' }, ' falta no mercado, tem prioridade') : null), { n: nf(g.pedido) }, { n: nf(g.produz) },
       el('span', { class: g.ok ? 'ganho' : 'perda' }, g.ok ? 'Atingida' : 'Faltou CP')]))
@@ -528,4 +531,4 @@ function resultado() {
     ...cortes)];
 }
 
-const DESENHO = { Mochila: mochila, Ritmo: ritmo, Caravana: caravana, 'Império': imperio, Otimizar: otimizar, Resultado: resultado };
+const DESENHO = { Mochila: mochila, Ritmo: ritmo, Caravana: caravana, 'Império': imperio, Otimizar: otimizar, 'Armazéns': () => armazens(), Resultado: resultado };

@@ -264,7 +264,17 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
                 )
                 wait("Otimizar", "!!document.querySelector('#etapa #iniciar')")
                 window.evaluate_js("document.querySelector('#iniciar').click()")
-                wait("Resultado", "!!document.querySelector('#etapa .resultado')", 900)
+                wait("Armazéns", "!!document.querySelector('#etapa #caminho-modelo')", 900)
+                window.evaluate_js(
+                    "guardar({modo: 'modelo', gratis: true,"
+                    " grupos: {oficina: '1420', culinaria: '1420', alquimia: '1420', resto: ''}})"
+                )
+                wait(
+                    "Armazéns organizados",
+                    "!!document.querySelector('#d-armazem-1420') && A.escolha.modo === 'modelo' && !A.faltam",
+                )
+                window.evaluate_js("BDO.etapa('Resultado')")
+                wait("Resultado", "!!document.querySelector('#etapa .resultado .unicos')")
             for screen, ready in (
                 ("cercas", "#tela-cercas #tipos-cerca input"),
                 ("compras", "#tela-compras #compras-busca"),

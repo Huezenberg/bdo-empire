@@ -7,7 +7,8 @@
         optimized_empire.json            the empire, for Workerman
         relatorio.html                   what was left out and why
         guia_dados.json, guia.json       its mission guide and the missions done
-        metas.json, lista_de_compras.csv, *.log
+        armazens.json                    which warehouse keeps what (see warehouses.py)
+    metas.json, lista_de_compras.csv, *.log
         copias/                          earlier versions; not exported
 
 The folder's name is the journey's name.
@@ -38,6 +39,7 @@ FILES = {
     EMPIRE_FILE,
     "guia_dados.json",
     "guia.json",
+    "armazens.json",
     "lista_de_compras.csv",
     "otimizacao.log",
 }

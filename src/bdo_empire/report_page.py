@@ -13,7 +13,6 @@ from pathlib import Path
 from string import Template
 
 from bdo_empire import data_store as ds
-from bdo_empire import progress
 
 REPORT = "relatorio.html"
 
@@ -68,6 +67,7 @@ def describe(result: dict) -> dict:
         "cp": result.get("cp"),
         "cp_usado": result.get("cp_usado"),
         "busca": result.get("busca"),
+        "armazens": result.get("armazens"),
         "alojamentos": lodging.clean(result.get("alojamentos")),
         "feito": result.get("feito"),
         "metas": [
@@ -207,6 +207,39 @@ def _items(r: dict) -> str:
     )
 
 
+def _stores(r: dict) -> str:
+    kept = r["armazens"]
+    if not kept:
+        return ""
+    many = kept["unicos"]
+    split = ", ".join(f"{g['nome']}: {g['itens']}" for g in many["grupos"])
+    text = (
+        f"<h2>Itens e armazéns</h2><p><strong>Com este plano, você vai obter {many['total']} itens "
+        f"únicos dos nodes</strong>, dos {many['existem']} que existem. {split}.</p>"
+    )
+    if kept["modo"] == "ignorar":
+        return text + "<p>Você escolheu ignorar os armazéns: o espaço fica por sua conta.</p>"
+
+    def item(i):
+        day = f" ({br(i['dia'], 0 if i['dia'] >= 10 else 1)} por dia)" if i["dia"] else ""
+        place = f", deveria ir para {escape(i['deveria'])}" if i["deveria"] else ""
+        return escape(i["nome"]) + day + place
+
+    rows = [
+        [
+            f"<strong>{escape(a['nome'])}</strong>",
+            f"{a['usados']} de {a['espacos']}",
+            br(a["cp"]),
+            br(a["comprar"]),
+            "; ".join(map(item, a["itens"])),
+        ]
+        for a in kept["armazens"]
+    ]
+    return text + _table(
+        ["Armazém", "Espaços", "CP", "Comprar com pérolas", "O que chega"], rows, {1, 2, 3}
+    )
+
+
 _PAGE = Template("""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Relatório: $title</title>
@@ -234,6 +267,7 @@ th,dt,header p{color:#555}.ok{color:#24613a}.no{color:#96331d}tr{break-inside:av
 <dl>$facts</dl>
 <h2>Metas</h2>$goals
 $items
+$stores
 <h2>Nodes que ficaram de fora</h2>$cuts
 </main></body></html>
 """)
@@ -265,13 +299,16 @@ def render(name: str, result: dict) -> str:
         facts="".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts),
         goals=_goals(r) + _focus(r),
         items=_items(r),
+        stores=_stores(r),
         cuts=_cuts(r),
     )
 
 
 def page(folder: Path) -> str:
     """The report of a journey, drawn from its saved result. ValueError when there is none."""
-    result = progress.load(progress.RESULT, folder)
+    from bdo_empire import warehouses
+
+    result = warehouses.final(folder)
     if result is None:
         raise ValueError("esta jornada ainda não tem resultado")
     return render(folder.name, result)

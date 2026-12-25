@@ -26,7 +26,7 @@ from pathlib import Path
 JOURNEY = "jornada"
 RESULT = "resultado"
 GUIDE = "guia"
-STAGES = ["Mochila", "Ritmo", "Caravana", "Império", "Otimizar", "Resultado"]
+STAGES = ["Mochila", "Ritmo", "Caravana", "Império", "Otimizar", "Armazéns", "Resultado"]
 # versions that saved the stage as a number had one more; it became a screen of its own
 OLD_STAGES = ["Mochila", "Ritmo", "Caravana", "Império", "Império", "Otimizar", "Resultado"]
 KEEP = 10

@@ -58,6 +58,7 @@ NUMBERS = {
     "tempo_alquimia": (0.1, 60, False),
 }
 MASTERY = (0, 5000, True)
+SLOTS = 176  # a warehouse stops at 192, and starts with 16 on most servers
 
 # what the calculations can't do without; the rest is optional
 REQUIRED = ["cp", "peso_total", "peso_usado"]
@@ -82,6 +83,7 @@ def empty() -> dict:
         "fama": 0,
         "passos_leves": 0,
         **{kind: {} for kind in lodging.KINDS},
+        "armazens": {},  # warehouse slots bought with pearls, by region key
         "vidas": {
             key: {"grau": None, "nivel": None, **({"maestria": None} if mastery else {})}
             for key, _, mastery in LIFE_SKILLS
@@ -161,6 +163,11 @@ def clean(data) -> dict:
             if n:
                 out[kind][str(key)] = n
                 left -= n
+    slots = data.get("armazens") if isinstance(data.get("armazens"), dict) else {}
+    for key in map(str, lodging.TOWNS):
+        n = take(f"armazens.{key}", lambda v=slots.get(key): _number(v, 0, SLOTS, True))
+        if n:
+            out["armazens"][key] = n
     skills = data.get("vidas") if isinstance(data.get("vidas"), dict) else {}
     for key, _, mastery in LIFE_SKILLS:
         given = skills.get(key) if isinstance(skills.get(key), dict) else {}
@@ -230,6 +237,12 @@ def missing(profile: dict) -> list[str]:
     return [k for k in REQUIRED if profile[k] is None] + skills
 
 
+def warehouse_towns() -> list[dict]:
+    from bdo_empire import warehouses
+
+    return warehouses.towns()
+
+
 def options() -> dict:
     """Everything the page needs to draw the form and preview the tax."""
     return {
@@ -244,5 +257,6 @@ def options() -> dict:
         },
         "obrigatorios": [*REQUIRED, *(f"vidas.{k}" for k in REQUIRED_SKILLS)],
         "alojamentos": lodging.options(),
+        "armazens": warehouse_towns(),
         "fada": {"niveis": FAIRY_LEVELS, "passo": FAIRY_STEP},
     }
