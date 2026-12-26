@@ -15,6 +15,7 @@ NPC prices are cached in the data folder (npc_prices.json).
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from typing import Any
 
 import bdo_empire.data_store as ds
@@ -46,6 +47,37 @@ def npc_prices(items: list[int]) -> dict[str, dict]:
     if missing:
         ds.write_json(NPC_FILE, json.dumps(cache))
     return {str(i): cache.get(str(i), {"npc": False, "price": None, "unknown": True}) for i in items}
+
+
+# who sells what a node could bring, as the player finds them in the game
+SELLERS = {
+    "Milano Belucci, em Calpheon": (7304, 7312, 7313, 7314, 7315, 7316, 7317),
+    "Brandio, em Calpheon": range(5407, 5415),
+    "Nieves, em Calpheon": range(5401, 5406),
+    "vendedor de mercadorias gerais, em Arehaza": (6656,),
+}
+
+
+@cache
+def sold() -> dict[int, float]:
+    """{item: price} of all that an NPC is known to sell, without asking any site."""
+    return {int(i): e["price"] or 0 for i, e in ds.codex("npc").items() if e["npc"]}
+
+
+def seller_of(item: int) -> str | None:
+    return next((who for who, items in SELLERS.items() if item in items), None)
+
+
+@cache
+def from_npc(item: int, kind: str = "") -> int | None:
+    """What to buy from an NPC for a recipe that asks this item: itself, or the cheapest that
+    the recipe takes in its place (paprika for any vegetable). None when no NPC helps."""
+    from bdo_empire import fences
+
+    if item in sold():
+        return item
+    same = [i for i in fences.group(item, kind)[0] if i in sold()]
+    return min(same, key=lambda i: (sold()[i], i), default=None)
 
 
 def build_shopping(
@@ -108,6 +140,7 @@ def build_shopping(
                 "qty": qty,
                 "covered": str(item) in shares,
                 "npc_price": npc,
+                "quem": seller_of(int(item)),
             }
         )
     nodes.sort(key=lambda n: (n["covered"], -n["qty"]))

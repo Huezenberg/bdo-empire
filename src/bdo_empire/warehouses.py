@@ -72,11 +72,21 @@ def _links() -> dict[int, set[int]]:
 
 @cache
 def receivers() -> dict[int, int]:
-    """{region key: node of the town} of the warehouses that workers of any town can use."""
+    """{region key: node of the town} of the warehouses that workers of any town can use.
+
+    Ancado is one of them only while an empire pays for its road (Empire.towns).
+    """
     places = _places()
     return {
-        places[t]["region_key"]: t for t in storage.TOWNS if places[t]["region_key"] in _houses()
+        places[t]["region_key"]: t
+        for t in (*storage.TOWNS, storage.ANCADO)
+        if places[t]["region_key"] in _houses()
     }
+
+
+@cache
+def ancado() -> int:
+    return _places()[storage.ANCADO]["region_key"]
 
 
 @cache
@@ -91,17 +101,19 @@ def town_name(region: int) -> str:
 def groups_of(item: int) -> tuple[str, ...]:
     found = [
         *(["oficina"] if item in WORKSHOP else []),
-        *(k for k in ("culinaria", "alquimia") if item in profession.uses(k)),
+        *(k for k in ("culinaria", "alquimia") if profession.belongs(k, item)),
     ]
     return tuple(found) or ("resto",)
 
 
-def towns() -> list[dict]:
-    """The warehouses, by territory, as the page draws them."""
+def towns(some=None) -> list[dict]:
+    """The warehouses, by territory, as the page draws them. Only `some`, when given."""
     from bdo_empire.guide_build import TERRITORY
 
     regions: dict[str, list[dict]] = {}
     for region, node in receivers().items():
+        if some is not None and region not in some:
+            continue
         place = TERRITORY.get(_places()[node].get("territory_key"), "")
         regions.setdefault(place, []).append({"id": str(region), "nome": town_name(region)})
     return [{"regiao": k, "cidades": v} for k, v in regions.items()]
@@ -220,6 +232,7 @@ class Empire:
             )
         self.nodes = {int(n) for n in wm.get("plannedNodes") or []}
         self.ancado = wm.get("activateAncado") is True
+        self.towns = [t for t in receivers() if self.ancado or t != ancado()]
 
     @staticmethod
     def saved_slots(result: dict) -> dict[int, int]:
@@ -230,8 +243,9 @@ class Empire:
         gone = set(nodes)
         return [w for w in self.workers if w["node"] not in gone]
 
-    def roads(self, workers: list[dict]) -> set[int]:
-        """The nodes to invest in for these workers. Ancado's own road stays with it."""
+    def roads(self, workers: list[dict], to: list[int] = ()) -> set[int]:
+        """The nodes to invest in for these workers. Ancado's own road stays while somebody
+        lives there or delivers there (`to`)."""
         cost = {k: v["need_exploration_point"] for k, v in _places().items()}
 
         def needed(some):
@@ -242,7 +256,7 @@ class Empire:
             return self.nodes
         used = needed(workers)
         inner = storage.ANCADO
-        if self.ancado and any(w["town"] == inner for w in workers):
+        if self.ancado and (any(w["town"] == inner for w in workers) or ancado() in to):
             used |= self.nodes - needed(self.workers)
         return used
 
@@ -256,8 +270,8 @@ def _cost(nodes) -> int:
 
 
 # ---------- where each worker delivers ----------
-def _wants(workers: list[dict], choice: dict) -> list[tuple[int, int | None]]:
-    """(turn, town or None for the cheapest) of each worker."""
+def _wants(workers: list[dict], choice: dict, towns: list[int]) -> list[tuple[int, int | None]]:
+    """(turn, town or None for the cheapest) of each worker. Only `towns` can be chosen."""
     order = {g: n for n, g in enumerate([*choice["ordem"], "resto"])}
 
     def of_item(item: str) -> tuple[int, str]:
@@ -275,7 +289,7 @@ def _wants(workers: list[dict], choice: dict) -> list[tuple[int, int | None]]:
         pinned = [i for i in items if i in choice["itens"]]
         turn, town = of_item((pinned or items)[0])
         out.append((turn, int(town) if town else None))
-    return out
+    return [(turn, town if town in towns else None) for turn, town in out]
 
 
 def _wanted_town(item: str, choice: dict) -> str:
@@ -331,7 +345,7 @@ def _takes(state: storage._Towns, town: int, items: frozenset[str], free_only: b
 def _deliver(empire: Empire, workers: list[dict], choice: dict, owned: dict, pearls: int) -> dict:
     """Where each worker delivers, with the slots to buy and the ones that did not fit."""
     taken = {int(k): n for k, n in choice["ocupados"].items()}
-    wants = _wants(workers, choice)
+    wants = _wants(workers, choice, empire.towns)
     owned = {int(k): n for k, n in owned.items()}
     bought: dict[int, int] = {}
     if pearls:
@@ -352,6 +366,7 @@ def _deliver(empire: Empire, workers: list[dict], choice: dict, owned: dict, pea
         )
         waiting.remove(n)
         spare = int(choice["reserva"]) if choice["reserva"] else None
+        spare = spare if spare in empire.towns else None
         for town in (wants[n][1], spare):
             if town and _takes(state, town, workers[n]["items"], choice["gratis"]):
                 to[n] = town
@@ -360,11 +375,14 @@ def _deliver(empire: Empire, workers: list[dict], choice: dict, owned: dict, pea
         else:
             left.append(n)
     chosen = {town for _, town in wants if town}
+    # Ancado is only for free while a worker lives there
+    lived = {w["home"] for w in workers} | {*to.values()}
+    near = [t for t in empire.towns if t != ancado() or t in lived]
     rest = [n for n, (_, town) in enumerate(wants) if town is None] + left
     storage.settle(
         state,
         {n: (workers[n]["home"], workers[n]["node"], workers[n]["items"]) for n in rest},
-        [*receivers()],
+        near,
         to,
         avoid=chosen,
     )
@@ -381,7 +399,6 @@ class Plan:
             gone = cut["fora"] if cut and cut["feito"] == empire.made else []
         self.gone = [w for w in empire.workers if w["node"] in set(gone)]
         self.workers = empire.without(gone)
-        self.nodes = empire.roads(self.workers)
         saved = empire.saved_slots(empire.result)
         organized = choice["modo"] in ("modelo", "manual")
         self.owned = {int(k): n for k, n in (owned or {}).items()} if organized else saved
@@ -398,6 +415,7 @@ class Plan:
             self.state = _state(empire, self.workers, self.owned, {})
             for w, town in zip(self.workers, self.to, strict=True):
                 self.state.put(town, w["items"])
+        self.nodes = empire.roads(self.workers, self.to)
         self.lodging_cp = sum(self.state.cost(t, 0) for t in _houses())
         used = [t for t, held in self.state.held.items() if held]
         self.used = sorted(used, key=lambda t: -len(self.state.held[t]))
@@ -572,7 +590,7 @@ def _pearls_needed(plan: Plan) -> dict | None:
 def _room(plan: Plan) -> list[dict]:
     """Towns that still keep new kinds of items without spending points."""
     state, rows = plan.state, []
-    for town in receivers():
+    for town in plan.empire.towns:
         kinds = len(state.held[town])
         room = state.free(town) - 1 - kinds
         if room > 0:
@@ -596,6 +614,7 @@ def _shelves(plan: Plan) -> list[dict]:
         items = []
         for item in held:
             wanted = _wanted_town(item, plan.choice) if organized else ""
+            wanted = wanted if wanted and int(wanted) in plan.empire.towns else ""
             items.append(
                 {
                     "item": int(item),
@@ -681,7 +700,7 @@ def view(folder: Path) -> dict:
     out = {
         "escolha": choice,
         "grupos": [{"id": k, "nome": v} for k, v in GROUPS.items()],
-        "cidades": towns(),
+        "cidades": towns(empire.towns),
         "modelos": templates(),
         "completos": (character.load() or character.empty())["armazens_max"],
         "sabe": empire.known,
@@ -820,6 +839,10 @@ def final(folder: Path) -> dict | None:
     wm["userWorkers"] = kept
     if wm.get("plannedNodes"):
         wm["plannedNodes"] = sorted(plan.nodes)
+    here = {ancado(), storage.ANCADO}
+    wm["activateAncado"] = empire.ancado and any(
+        here & {w["home"], w["town"], to} for w, to in zip(plan.workers, plan.to, strict=True)
+    )
     slots = {t: plan.owned.get(t, 0) + plan.bought.get(t, 0) for t in {*plan.owned, *plan.bought}}
     wm["storageP2W"] = _filled(slots)
     wm["storagePersonal"] = _filled(plan.taken)

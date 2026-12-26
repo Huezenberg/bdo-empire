@@ -147,7 +147,7 @@ class PlanTest(unittest.TestCase):
     def test_a_focus_favours_the_whole_profession(self):
         for focus in ("culinaria", "alquimia"):
             weight = profession.weights(focus)
-            self.assertGreater(len(weight), 25)
+            self.assertGreater(len(weight), 20)
             self.assertEqual(max(weight.values()), 1.0)
         mixed = profession.weights("misto")
         self.assertEqual(set(mixed), set(profession.weights("culinaria")) | set(profession.weights("alquimia")))
@@ -156,6 +156,35 @@ class PlanTest(unittest.TestCase):
         # a focus asks for no item: only the backpack does
         plan = journey_plan.clean({"foco": "alquimia"})
         self.assertEqual((plan["foco"], journey_plan.goal_shares(plan)), ("alquimia", {}))
+
+    def test_what_an_npc_sells_needs_no_node(self):
+        strawberry, paprika, pumpkin, mushroom, herb = 7304, 7312, 7306, 5407, 5401
+        self.assertTrue(all(shopping.seller_of(i) and i in shopping.sold() for _, some in shopping.SELLERS.items() for i in some))
+        # any vegetable does for a dish that asks for pumpkin, but not for a crate of it
+        self.assertEqual(shopping.from_npc(pumpkin, "Cooking"), paprika)
+        self.assertIsNone(shopping.from_npc(pumpkin, "Grinding"))
+        for focus in ("culinaria", "alquimia"):
+            for item in (strawberry, paprika, pumpkin, mushroom, herb):
+                self.assertNotIn(item, profession.weights(focus))
+        self.assertIn(strawberry, profession.bought("culinaria"))
+        # warehouses still know that strawberries are for cooking
+        self.assertTrue(profession.belongs("culinaria", strawberry))
+        mats, npc = journey_plan.needs_of(9601)
+        self.assertNotIn(paprika, mats)
+        self.assertIn(paprika, npc)
+        self.assertEqual(journey_plan.needs_of(strawberry), ([strawberry], []))  # asked by name
+
+    def test_a_crate_takes_only_its_own_materials(self):
+        names = journey_plan._workerman()["loc"]["en"]["recipe"]
+        key = next(k for k, v in names.items() if v == "Balenos Timber Crate")
+        parts = journey_plan.crate_parts(key)
+        self.assertEqual({m["item"]: m["quantos"] for m in parts["nodes"]}, {4601: 40.0, 4602: 40.0})
+        self.assertEqual([m["item"] for m in parts["comprar"]], [journey_plan.BLACK_STONE_POWDER])
+        self.assertEqual([p["como"] for p in parts["passos"]], ["Corte"] * 4)
+        self.assertEqual(parts["oficina"], "Oficina de Madeira")
+        # a journey saved with the materials of a Black Stone gets the right ones
+        plan = journey_plan.clean({"crates": {key: 0.5}, "crate_materials": {key: [4601, 5401, 5960]}})
+        self.assertEqual(set(journey_plan.goal_shares(plan)), {"4601", "4602"})
 
     def test_favoured_nodes_get_their_silver_back(self):
         values = {105: {5: {"value": 100.0, "yields": {"7": 10.0, "8": 1.0}}}}

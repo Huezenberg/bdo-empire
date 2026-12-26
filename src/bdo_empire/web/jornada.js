@@ -170,6 +170,9 @@ function alternar(c) {
   desenharMochila();
   mudou();
 }
+/** "Morango e Pimentão (Milano Belucci, em Calpheon); ..." */
+const vendedores = lista => lista.map(v => `${juntar(v.itens)}${v.quem ? ` (${v.quem})` : ''}`).join('; ');
+const juntar = nomes => nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : nomes[0] || '';
 const nomeDe = i => J.cartoes.get(Number(i))?.nome || `Item ${i}`;
 function marcarFoco() {
   for (const b of document.querySelectorAll('#etapa .foco')) b.setAttribute('aria-pressed', String(b.dataset.foco === J.plano.foco));
@@ -183,7 +186,9 @@ function desenharMochila() {
   $('#resumo-mochila').textContent = p.foco === 'prata' ? 'Todo o CP vai para os nodes que mais rendem prata. Somar um item desliga este foco.'
     : ids.length ? `${ids.length > 1 ? `Os ${ids.length} itens juntos, não um ou outro. ` : ''}${resto}` : resto.replace('O CP que sobrar', 'Todo o CP');
   const favorece = { culinaria: ['culinaria'], alquimia: ['alquimia'], misto: ['culinaria', 'alquimia'] }[p.foco] || [];
-  $('#favorece').replaceChildren(...favorece.map(k => el('p', { class: 'dica' }, `Os mais usados em ${NOME_FOCO[k]}: ${J.favorece[k].join(', ')}.`)));
+  $('#favorece').replaceChildren(...favorece.flatMap(k => [
+    el('p', { class: 'dica' }, `De node, os mais usados em ${NOME_FOCO[k]}: ${J.favorece[k].join(', ')}.`),
+    el('p', { class: 'dica' }, `Compre no NPC, sem gastar CP: ${vendedores(J.npc[k])}.`)]));
   for (const b of document.querySelectorAll('#etapa .item')) b.setAttribute('aria-pressed', String(b.dataset.item in p.backpack));
 }
 function mochila() {
@@ -258,11 +263,12 @@ async function verMateriais() {
   try {
     const todos = await api('materiais', { itens: Object.keys(J.plano.backpack), comprar: [] });
     for (const m of alvo) {
-      const mats = todos[m.dataset.mats] || [];
+      const { nodes: mats = [], npc = [] } = todos[m.dataset.mats] || {};
+      const compra = npc.length ? ` Compre no NPC: ${vendedores(npc)}.` : '';
       const nomes = mats.slice(0, 4).map(x => `${x.nome} (${x.nodes})`).join(', ');
       m.textContent = J.plano.buy.includes(Number(m.dataset.mats)) ? 'Comprado pronto, não ocupa nodes.'
-        : mats.length ? `${mats.length === 1 ? 'Material' : `${mats.length} materiais`} de node: ${nomes}${mats.length > 4 ? ` e mais ${mats.length - 4}` : ''}`
-        : 'Nenhum node dá esse item nem os materiais dele.';
+        : mats.length ? `${mats.length === 1 ? 'Material' : `${mats.length} materiais`} de node: ${nomes}${mats.length > 4 ? ` e mais ${mats.length - 4}` : ''}.${compra}`
+        : compra ? `Não precisa de node.${compra}` : 'Nenhum node dá esse item nem os materiais dele.';
     }
   } catch (e) { for (const m of alvo) m.textContent = frase(e); }
 }
@@ -310,6 +316,13 @@ function caravana() {
   if (J.caixas) desenhar();
   return [
     el('p', {}, 'Se quiser também fazer caixas de comércio, escolha aqui. Esta etapa é opcional.'),
+    el('details', { class: 'placa' }, el('summary', {}, 'Como funciona uma caixa de comércio?'),
+      el('ol', {},
+        el('li', {}, 'Junte os materiais brutos: os de node chegam pelos trabalhadores, e o resto você compra.'),
+        el('li', {}, 'Processe na tela de Processamento. Madeira bruta, por exemplo, passa pelo Corte até virar compensado.'),
+        el('li', {}, 'Alugue com CP uma oficina na cidade indicada e deixe os materiais prontos e o Pó de Pedra Negra no armazém dela. Um trabalhador da cidade monta as caixas.'),
+        el('li', {}, 'Leve as caixas até o comerciante da cidade de entrega. Quanto mais longe, maior o bônus, desde que as duas cidades estejam ligadas pelos seus nodes.')),
+      el('p', { class: 'dica' }, 'O CP da oficina, a cama do trabalhador e o caminho até a cidade de entrega não entram na conta do lucro nem no cálculo do império.')),
     el('p', { class: 'dica' }, nivel ? `Usando o seu Comércio: ${nivel}. ` : 'Você não informou o nível de Comércio, então a conta usa Guru 1. ', el('a', { href: '#personagem' }, 'Mudar em Meu personagem')),
     calcular, andamento, aviso, campoBusca, lista,
   ];
@@ -320,7 +333,8 @@ function linhaCaixa(c) {
   return el('li', {}, icone(c.item),
     el('div', {}, el('strong', {}, `${c.lugar}. ${c.nome}`),
       el('p', { class: 'dica' }, `Fazer em ${c.fazer} e entregar em ${c.entregar}, +${nf(c.bonus * 100)}% pela distância.`),
-      el('p', { class: 'dica' }, el('span', { class: classe }, texto), `: ${c.materiais} materiais de node, ${c.etapas} etapas de processamento e ${c.comprar} itens comprados.`)),
+      el('p', { class: 'dica' }, el('span', { class: classe }, texto), `: ${plural(c.materiais, 'material de node', 'materiais de node')}, ${plural(c.etapas, 'etapa', 'etapas')} de processamento e ${plural(c.comprar, 'item comprado', 'itens comprados')}.`),
+      comoFazer(c)),
     el('div', { class: 'lucro-caixa' }, el('strong', { class: c.lucro > 0 ? 'ganho' : 'perda' }, nf(c.lucro)), el('span', {}, 'prata por caixa')),
     caixa('caixa', 'Nas metas', c.receita in J.plano.crates, sim => {
       const p = J.plano;
@@ -330,6 +344,33 @@ function linhaCaixa(c) {
       } else { delete p.crates[c.receita]; delete p.crate_materials[c.receita]; falar('remove', 'judge'); }
       mudou();
     }));
+}
+
+const plural = (n, um, varios) => `${n || 'nenhum'} ${n === 1 || !n ? um : varios}`.replace('nenhum etapa', 'nenhuma etapa');
+/** Every step of a crate, with the amounts for as many crates as the player wants. */
+function comoFazer(c) {
+  const r = c.receitas, d = el('details', { class: 'como-fazer' }, el('summary', {}, 'Ver como fazer'));
+  d.addEventListener('toggle', () => {
+    if (!d.open || d.children.length > 1) return;
+    const quantas = el('input', { type: 'number', min: '1', max: '100000', value: '100', id: 'quantas-' + c.receita }), passos = el('ol');
+    const contar = () => {
+      const n = Math.min(Math.max(Math.round(Number(quantas.value)) || 1, 1), 100000);
+      const q = m => `${nf(Math.ceil(m.quantos * n - 1e-6))} ${m.nome}`, todos = lista => juntar(lista.map(q));
+      passos.replaceChildren(...[
+        r.nodes.length ? ['Pegar nos nodes', todos(r.nodes)] : null,
+        r.npc.length ? ['Comprar no NPC', juntar(r.npc.map(m => `${q(m)}${m.quem ? ` (${m.quem})` : ''}`))] : null,
+        r.comprar.length ? ['Comprar no mercado ou produzir', todos(r.comprar)] : null,
+        ...r.passos.map(p => [p.como, `${todos(p.usa)} viram ${q(p.faz)}`]),
+        ['Montar na oficina', `Em ${c.fazer}${c.oficina ? `, numa ${c.oficina}` : ''}, o trabalhador usa ${todos(r.direto)} para fazer ${n === 1 ? '1 caixa' : `${nf(n)} caixas`}`],
+        ['Entregar', `Leve ao comerciante de ${c.entregar} e receba +${nf(c.bonus * 100)}% pela distância`],
+      ].filter(Boolean).map(([titulo, texto]) => el('li', {}, el('strong', {}, titulo + ': '), texto + '.')));
+    };
+    quantas.addEventListener('input', contar);
+    contar();
+    d.append(el('div', { class: 'campo' }, el('label', { for: quantas.id }, 'Quantas caixas'), quantas), passos,
+      el('p', { class: 'dica' }, 'As quantidades do processamento são médias. O Pó de Pedra Negra também sai da Moagem de Pedra Negra.'));
+  });
+  return d;
 }
 
 /* ---------- IV Império ---------- */

@@ -27,6 +27,7 @@ import json
 import re
 import sys
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -181,16 +182,26 @@ def expand_targets(
     buy: set[int] | None = None,
     recipe_choice: dict | None = None,
     max_depth: int = 12,
+    seller: Callable[[int, str], int | None] | None = None,
 ) -> dict[str, Any]:
-    """Expand crafted targets into node item goals, a shopping list and the crafting steps."""
+    """Expand crafted targets into node item goals, a shopping list and the crafting steps.
+
+    `seller(item, kind of recipe)` is what an NPC sells that does for the item, or None. Those
+    go in "npc" and not in the goals: they need no node.
+    """
     buy = buy or set()
     recipe_choice = recipe_choice or {}
     goals: dict[int, float] = defaultdict(float)
     shopping: dict[int, float] = defaultdict(float)
+    from_npc: dict[int, float] = defaultdict(float)
     crafts: dict[str, dict] = {}
     groups: set[int] = set()
 
-    def walk(item: int, qty: float, path: tuple[int, ...]):
+    def walk(item: int, qty: float, path: tuple[int, ...], kind: str = ""):
+        sold = seller(item, kind) if seller else None
+        if sold is not None:
+            from_npc[sold] += qty
+            return
         if item in drop_items and path:
             goals[item] += qty
             return
@@ -209,7 +220,7 @@ def expand_targets(
         for ingredient, per_run, is_group in recipe["in"]:
             if is_group:
                 groups.add(ingredient)
-            walk(int(ingredient), per_run * runs, path + (item,))
+            walk(int(ingredient), per_run * runs, path + (item,), recipe["kind"])
 
     for item, qty in targets.items():
         walk(int(item), float(qty), ())
@@ -217,6 +228,7 @@ def expand_targets(
     return {
         "items": {str(k): round(v, 2) for k, v in sorted(goals.items(), key=lambda x: -x[1])},
         "buy": {str(k): round(v, 2) for k, v in sorted(shopping.items(), key=lambda x: -x[1])},
+        "npc": {str(k): round(v, 2) for k, v in sorted(from_npc.items(), key=lambda x: -x[1])},
         "crafts": crafts,
         "substitutable": sorted(groups),
     }

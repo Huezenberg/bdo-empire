@@ -144,7 +144,7 @@ function alojamentos() {
 /** Warehouse slots bought with pearls. They cost no CP either. */
 function espacos() {
   const g = grupo('Espaços de armazém comprados',
-    el('p', { class: 'dica' }, 'Se o armazém já está no máximo, marque “Já tem os 192 espaços” e não precisa contar nada. Nos outros, digite só os espaços comprados com pérolas, sem os iniciais, os das casas nem os do Pacote Econômico.'),
+    el('p', { class: 'dica' }, 'Se o armazém já está no máximo, marque “Já tem os 192 espaços” e não precisa contar nada. Nos outros, digite só os espaços comprados com pérolas, sem os iniciais, os das casas nem os do Pacote Econômico. O Porto Interior de Ancado só recebe itens quando o império tem trabalhadores lá.'),
     el('div', { class: 'acoes folga' }, completar('Todos já têm 192', true), completar('Desmarcar todos', false)),
     el('div', { class: 'regioes' }, ...OP.armazens.map(r => el('table', { class: 'vagas espacos' },
       el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, r.regiao), el('th', { scope: 'col' }, 'Já tem os 192'), el('th', { scope: 'col' }, 'Comprados'))),

@@ -17,6 +17,7 @@ import json
 import threading
 import time
 import unicodedata
+from functools import cache
 from pathlib import Path
 
 from bdo_empire import (
@@ -90,25 +91,43 @@ def search(text: str, category: str = "") -> list[dict]:
     return [card(i) for i in found[:MAX_RESULTS]]
 
 
-def materials_of(item: int, buy: set[int] = frozenset()) -> list[int]:
-    """Node materials needed to make one `item` (itself when a node drops it)."""
+def needs_of(item: int, buy: set[int] = frozenset()) -> tuple[list[int], list[int]]:
+    """To make one `item`: its node materials (itself when a node drops it), and what an NPC sells."""
     from bdo_empire.craft_goals import expand_targets
+    from bdo_empire.shopping import from_npc
 
     drops = set(game()["node_counts"])
     if item in drops:
-        return [item]
-    found = expand_targets({item: 1}, game()["recipes"]["recipes"], drops, buy=set(buy))
-    return [int(i) for i in found["items"]]
+        return [item], []
+    recipes = game()["recipes"]["recipes"]
+    found = expand_targets({item: 1}, recipes, drops, buy=set(buy), seller=from_npc)
+    return [int(i) for i in found["items"]], [int(i) for i in found["npc"] if int(i) in drops]
+
+
+def materials_of(item: int, buy: set[int] = frozenset()) -> list[int]:
+    return needs_of(item, buy)[0]
 
 
 def materials(items: list, buy: list) -> dict:
     counts = game()["node_counts"]
-    return {
-        str(i): [
-            {"nome": name(m), "nodes": counts.get(m, 0)} for m in materials_of(int(i), set(buy))
-        ]
-        for i in items
-    }
+    out = {}
+    for i in items:
+        mats, npc = needs_of(int(i), set(buy))
+        out[str(i)] = {
+            "nodes": [{"nome": name(m), "nodes": counts.get(m, 0)} for m in mats],
+            "npc": sellers(npc),
+        }
+    return out
+
+
+def sellers(items: list[int]) -> list[dict]:
+    """What NPCs sell, by who sells it."""
+    from bdo_empire.shopping import seller_of
+
+    found: dict[str, list[str]] = {}
+    for i in items:
+        found.setdefault(seller_of(i) or "", []).append(name(i))
+    return [{"quem": who, "itens": names} for who, names in found.items()]
 
 
 # ---------- load and save ----------
@@ -191,6 +210,7 @@ def opened(folder: Path) -> dict:
         "itens": [card(i) for i in items],
         "sugestoes": [card(i, hint) for i, hint in SUGGESTIONS.items()],
         "favorece": {k: [name(i) for i in profession.most_used(k)] for k in profession.KINDS},
+        "npc": {k: sellers(profession.bought(k)) for k in profession.KINDS},
         "tempos": [{"nome": n, "segundos": s} for n, s in empire_run.TIME_OPTIONS],
         "fatores": viability.FACTORS,
         "personagem": {
@@ -240,20 +260,95 @@ def _ease(rows: list[dict]) -> None:
 crates_progress: dict = {}
 
 
+# the powder is bought, or ground from a Black Stone. Following the alchemy of a Black Stone
+# filled every crate with eight materials that nobody uses for crates
+BLACK_STONE_POWDER = 4901
+PROCESSING = {
+    "Shaking": "Agitação",
+    "Grinding": "Moagem",
+    "Chopping": "Corte",
+    "Drying": "Secagem",
+    "Filtering": "Filtragem",
+    "Heating": "Aquecimento",
+    "Simple Alchemy": "Alquimia Simples",
+    "Simple Cooking": "Culinária Simples",
+    "Alchemy": "Alquimia",
+    "Cooking": "Culinária",
+    "Manufacture": "Fabricação",
+}
+WORKSHOPS = {
+    "Wood Workshop": "Oficina de Madeira",
+    "Mineral Workshop": "Oficina de Minérios",
+    "Mushroom Workshop": "Oficina de Cogumelos",
+    "Crop Workshop": "Oficina de Produtos Agrícolas",
+}
+
+
+@cache
+def crate_parts(recipe: str) -> dict:
+    """What one crate takes: node materials, what is bought, and each step in the order to do it."""
+    from bdo_empire import trade_crates as tc
+    from bdo_empire.craft_goals import expand_targets
+    from bdo_empire.shopping import from_npc, seller_of
+
+    wm = _workerman()
+    recipes, drops = game()["recipes"]["recipes"], set(game()["node_counts"])
+    direct = tc.crate_material_targets(wm, {recipe: 1})
+    parts = expand_targets(direct, recipes, drops, buy={BLACK_STONE_POWDER}, seller=from_npc)
+
+    def listed(items):
+        return [{"item": int(i), "nome": name(i), "quantos": q} for i, q in items.items()]
+
+    by_id = {r["id"]: r for options in recipes.values() for r in options}
+    steps = []
+    for key, step in reversed(parts["crafts"].items()):  # what goes into another comes first
+        made, runs = by_id[key], step["runs"]
+        steps.append(
+            {
+                "como": PROCESSING.get(step["kind"], step["kind"]),
+                "usa": listed({i: q * runs for i, q, _ in made["in"]}),
+                "faz": {"nome": name(step["item"]), "quantos": made["out"] * runs},
+            }
+        )
+    kinds = wm["loc"]["en"]["housetype"]
+    house = next(
+        (
+            WORKSHOPS[kinds[kind]]
+            for kind, craft in wm["houseinforeceipe"].items()
+            if kinds.get(kind) in WORKSHOPS and any(recipe in map(str, g) for g in craft["groups"])
+        ),
+        None,
+    )
+    return {
+        "mats": [int(i) for i in parts["items"]],
+        "nodes": listed(parts["items"]),
+        "npc": [{**m, "quem": seller_of(m["item"])} for m in listed(parts["npc"])],
+        "comprar": listed(parts["buy"]),
+        "passos": steps,
+        "direto": listed(direct),
+        "oficina": house,
+    }
+
+
+@cache
+def _workerman() -> dict:
+    from bdo_empire import trade_crates as tc
+
+    return tc.load_workerman()
+
+
 def crates(level: int, region: str) -> list[dict]:
     """Every trade crate by profit, with the node materials that each one brings."""
     kept = _crates.get((region, level))
     if kept and time.time() - kept[0] < 3600:
         return kept[1]
     from bdo_empire import trade_crates as tc
-    from bdo_empire.craft_goals import expand_targets
 
     def tell(text, done=0, total=0):
         crates_progress.update(texto=text, feito=done, total=total)
 
     tell("Lendo os dados do jogo")
-    recipes, drops = game()["recipes"]["recipes"], set(game()["node_counts"])
-    wm = tc.load_workerman()
+    wm = _workerman()
     needed = sorted({i for r in tc.crate_recipes(wm) for i in wm["house_craft_inputs"][r]})
     towns = tc.names_pt()
     rows = []
@@ -265,7 +360,7 @@ def crates(level: int, region: str) -> list[dict]:
     ranked = tc.rank_crates(wm, prices, level)
     for n, r in enumerate(ranked, 1):
         tell("Somando os materiais de cada caixa", n, len(ranked))
-        parts = expand_targets(tc.crate_material_targets(wm, {r["recipe"]: 1}), recipes, drops)
+        parts = crate_parts(r["recipe"])
         rows.append(
             {
                 "receita": r["recipe"],
@@ -276,10 +371,12 @@ def crates(level: int, region: str) -> list[dict]:
                 "entregar": towns.get(r["deliver_to"], r["deliver_to"]),
                 "bonus": r["distance_bonus"],
                 "lucro": r["profit"],
-                "mats": [int(i) for i in parts["items"]],
-                "materiais": len(parts["items"]),
-                "etapas": len(parts["crafts"]),
-                "comprar": len(parts["buy"]),
+                "mats": parts["mats"],
+                "materiais": len(parts["mats"]),
+                "etapas": len(parts["passos"]),
+                "comprar": len(parts["comprar"]) + len(parts["npc"]),
+                "receitas": {k: parts[k] for k in ("nodes", "npc", "comprar", "passos", "direto")},
+                "oficina": parts["oficina"],
             }
         )
     if rows:
@@ -303,7 +400,11 @@ def goal_shares(plan: dict) -> dict[str, float]:
         if int(item) not in buy:
             put(materials_of(int(item), buy), share)
     for recipe, share in plan["crates"].items():
-        put(plan["crate_materials"].get(recipe, []), share)
+        try:  # what older versions saved had the materials of a Black Stone too
+            mats = crate_parts(recipe)["mats"]
+        except KeyError:
+            mats = plan["crate_materials"].get(recipe, [])
+        put(mats, share)
     for item, share in plan["extra"].items():
         put([int(item)], share)
     return {str(k): v for k, v in sorted(shares.items(), key=lambda x: -x[1])}

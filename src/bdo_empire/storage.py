@@ -11,7 +11,7 @@ import heapq
 from collections import Counter
 
 # towns whose warehouse can receive items from workers of other towns, as in Workerman.
-# Ancado Inner Harbor (1343) is left out: it only works while its own road is paid
+# Ancado Inner Harbor (ANCADO) joins them only in an empire that pays for its road
 TOWNS = (
     1, 61, 301, 302, 601, 602, 604, 608, 1002, 1101, 1141, 1301, 1314, 1319, 1380, 1604, 1623,
     1649, 1691, 1727, 1750, 1781, 1785, 1795, 1834, 1843, 1850, 1853, 1857, 1858, 2001, 2057,
@@ -242,7 +242,8 @@ class Plan:
         self.owned = {int(k): n for k, n in (owned or {}).items()}
         beds = {t: lodging.get(names.get(t), {}).get("bonus", 0) for t in houses}
         workers = [(region_of[r], t, items_of(drops[t])) for t, r in pairs]
-        receive = {region_of[t]: t for t in TOWNS if region_of[t] in houses}
+        open_ = (*TOWNS, ANCADO) if self.ancado else TOWNS
+        receive = {region_of[t]: t for t in open_ if region_of[t] in houses}
         self.lodging_cp = spread([(h, t, frozenset()) for h, t, _ in workers], houses, beds, 1, [*receive])[1]
         # the pack may run out, so its slots are only used when the others aren't enough
         for pack in (False, True) if value_pack else (False,):
