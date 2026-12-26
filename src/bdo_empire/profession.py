@@ -3,7 +3,7 @@
 
 A focus is broad: it favours the node materials that most recipes of the profession need,
 whatever the player ends up making. Asking for one item in particular is the backpack's job.
-So a focus sets no goals. It only makes those materials count for more than their silver when
+What an NPC sells is left out, because it is never short. So a focus sets no goals. It only makes those materials count for more than their silver when
 the optimizer compares nodes, the more recipes use them the more they count.
 """
 
@@ -21,29 +21,58 @@ OF_FOCUS = {
 EXTRA = 3.0  # how much more than its silver the most used material counts
 
 
-@cache
 def uses(profession: str) -> dict[int, int]:
-    """{node material: how many products of the profession need it}, substitutes included."""
+    """{node material: how many products of the profession need it}, substitutes included,
+    without what an NPC sells."""
+    return _uses(profession)[0]
+
+
+def belongs(profession: str, item: int) -> bool:
+    """Whether the profession uses it at all, sold by an NPC or not."""
+    return item in _uses(profession, everything=True)[0]
+
+
+def bought(profession: str) -> list[int]:
+    """What an NPC sells for the profession, the ones that most products need first."""
+    count = _uses(profession)[1]
+    return sorted(count, key=lambda i: (-count[i], i))
+
+
+@cache
+def _uses(profession: str, everything: bool = False) -> tuple[dict[int, int], dict[int, int]]:
     from bdo_empire.craft_goals import expand_targets
     from bdo_empire.journey_plan import game
+    from bdo_empire.shopping import from_npc
 
     data = game()
     recipes, drops = data["recipes"]["recipes"], set(data["node_counts"])
     kinds = KINDS[profession]
     found: Counter[int] = Counter()
+    npc: Counter[int] = Counter()
+    seller = None if everything else from_npc
     for product, options in recipes.items():
         recipe = next((r for kind in kinds for r in options if r["kind"] == kind), None)
         if recipe is None or str(product) not in data["catalog"]:
             continue
         needs: set[int] = set()
+        buys: set[int] = set()
         for item, _, _ in recipe["in"]:
+            sold = seller(int(item), recipe["kind"]) if seller else None
+            if sold is not None:
+                if sold in drops:
+                    buys.add(sold)
+                continue
             # a recipe that takes wheat takes any grain
             same = {i for i in fences.group(int(item), recipe["kind"])[0] if i in drops}
-            needs |= same or {
-                int(i) for i in expand_targets({int(item): 1}, recipes, drops)["items"]
-            }
+            if same:
+                needs |= same
+                continue
+            parts = expand_targets({int(item): 1}, recipes, drops, seller=seller)
+            needs |= {int(i) for i in parts["items"]}
+            buys |= {int(i) for i in parts["npc"] if int(i) in drops}
         found.update(needs)
-    return dict(found)
+        npc.update(buys)
+    return dict(found), dict(npc)
 
 
 def weights(focus: str | None) -> dict[int, float]:

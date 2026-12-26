@@ -110,6 +110,19 @@ class WarehousesTest(unittest.TestCase):
         )
         self.assertEqual(own.to[0], YUKJO)
 
+    def test_ancado_only_while_its_road_is_paid(self):
+        ancado = warehouses.ancado()
+        listed = {c["id"] for r in warehouses.towns() for c in r["cidades"]}
+        self.assertIn(str(ancado), listed)  # Meu personagem always asks about it
+        self.assertNotIn(ancado, self.plan(grupos=all_in(ancado), perolas=100).to)
+        road = {**self.result, "workerman": {**self.result["workerman"], "activateAncado": True}}
+        empire = warehouses.Empire(road)
+        plan = warehouses.Plan(empire, choice(grupos=all_in(ancado)), {str(ancado): 192})
+        self.assertIn(ancado, plan.to)
+        self.assertEqual(plan.slot_cp[ancado], 0)
+        # nobody lives there, so nothing goes there on its own
+        self.assertNotIn(ancado, warehouses.Plan(empire, choice(grupos=all_in(""))).to)
+
     def test_group_order(self):
         both = next(i for i in warehouses.WORKSHOP if len(warehouses.groups_of(i)) > 1)
         first, second = warehouses.groups_of(both)[:2]

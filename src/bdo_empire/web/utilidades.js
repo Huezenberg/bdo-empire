@@ -292,7 +292,7 @@ function mostrarCompras() {
     el('section', {}, el('div', { class: 'com-acoes' }, el('h2', {}, 'Comprar'), el('div', { class: 'acoes' }, el('strong', { class: 'total-compras' }, `${nf(total)} de prata`), acao('Salvar em planilha', salvarPlanilha))),
       tabela(['Item', 'Quantidade', 'Onde', 'Preço de cada', 'Total'], buy.map(l => [l.nome, { n: nf(l.qty) }, pouco(l) ? el('span', { class: 'perda' }, l.stock ? `Mercado, só ${nf(l.stock)} à venda` : 'Mercado, em falta') : ONDE[l.source], { n: l.unit ? nf(l.unit) : '–' }, { n: l.unit ? nf(l.cost) : '–' }]))),
     ...(nodes.length ? [el('section', {}, el('h2', {}, 'Materiais que os nodes dão'),
-      tabela(['Material', 'Quantidade', 'NPC vende', ...(L.jornada ? [`Em ${L.jornada}`] : [])], nodes.map(n => [n.nome, { n: nf(n.qty) }, n.npc_price ? `Sim, por ${nf(n.npc_price)}` : 'Não',
+      tabela(['Material', 'Quantidade', 'NPC vende', ...(L.jornada ? [`Em ${L.jornada}`] : [])], nodes.map(n => [n.nome, { n: nf(n.qty) }, n.npc_price ? `Sim, por ${nf(n.npc_price)}${n.quem ? ` (${n.quem})` : ''}` : 'Não',
         ...(L.jornada ? [el('span', { class: n.covered ? 'ganho' : 'perda' }, n.covered ? 'Nas metas' : 'Fora das metas')] : [])])),
       L.jornada && faltam.length ? porNasMetas : null)] : []));
 }

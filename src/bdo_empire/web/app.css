@@ -254,6 +254,7 @@ h3 { margin: 0 0 10px; font: 17px var(--display); color: var(--ivory); }
 .barra-ritmo input[type=range] { height: 24px; padding: 0; border: 0; background: none; accent-color: var(--gold); }
 .comprado .barra-ritmo { opacity: .4; }
 .caixas li:not(.vazio) { display: grid; grid-template-columns: 40px minmax(0, 1fr) 140px 120px; gap: 18px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.como-fazer { margin-top: 6px; } .como-fazer summary { cursor: pointer; color: var(--gold-hi); font-size: 15px; } .como-fazer ol { margin: 8px 0; padding-left: 22px; } .como-fazer li:not(.vazio) { display: list-item; padding: 3px 0; border: 0; } .como-fazer .campo { max-width: 160px; margin-top: 10px; }
 .caixas strong { font-weight: 400; } .medio { color: var(--gold-hi); }
 .lucro-caixa { text-align: right; font-variant-numeric: tabular-nums; } .lucro-caixa strong { display: block; font-size: 18px; } .lucro-caixa span { font-size: 14px; color: var(--taupe); }
 #etapa > .botao { justify-self: start; } #etapa > .campo { max-width: 420px; }
