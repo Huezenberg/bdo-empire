@@ -8,8 +8,10 @@ same ones.
 """
 
 LIMIT = 20  # most beds a town takes here, as in Workerman
-# profile fields: pearls, this season's mileage shop, and mileage from the seasons already closed
-KINDS = ("alojamentos", "alojamentos_milhagem", "alojamentos_legacy")
+# profile fields: pearls and mileage. The mileage goes back to zero every year, but what it bought
+# stays and can't be bought again, so there is one count for all the years
+KINDS = ("alojamentos", "alojamentos_milhagem")
+LEGACY = "alojamentos_legacy"  # up to 2.0.63, the mileage beds of the years already closed
 PEARLS = 5  # the pearl shop sells this many for a town, once per family
 # region key: (name in Regioninfo.csv, most beds known to be sold there). Not confirmed in the
 # game, nor if it counts the ones from mileage, so a player may type more, up to LIMIT
@@ -62,6 +64,16 @@ def total(profile: dict) -> dict[str, int]:
     """The beds of each town, however they were bought."""
     kinds = [profile.get(kind) or {} for kind in KINDS]
     return clean({k: sum(beds.get(k, 0) for beds in kinds) for k in {k for b in kinds for k in b}})
+
+
+def merge_legacy(profile: dict) -> dict:
+    """An older profile with its "Legacy" beds counted as mileage: the player still has them."""
+    profile = dict(profile)
+    old, now = clean(profile.pop(LEGACY, None)), profile.get("alojamentos_milhagem")
+    if old:
+        now = clean(now)
+        profile["alojamentos_milhagem"] = {k: now.get(k, 0) + old.get(k, 0) for k in {**now, **old}}
+    return profile
 
 
 def clean(owned) -> dict[str, int]:

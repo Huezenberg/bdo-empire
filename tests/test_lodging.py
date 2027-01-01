@@ -8,7 +8,7 @@ from unittest import mock
 
 from loguru import logger
 
-from bdo_empire import character, journey_plan, journeys, lodging
+from bdo_empire import character, journey_plan, journeys, lodging, progress
 from bdo_empire.generate_graph_data import setup_roots
 from bdo_empire.generate_reference_data import (
     get_region_lodging_bounds_costs,
@@ -45,18 +45,36 @@ class LodgingTest(unittest.TestCase):
         self.assertEqual(set(e.exception.errors), {"alojamentos.5", "alojamentos.32"})
 
     def test_pearls_and_mileage_add_up(self):
-        saved = character.save(
-            {
-                "alojamentos": {"5": 3},
-                "alojamentos_milhagem": {"5": 1, "32": 1},
-                "alojamentos_legacy": {"5": 1},
-            }
-        )
-        self.assertEqual(saved["alojamentos_legacy"], {"5": 1})
-        self.assertEqual(lodging.total(character.load()), {"5": 5, "32": 1})
+        character.save({"alojamentos": {"5": 3}, "alojamentos_milhagem": {"5": 1, "32": 1}})
+        self.assertEqual(lodging.total(character.load()), {"5": 4, "32": 1})
         with self.assertRaises(character.Invalid) as e:
             character.save({"alojamentos": {"5": 15}, "alojamentos_milhagem": {"5": 6}})
         self.assertEqual(set(e.exception.errors), {"alojamentos_milhagem.5"})
+
+    def test_legacy_beds_of_an_older_profile_become_mileage(self):
+        old = {
+            "cp": 300,
+            "alojamentos": {"5": 3},
+            "alojamentos_milhagem": {"5": 1, "32": 1},
+            "alojamentos_legacy": {"5": 2, "77": 1},
+        }
+        progress.save(character.PROFILE, old)
+        now = character.load()
+        self.assertNotIn("alojamentos_legacy", now)
+        self.assertEqual(now["alojamentos_milhagem"], {"5": 3, "32": 1, "77": 1})
+        # the same beds as before, so an empire already made still fits
+        self.assertEqual(lodging.total(now), {"5": 6, "32": 1, "77": 1})
+        # saving and opening again doesn't count them twice
+        character.save(now)
+        self.assertEqual(character.load(), now)
+
+    def test_a_broken_legacy_field_never_loses_the_profile(self):
+        for bad in ("x", ["5"], {"5": "x"}, {"5": 99}):
+            progress.save(
+                character.PROFILE, {"cp": 300, "alojamentos": {"5": 15}, "alojamentos_legacy": bad}
+            )
+            now = character.load()
+            self.assertEqual((now["cp"], now["alojamentos"]), (300, {"5": 15}))
 
     def test_an_older_profile_has_none(self):
         self.assertEqual(character.clean({"cp": 300})["alojamentos"], {})
