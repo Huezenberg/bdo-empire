@@ -55,6 +55,7 @@ SELLERS = {
     "Brandio, em Calpheon": range(5407, 5415),
     "Nieves, em Calpheon": range(5401, 5406),
     "vendedor de mercadorias gerais, em Arehaza": (6656,),
+    "Cozinheira Chefe ou Ah Ryeong, na Terra do Amanhecer": (821498, 821499, 9079, 9080, 9082, 9083),
 }
 
 
@@ -93,7 +94,7 @@ def build_shopping(
         {int(k): float(v) for k, v in crafts.items() if v > 0},
         recipes,
         node_items(),
-        buy=buy,
+        buy=(buy or set()) | (sold().keys() - node_items()),  # no one makes salt that costs 20
     )
     to_buy = [int(i) for i in result["buy"]]
     node_mats = [int(i) for i in result["items"]]
@@ -125,6 +126,7 @@ def build_shopping(
                 "item": int(item),
                 "qty": qty,
                 "source": source,
+                "quem": seller_of(int(item)) if source == "npc" else None,
                 "stock": market[str(item)][1] if source == "market" else None,
                 "unit": unit,
                 "cost": round(cost),

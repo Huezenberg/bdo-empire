@@ -12,7 +12,13 @@ from pathlib import Path
 from urllib import request
 
 import bdo_empire.data_store as ds
-from bdo_empire.craft_goals import expand_targets, load_recipes, node_counts, node_items
+from bdo_empire.craft_goals import (
+    EXTRAS_FILE,
+    expand_targets,
+    load_recipes,
+    node_counts,
+    node_items,
+)
 
 CODEX = "https://bdocodex.com"
 CATALOG_FILE = "catalog_pt.json"
@@ -71,7 +77,8 @@ def parse_items(rows: list) -> dict[str, dict]:
 def load_catalog(refresh: bool = False) -> dict[str, dict]:
     """{item key: {"name": pt name, "icon": codex icon path, "grade": 0..5}}."""
     if not refresh and ds.is_file(CATALOG_FILE):
-        return json.loads(ds.read_text(CATALOG_FILE))
+        # one downloaded long ago lacks what the game got since
+        return ds.codex("catalog") | json.loads(ds.read_text(CATALOG_FILE))
     if not refresh:
         return ds.codex("catalog")
     raw = json.loads(fetch_bytes(f"{CODEX}/query.php?a=items&l=pt", timeout=300))[
@@ -110,6 +117,7 @@ def load_everything(refresh: bool = False) -> dict:
     recipes = load_recipes(refresh)
     categories: dict[str, list[int]] = {k: [] for k in CATEGORY_KINDS}
     drops = node_items()
+    taught = ds.read_json(EXTRAS_FILE)["know"]  # the special Gukbaps are made by processing
     for product, options in recipes["recipes"].items():
         if str(product) not in catalog:
             continue
@@ -117,7 +125,7 @@ def load_everything(refresh: bool = False) -> dict:
         folder = "/".join(catalog[str(product)]["icon"].split("/")[3:-1])
         for cat, wanted in CATEGORY_KINDS.items():
             if (
-                kinds & wanted
+                (kinds & wanted or (cat == "culinaria" and product in taught))
                 and folder in CATEGORY_ICON_DIRS[cat]
                 and expand_targets({int(product): 1}, recipes["recipes"], drops)[
                     "items"

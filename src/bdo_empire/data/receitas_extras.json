@@ -1,0 +1,183 @@
+{
+ "about": "Recipes that bdocodex's lists still lack: the Gukbaps of the 31/12/2026 patch and the Jarro (Jangdok Platform) workshop. 'batch' marks what comes out of the same craft.",
+ "sources": [
+  "https://www.sa.playblackdesert.com/pt-BR/News/Detail?groupContentNo=9120&countryType=pt-BR",
+  "https://www.sa.playblackdesert.com/pt-BR/News/Detail?groupContentNo=3026&countryType=pt-BR",
+  "https://bdocodex.com/pt/item/821489/",
+  "https://bdocodex.com/pt/design/9705/"
+ ],
+ "recipes": {
+  "821483": [
+   {
+    "id": "extra-821483",
+    "kind": "Simple Cooking",
+    "out": 1.0,
+    "in": [
+     [820856, 1.0, false],
+     [821499, 1.0, false]
+    ]
+   }
+  ],
+  "821484": [
+   {
+    "id": "extra-821484",
+    "kind": "Simple Cooking",
+    "out": 1.0,
+    "in": [
+     [820857, 1.0, false],
+     [821499, 1.0, false]
+    ]
+   }
+  ],
+  "821485": [
+   {
+    "id": "extra-821485",
+    "kind": "Simple Cooking",
+    "out": 1.0,
+    "in": [
+     [820858, 1.0, false],
+     [821499, 1.0, false]
+    ]
+   }
+  ],
+  "821489": [
+   {
+    "id": "extra-821489",
+    "kind": "Cooking",
+    "out": 1.0,
+    "in": [
+     [820815, 1.0, false],
+     [820120, 5.0, false],
+     [821498, 2.0, false],
+     [820123, 5.0, false],
+     [820823, 5.0, false]
+    ]
+   }
+  ],
+  "821490": [
+   {
+    "id": "extra-821490",
+    "kind": "Cooking",
+    "out": 1.0,
+    "in": [
+     [820815, 1.0, false],
+     [820120, 5.0, false],
+     [821498, 2.0, false],
+     [9076, 2.0, false],
+     [7905, 5.0, false]
+    ]
+   }
+  ],
+  "821491": [
+   {
+    "id": "extra-821491",
+    "kind": "Cooking",
+    "out": 1.0,
+    "in": [
+     [820815, 1.0, false],
+     [820120, 10.0, false],
+     [821498, 2.0, false],
+     [820123, 5.0, false],
+     [9075, 3.0, false]
+    ]
+   }
+  ],
+  "821492": [
+   {
+    "id": "extra-821492",
+    "kind": "Simple Cooking",
+    "out": 1.0,
+    "in": [
+     [821489, 1.0, false],
+     [821499, 2.0, false]
+    ]
+   }
+  ],
+  "821493": [
+   {
+    "id": "extra-821493",
+    "kind": "Simple Cooking",
+    "out": 1.0,
+    "in": [
+     [821490, 1.0, false],
+     [821499, 2.0, false]
+    ]
+   }
+  ],
+  "821494": [
+   {
+    "id": "extra-821494",
+    "kind": "Simple Cooking",
+    "out": 1.0,
+    "in": [
+     [821491, 1.0, false],
+     [821499, 2.0, false]
+    ]
+   }
+  ],
+  "9078": [
+   {
+    "id": "extra-9078",
+    "kind": "Jangdok Platform",
+    "out": 10.0,
+    "in": [
+     [9079, 100.0, false]
+    ]
+   }
+  ],
+  "9076": [
+   {
+    "id": "extra-9076",
+    "kind": "Jangdok Platform",
+    "out": 40.0,
+    "in": [
+     [9078, 20.0, false],
+     [6656, 20.0, false],
+     [9008, 5.0, false]
+    ],
+    "batch": "9705"
+   }
+  ],
+  "9075": [
+   {
+    "id": "extra-9075",
+    "kind": "Jangdok Platform",
+    "out": 20.0,
+    "in": [
+     [9078, 20.0, false],
+     [6656, 20.0, false],
+     [9008, 5.0, false]
+    ],
+    "batch": "9705"
+   }
+  ]
+ },
+ "names": {
+  "821483": "Special: Moodle Gukbap",
+  "821484": "Special: Dalbeol Gukbap",
+  "821485": "Special: Byeot County Gukbap",
+  "821489": "Bukpo Gukbap",
+  "821490": "Yukjo Gukbap",
+  "821491": "Unjongga Gukbap",
+  "821492": "Special: Bukpo Gukbap",
+  "821493": "Special: Yukjo Gukbap",
+  "821494": "Special: Unjongga Gukbap",
+  "9078": "Meju",
+  "9076": "Soybean Paste",
+  "9075": "Soy Sauce"
+ },
+ "know": {
+  "820856": "Antes de cozinhar, pegue o conhecimento com Wo-Rim, no Vilarejo Mu-Duh. Pede Culinária Artesão 1.",
+  "820857": "Antes de cozinhar, pegue o conhecimento com Mak-Sun, no Vilarejo Dhal-Bohl. Pede Culinária Artesão 1.",
+  "820858": "Antes de cozinhar, pegue o conhecimento com Ah Ryeong, no Concelho Byot. Pede Culinária Artesão 1.",
+  "821489": "Antes de cozinhar, pegue o conhecimento com Yong-Shim, no Porto Norte (200 de Energia). Pede Culinária Mestre 1.",
+  "821490": "Antes de cozinhar, pegue o conhecimento com Gye-Hyang, na Avenida Yukjo (200 de Energia). Pede Culinária Mestre 1.",
+  "821491": "Antes de cozinhar, pegue o conhecimento com Mihyang, na Rua Unjong-Ga (200 de Energia). Pede Culinária Mestre 1.",
+  "821483": "Antes de cozinhar, pegue o conhecimento com Wo-Rim, no Vilarejo Mu-Duh. Pede Culinária Artesão 1.",
+  "821484": "Antes de cozinhar, pegue o conhecimento com Mak-Sun, no Vilarejo Dhal-Bohl. Pede Culinária Artesão 1.",
+  "821485": "Antes de cozinhar, pegue o conhecimento com Ah Ryeong, no Concelho Byot. Pede Culinária Artesão 1.",
+  "821492": "Antes de cozinhar, pegue o conhecimento com Yong-Shim, no Porto Norte (200 de Energia). Pede Culinária Mestre 1.",
+  "821493": "Antes de cozinhar, pegue o conhecimento com Gye-Hyang, na Avenida Yukjo (200 de Energia). Pede Culinária Mestre 1.",
+  "821494": "Antes de cozinhar, pegue o conhecimento com Mihyang, na Rua Unjong-Ga (200 de Energia). Pede Culinária Mestre 1."
+ }
+}

@@ -12,6 +12,11 @@ from loguru import logger
 from urllib3.exceptions import HTTPError
 
 PORTABLE_DATA_DIR = "bdo-empire-data"
+# only the program brings these, and a new version may bring them changed
+SHIPPED = (
+    "codex.json.gz", "receitas_extras.json", "cultivos.json", "nodes_pt.json", "npcs_pt.json",
+    "skills_pt.json",
+)  # fmt: skip
 
 
 @cache
@@ -21,6 +26,7 @@ def _portable_data_path() -> Path:
     Keeps the portable build self-contained: everything it downloads or caches lives in
     one folder beside the .exe, so deleting the .exe and that folder removes it all.
     """
+    import filecmp
     import shutil
 
     target = Path(sys.executable).resolve().parent / PORTABLE_DATA_DIR
@@ -31,10 +37,12 @@ def _portable_data_path() -> Path:
         else:
             target.mkdir(parents=True)
     elif bundled.is_dir():
-        # a newer version may bundle files the existing folder lacks
+        # a newer version may bundle files the existing folder lacks, or has from an older one
         for src in bundled.rglob("*"):
             dst = target / src.relative_to(bundled)
-            if src.is_file() and not dst.exists():
+            if src.is_file() and (
+                not dst.exists() or (src.name in SHIPPED and not filecmp.cmp(src, dst, shallow=False))
+            ):
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, dst)
     return target

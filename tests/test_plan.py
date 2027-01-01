@@ -207,6 +207,51 @@ class PlanTest(unittest.TestCase):
                 self.assertTrue(shopping.npc_prices([7304])["7304"]["npc"])
         self.assertTrue(all(isinstance(k, int) for k in recipes))
 
+    def test_the_new_gukbaps(self):
+        recipes, drops = craft_goals.load_recipes()["recipes"], craft_goals.node_items()
+        special = {821492: 10, 821493: 10, 821494: 10}  # Porto Norte, Yukjo and Unjong
+        made = craft_goals.expand_targets(special, recipes, drops, seller=shopping.from_npc)
+        # a bowl takes one cooked rice, and that takes five of common rice
+        self.assertEqual(made["items"], {"820120": 200.0, "820117": 150.0, "820123": 100.0})
+        self.assertEqual((made["npc"]["821498"], made["npc"]["821499"]), (60.0, 60.0))
+        # soy sauce, 30 and 50 for the buckwheat jelly, 20 a batch; the 20 pastes come with it
+        self.assertEqual(made["npc"]["9079"], 80 / 20 * 20 / 10 * 100)
+        self.assertEqual(made["buy"], {"7905": 50.0})
+        game = wizard_data.load_everything()
+        for i in (*range(821483, 821486), *range(821489, 821495)):
+            self.assertIn(i, game["categories"]["culinaria"])
+            self.assertIn("conhecimento", journey_plan.materials([i], [])[str(i)]["saber"])
+
+    def test_the_gukbaps_shopping_list(self):
+        recipes = craft_goals.load_recipes()["recipes"]
+        with mock.patch("bdo_empire.empire_run._arsha", return_value={"7905": (46600, 0)}):
+            found = shopping.build_shopping({821494: 1}, recipes)
+        lines = {line["item"]: line for line in found["buy"]}
+        self.assertEqual((lines[821498]["unit"], lines[821499]["unit"]), (2_500_000, 1_000_000))
+        self.assertIn("Ah Ryeong", lines[821498]["quem"])
+
+    def test_what_the_site_lists_later_wins(self):
+        listed = {"recipes": {821489: ["site"]}, "names": {}}
+        merged = craft_goals._with_extras(listed)["recipes"]
+        self.assertEqual(merged[821489], ["site"])
+        self.assertIn(821490, merged)
+
+    def test_an_update_brings_the_new_items(self):
+        bundled, kept = self.dir / "app/bdo_empire/data", self.dir / "bdo-empire-data"
+        bundled.mkdir(parents=True)
+        kept.mkdir()
+        for name in ("codex.json.gz", "plantzone_drops.json"):
+            (bundled / name).write_text("new")
+            (kept / name).write_text("old")
+        with (
+            mock.patch.object(data_store.sys, "executable", str(self.dir / "app.exe")),
+            mock.patch.object(data_store.sys, "_MEIPASS", str(self.dir / "app"), create=True),
+        ):
+            data_store._portable_data_path.__wrapped__()
+        self.assertEqual((kept / "codex.json.gz").read_text(), "new")
+        # downloaded by the program itself, maybe newer than the bundled one
+        self.assertEqual((kept / "plantzone_drops.json").read_text(), "old")
+
     def test_a_blocked_page_is_not_an_answer(self):
         page = "<script>function get_jhash(b)</script>"
         with (

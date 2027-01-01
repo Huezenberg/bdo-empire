@@ -263,12 +263,13 @@ async function verMateriais() {
   try {
     const todos = await api('materiais', { itens: Object.keys(J.plano.backpack), comprar: [] });
     for (const m of alvo) {
-      const { nodes: mats = [], npc = [] } = todos[m.dataset.mats] || {};
+      const { nodes: mats = [], npc = [], saber = '' } = todos[m.dataset.mats] || {};
       const compra = npc.length ? ` Compre no NPC: ${vendedores(npc)}.` : '';
       const nomes = mats.slice(0, 4).map(x => `${x.nome} (${x.nodes})`).join(', ');
       m.textContent = J.plano.buy.includes(Number(m.dataset.mats)) ? 'Comprado pronto, não ocupa nodes.'
         : mats.length ? `${mats.length === 1 ? 'Material' : `${mats.length} materiais`} de node: ${nomes}${mats.length > 4 ? ` e mais ${mats.length - 4}` : ''}.${compra}`
         : compra ? `Não precisa de node.${compra}` : 'Nenhum node dá esse item nem os materiais dele.';
+      if (saber && !J.plano.buy.includes(Number(m.dataset.mats))) m.textContent += ' ' + saber;
     }
   } catch (e) { for (const m of alvo) m.textContent = frase(e); }
 }
