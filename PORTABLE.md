@@ -43,8 +43,10 @@ exporte em **Settings** no Workerman antigo e importe no novo.
 ## Alojamentos comprados
 
 Em **Meu personagem**, diga quantas vagas de alojamento você comprou em cada cidade, com
-pérolas, com milhagem e nas temporadas de milhagem já fechadas (**Legacy**). O programa soma as três. Elas não gastam CP, então mudam o melhor império. O cálculo, o Workerman e o guia usam o
-mesmo número. Se você mudar as vagas depois, o Resultado avisa que é preciso calcular de novo.
+pérolas e com milhagem. O programa soma as duas. Elas não gastam CP, então mudam o melhor império.
+O limite da loja de milhagem não volta na virada do ano, então conte as vagas de todos os anos na
+mesma coluna. O que estava em **Legacy** nas versões anteriores passa sozinho para **Milhagem**. O
+cálculo, o Workerman e o guia usam o mesmo número. Se você mudar as vagas depois, o Resultado avisa que é preciso calcular de novo.
 
 ## Armazéns
 
