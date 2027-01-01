@@ -171,7 +171,7 @@ function travarEspacos() {
 /** What the mileage shop sells, and what its yearly change does to the beds already bought. */
 function milhagem() {
   return el('details', { class: 'explica' }, el('summary', {}, 'O que dá para comprar com milhagem'),
-    el('p', {}, 'A loja de 2027 vende uma vaga avulsa em nove cidades: Velia, Heidel, Calpheon, Altinova, Valência, Graná, Duvencrune, Odraxia e Eilton. Cada uma só pode ser comprada uma vez por família. O Baú Resplandecente de Alojamento do Trabalhador à La Carte tem limite de 2 por família (', fonte('sa2027', 'loja de 2027 do BDO SA'), ').'),
+    el('p', {}, 'A loja de 2027 vende uma vaga avulsa em nove cidades: Velia, Heidel, Calpheon, Altinova, Valência, Graná, Duvencrune, Odraxia e Vila Eil. Cada uma só pode ser comprada uma vez por família. O Baú Resplandecente de Alojamento do Trabalhador à La Carte tem limite de 2 por família (', fonte('sa2027', 'loja de 2027 do BDO SA'), ').'),
     el('p', {}, el('strong', {}, 'O limite não volta na virada do ano. '), 'Só o saldo de milhagem zera. As vagas que você comprou continuam suas, e quem já comprou não compra de novo. Some aqui as de todos os anos.'));
 }
 function encher(texto, quantas) {
