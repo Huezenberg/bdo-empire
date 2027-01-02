@@ -102,7 +102,7 @@ python -m bdo_empire.craft_goals targets.json goals.json
 9609 Valencia Meal), `crates` are workshop crate recipe keys per day and `buy`
 lists items never to expand. The output also lists the items to buy (vendor or
 market only), the crafting steps and the ingredients that accept substitutes.
-Recipes are downloaded once to the data folder; add `--refresh` after a patch.
+Recipes come from the item base of this computer; add `--refresh` to read bdocodex now.
 The first recipe kind in `KIND_PRIORITY` wins when an item has several
 recipes; force one with `"recipe_choice": {"item": "mrecipe-<id>"}`.
 

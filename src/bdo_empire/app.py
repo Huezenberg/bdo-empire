@@ -279,6 +279,7 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
                 ("cercas", "#tela-cercas #tipos-cerca input"),
                 ("compras", "#tela-compras #compras-busca"),
                 ("culinaria", "#tela-culinaria iframe"),
+                ("base", "#tela-base #base-aqui dd"),
             ):
                 workerman_server.show_screen(screen, None)
                 wait(screen, f"!!document.querySelector('{ready}')", 200)

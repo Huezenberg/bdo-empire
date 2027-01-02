@@ -1,15 +1,16 @@
 # wizard_data.py
 """The game's items for the journeys: Portuguese item names, icons and categories.
 
-Everything is downloaded on demand from bdocodex and cached in the data folder
-(next to the exe in the portable build), so the app works offline afterwards.
+The items are the ones in use on this computer (see item_base.py). Icons are downloaded on
+demand from bdocodex and kept in the data folder, so the app works offline afterwards.
 """
 
 import json
 import re
 import ssl
+import time
 from pathlib import Path
-from urllib import request
+from urllib import parse, request
 
 import bdo_empire.data_store as ds
 from bdo_empire.craft_goals import (
@@ -21,8 +22,8 @@ from bdo_empire.craft_goals import (
 )
 
 CODEX = "https://bdocodex.com"
-CATALOG_FILE = "catalog_pt.json"
 ICONS_DIR = "icons"
+ICON_AGAIN = 1800  # seconds
 
 # Finished consumables only: a recipe kind, the icon folders bdocodex uses for them,
 # and at least one ingredient (at any depth) that worker nodes can bring.
@@ -76,19 +77,21 @@ def parse_items(rows: list) -> dict[str, dict]:
 
 def load_catalog(refresh: bool = False) -> dict[str, dict]:
     """{item key: {"name": pt name, "icon": codex icon path, "grade": 0..5}}."""
-    if not refresh and ds.is_file(CATALOG_FILE):
-        # one downloaded long ago lacks what the game got since
-        return ds.codex("catalog") | json.loads(ds.read_text(CATALOG_FILE))
     if not refresh:
         return ds.codex("catalog")
     raw = json.loads(fetch_bytes(f"{CODEX}/query.php?a=items&l=pt", timeout=300))[
         "aaData"
     ]
-    catalog = parse_items(raw)
-    ds.path().joinpath(CATALOG_FILE).write_text(
-        json.dumps(catalog, ensure_ascii=False), encoding="utf-8"
-    )
-    return catalog
+    return parse_items(raw)
+
+
+_no_icon: dict[str, float] = {}  # items without a picture, and when to ask for it again
+
+
+def forget_icon(item: int | str) -> None:
+    """Download the icon again the next time a screen asks for it."""
+    _no_icon.pop(str(item), None)
+    ds.path().joinpath(ICONS_DIR, f"{item}.webp").unlink(missing_ok=True)
 
 
 def icon_path(item: int | str, catalog: dict) -> Path | None:
@@ -98,13 +101,14 @@ def icon_path(item: int | str, catalog: dict) -> Path | None:
     if target.is_file():
         return target
     entry = catalog.get(str(item))
-    if not entry or not entry.get("icon"):
+    if not entry or not entry.get("icon") or time.monotonic() < _no_icon.get(str(item), 0):
         return None
     try:
-        data = fetch_bytes(CODEX + entry["icon"], timeout=30)
+        data = fetch_bytes(CODEX + parse.quote(entry["icon"]), timeout=30)
     except OSError:
-        return None
-    if data[:4] != b"RIFF":  # the site answered with a page instead
+        data = b""
+    if data[:4] != b"RIFF":  # the site has no picture yet, or answered with a page instead
+        _no_icon[str(item)] = time.monotonic() + ICON_AGAIN
         return None
     folder.mkdir(exist_ok=True)
     target.write_bytes(data)

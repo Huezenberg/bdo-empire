@@ -10,6 +10,7 @@ uninstalling the program never touches them:
     perfil.json     Meu personagem (see character.py)
     cercas.json     the player's fences and crops (see fences.py)
     compras.json    the shopping list of Utilidades
+    base.json       how the items are updated, and base/ with what changed (see item_base.py)
     guia.json       missions checked in the guide (same format as the guide's own export)
     guia.html       the guide itself, chosen once by the player
     copias/         earlier versions, one per day and file, the newest KEEP of each

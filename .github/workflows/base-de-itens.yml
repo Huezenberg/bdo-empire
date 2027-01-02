@@ -1,0 +1,60 @@
+name: Base de itens
+
+# Reads BDO Codex once a day and publishes the items for the program (see src/bdo_empire/item_base.py).
+# A result that looks broken is refused, GitHub e-mails the failure, and the published base stays.
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Aceitar uma mudança maior que o normal (depois de um patch grande, já conferido)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency: base-de-itens
+
+jobs:
+  base:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONPATH: src
+      TAG: base-de-itens
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+
+      - run: uv sync --frozen
+
+      - name: Get what is published
+        run: |
+          mkdir base
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release download "$TAG" --dir base
+          else
+            # a prerelease, so that it never becomes the program's latest version
+            gh release create "$TAG" --prerelease --title "Base de itens" \
+              --notes "Itens, receitas e preços que o BDO Empire confere todo dia. Não é uma versão do programa."
+          fi
+
+      - name: Read the site and refuse a broken result
+        run: uv run python scripts/coletar_base.py base ${{ inputs.forcar && '--forcar' || '' }}
+
+      - name: Publish
+        run: |
+          file=$(jq -r .arquivo base/base.json)
+          # the base first: base.json only names what is already there
+          gh release upload "$TAG" "base/$file" --clobber
+          gh release upload "$TAG" base/base.json --clobber
+          # programs that read base.json a moment ago still find the base before this one
+          gh release view "$TAG" --json assets --jq '[.assets[] | select(.name | startswith("base-"))] | sort_by(.createdAt) | reverse | .[5:] | .[].name' |
+            while read -r old; do [ "$old" = "$file" ] || gh release delete-asset "$TAG" "$old" --yes; done

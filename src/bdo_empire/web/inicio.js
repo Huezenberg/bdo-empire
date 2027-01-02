@@ -34,4 +34,6 @@ const aberta = JSON.parse(localStorage.getItem('bdo-aberta') || 'null'), pedida 
 // also after the page reloads on a journey; the guide's screen reopens its guide by itself
 if (aberta && (!pedida || pedida === 'inicio' || (pedida === 'jornada' && aberta.tela === 'jornada'))) retomando = { aberto: false };
 mostrar(pedida || 'inicio').then(() => { if (retomando) retomar(aberta); });
+ligarBase();
 procurarVersao(true);
+setTimeout(procurarBaseQuieto, 4000); // after the first screen is there

@@ -38,6 +38,7 @@ from bdo_empire import (
     fences,
     guide_build,
     guide_page,
+    item_base,
     journey_plan,
     journeys,
     optimize_job,
@@ -60,7 +61,7 @@ EMPIRE_FILE = journeys.EMPIRE_FILE
 MAX_PROGRESS = 5_000_000  # bytes; a finished guide is about 100 KB, its page 500 KB
 MAX_JOURNEY = 50_000_000  # bytes, of an exported journey
 SCREENS = (
-    "inicio", "personagem", "jornada", "cercas", "workerman", "guia", "lucro", "compras", "culinaria",
+    "inicio", "personagem", "jornada", "cercas", "workerman", "guia", "lucro", "compras", "culinaria", "base",
 )  # fmt: skip
 MOODS = ("normal", "judge", "happy", "wow", "wink", "blink")
 
@@ -268,6 +269,14 @@ _API: dict[tuple[str, str], Callable] = {
     ("GET", "compras"): lambda _d: shopping.saved(),
     ("POST", "compras"): shopping.calculate,
     ("POST", "escolher-arquivo"): _choose_file,
+    ("GET", "base"): item_base.status,
+    ("POST", "base-procurar"): item_base.search,
+    ("POST", "base-itens"): item_base.listing,
+    ("POST", "base-atualizar"): item_base.update,
+    ("POST", "base-manter"): item_base.keep,
+    ("POST", "base-remover"): item_base.remove,
+    ("POST", "base-desfazer"): item_base.undo,
+    ("POST", "base-modo"): item_base.set_mode,
     ("GET", "atualizacao"): updates.state,
     ("POST", "atualizacao-procurar"): updates.check,
     ("POST", "atualizacao-baixar"): updates.download,
@@ -492,6 +501,9 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             return
         if raw == COOKING:
             self._send_page(_cooking)
+            return
+        if raw == COOKING + "receitas.js":
+            self._reply(200, item_base.calculator(), "text/javascript")
             return
         if raw.startswith(ICONS) or raw.startswith(COOKING + "icons/"):
             self._send_icon(raw.rpartition("/")[2])

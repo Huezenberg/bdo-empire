@@ -2,8 +2,7 @@
 """Turn crafting targets (e.g. "1 Harmony Draught per day") into daily node item goals.
 
 Recipes come from bdocodex's public recipe lists (cooking, alchemy and the
-processing/simple-crafting "mrecipes"). They are downloaded on demand into the
-local data folder (not committed) and re-used until `refresh=True`.
+processing/simple-crafting "mrecipes"), as item_base.py keeps them.
 
 Each recipe is expanded recursively until an ingredient is either:
   - dropped by a worker node (plantzone_drops.json): it becomes an item goal, or
@@ -39,7 +38,6 @@ CODEX_DATASETS = {
     "alchemy": "a=recipes&type=alchemy&id=1",
     "mrecipes": "a=mrecipes&id=1",
 }
-RECIPES_FILE = "codex_recipes.json"
 EXTRAS_FILE = "receitas_extras.json"  # what the site's lists lack, and who teaches each recipe
 
 # When an item has several recipes the first kind in this list wins, unless overridden.
@@ -131,8 +129,7 @@ def _with_extras(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_recipes(refresh: bool = False) -> dict[str, Any]:
-    if not refresh and ds.is_file(RECIPES_FILE):
-        return _with_extras(ds.read_json(RECIPES_FILE))
+    """The recipes in use (see item_base.py). `refresh` reads the site now, for the command line."""
     if not refresh:
         return _with_extras(_by_number(ds.codex("recipes")))
     raw = {}
@@ -142,9 +139,7 @@ def load_recipes(refresh: bool = False) -> dict[str, Any]:
         if not content:
             raise RuntimeError(f"Could not download {name} recipes from bdocodex.")
         raw[name] = json.loads(content)["aaData"]
-    parsed = parse_codex(raw)
-    ds.write_json(RECIPES_FILE, parsed)
-    return _with_extras(_by_number(parsed))
+    return _with_extras(_by_number(parse_codex(raw)))
 
 
 def node_items() -> set[int]:
