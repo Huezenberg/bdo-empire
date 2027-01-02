@@ -153,7 +153,7 @@ function desenhoCerca(c) {
   for (const p of c.plantas) {
     const x = (vaga % colunas) * lado, y = Math.floor(vaga / colunas) * lado, w = Math.min(p.ocupa, colunas) * lado, m = p.ocupa > 1 ? 30 : 26;
     svg.append(forma('rect', { x: x + 2, y: y + 2, width: w - 4, height: lado - 4, class: 'canteiro ' + p.semente }),
-      forma('image', { href: `/icone/${c.item}.webp`, x: x + w / 2 - m / 2, y: y + lado / 2 - m / 2, width: m, height: m }));
+      forma('image', { href: enderecoIcone(c.item), x: x + w / 2 - m / 2, y: y + lado / 2 - m / 2, width: m, height: m }));
     vaga += p.ocupa;
   }
   return svg;

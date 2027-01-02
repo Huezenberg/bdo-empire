@@ -24,6 +24,7 @@ from bdo_empire.craft_goals import (
 CODEX = "https://bdocodex.com"
 ICONS_DIR = "icons"
 ICON_AGAIN = 1800  # seconds
+SHIPPED_ICONS = Path(__file__).parent / "assets" / "icones"
 
 # Finished consumables only: a recipe kind, the icon folders bdocodex uses for them,
 # and at least one ingredient (at any depth) that worker nodes can bring.
@@ -96,6 +97,9 @@ def forget_icon(item: int | str) -> None:
 
 def icon_path(item: int | str, catalog: dict) -> Path | None:
     """Local icon file for an item, downloaded once. None when there is no icon."""
+    shipped = SHIPPED_ICONS / f"{item}.webp"  # from the patch notes, where bdocodex has none yet
+    if shipped.is_file():
+        return shipped
     folder = ds.path().joinpath(ICONS_DIR)
     target = folder.joinpath(f"{item}.webp")
     if target.is_file():

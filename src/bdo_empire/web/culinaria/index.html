@@ -389,7 +389,7 @@ const R=()=>S.rec!=null?BYID.get(S.rec):null;
 const PR=()=>{const k=S.rec;return S.porRec[k]??={rend:"estimado",med:{rec:"",min:"",qn:"",qs:""},manN:"",manS:""}};
 const icon=(id,cls="")=>{const it=item(id),k=SP?.pos?.[id];
   if(k!=null)return `<span class="ic sp ${cls} g${it.grade||0}" style="background-image:url(${SP.src});--c:${k%SP.cols};--r:${Math.floor(k/SP.cols)}" role="img" aria-label="${esc(it.nome)}"></span>`;
-  return it.icone?`<img class="ic ${cls} g${it.grade||0}" src="${esc(it.icone)}" alt="${esc(it.nome)}" loading="lazy">`:`<span class="ic ${cls}"></span>`};
+  return it.icone?`<img class="ic ${cls} g${it.grade||0}" src="${esc(it.icone)}?2" alt="${esc(it.nome)}" loading="lazy">`:`<span class="ic ${cls}"></span>`};
 // bdocodex has no picture yet for the newest items
 document.addEventListener("error",e=>{const i=e.target;if(i.matches?.("img.ic")){const s=document.createElement("span");s.className=i.className;i.replaceWith(s)}},true);
 const qic=(id,q)=>`<span class="qi" title="${esc(item(id).nome)}">${icon(id,"sm")}<b>${esc(q)}</b></span>`;
