@@ -40,6 +40,7 @@ CODEX_DATASETS = {
     "mrecipes": "a=mrecipes&id=1",
 }
 RECIPES_FILE = "codex_recipes.json"
+EXTRAS_FILE = "receitas_extras.json"  # what the site's lists lack, and who teaches each recipe
 
 # When an item has several recipes the first kind in this list wins, unless overridden.
 KIND_PRIORITY = [
@@ -123,11 +124,17 @@ def _by_number(data: dict[str, Any]) -> dict[str, Any]:
     return {part: {int(k): v for k, v in rows.items()} for part, rows in data.items()}
 
 
+def _with_extras(data: dict[str, Any]) -> dict[str, Any]:
+    """Add the recipes that the lists lack. As soon as the site lists one, its own is used."""
+    extras = ds.read_json(EXTRAS_FILE)
+    return {part: extras[part] | rows for part, rows in data.items()}
+
+
 def load_recipes(refresh: bool = False) -> dict[str, Any]:
     if not refresh and ds.is_file(RECIPES_FILE):
-        return ds.read_json(RECIPES_FILE)
+        return _with_extras(ds.read_json(RECIPES_FILE))
     if not refresh:
-        return _by_number(ds.codex("recipes"))
+        return _with_extras(_by_number(ds.codex("recipes")))
     raw = {}
     for name, query in CODEX_DATASETS.items():
         print(f"Downloading {name} recipes from bdocodex...")
@@ -137,7 +144,7 @@ def load_recipes(refresh: bool = False) -> dict[str, Any]:
         raw[name] = json.loads(content)["aaData"]
     parsed = parse_codex(raw)
     ds.write_json(RECIPES_FILE, parsed)
-    return _by_number(parsed)
+    return _with_extras(_by_number(parsed))
 
 
 def node_items() -> set[int]:
@@ -162,7 +169,13 @@ def node_counts() -> dict[int, int]:
     return dict(counts)
 
 
-def choose_recipe(item: int, recipes: dict, recipe_choice: dict) -> dict | None:
+def choose_recipe(
+    item: int, recipes: dict, recipe_choice: dict, drop_items: set[int] = frozenset()
+) -> dict | None:
+    """The first kind of KIND_PRIORITY. When the same dish also takes a grade that nodes drop,
+    that one: cooked rice from common rice, and not from special rice, which nobody sells."""
+    from bdo_empire.shopping import sold
+
     options = recipes.get(str(item)) or recipes.get(item)
     if not options:
         return None
@@ -172,7 +185,17 @@ def choose_recipe(item: int, recipes: dict, recipe_choice: dict) -> dict | None:
             if r["id"] == forced:
                 return r
     rank = {k: i for i, k in enumerate(KIND_PRIORITY)}
-    return min(options, key=lambda r: rank.get(r["kind"], len(rank)))
+    first = min(options, key=lambda r: rank.get(r["kind"], len(rank)))
+    if first["kind"] != "Cooking":
+        return first
+    takes = {int(i) for i, _, _ in first["in"]}
+    for other in options:
+        if other["kind"] == first["kind"]:
+            also = {int(i) for i, _, _ in other["in"]}
+            less, more = takes - also, also - takes
+            if len(less) == len(more) == 1 and more <= drop_items and not less & (drop_items | sold().keys()):
+                return other
+    return first
 
 
 def expand_targets(
@@ -188,6 +211,9 @@ def expand_targets(
 
     `seller(item, kind of recipe)` is what an NPC sells that does for the item, or None. Those
     go in "npc" and not in the goals: they need no node.
+
+    Recipes with the same "batch" come out of one craft (soy sauce and soybean paste), which is
+    made as many times as the one that needs it the most.
     """
     buy = buy or set()
     recipe_choice = recipe_choice or {}
@@ -196,6 +222,7 @@ def expand_targets(
     from_npc: dict[int, float] = defaultdict(float)
     crafts: dict[str, dict] = {}
     groups: set[int] = set()
+    batches: dict[str, dict[int, tuple]] = {}
 
     def walk(item: int, qty: float, path: tuple[int, ...], kind: str = ""):
         sold = seller(item, kind) if seller else None
@@ -206,7 +233,7 @@ def expand_targets(
             goals[item] += qty
             return
         recipe = None if (item in buy or item in path or len(path) > max_depth) else choose_recipe(
-            item, recipes, recipe_choice
+            item, recipes, recipe_choice, drop_items
         )
         if recipe is None:
             if item in drop_items:
@@ -215,6 +242,13 @@ def expand_targets(
                 shopping[item] += qty
             return
         runs = qty / recipe["out"]
+        if "batch" in recipe:
+            made = batches.setdefault(recipe["batch"], {})
+            made[item] = (made[item][0] if item in made else 0.0) + runs, recipe, path
+            return
+        craft(item, recipe, runs, path)
+
+    def craft(item: int, recipe: dict, runs: float, path: tuple[int, ...]):
         step = crafts.setdefault(recipe["id"], {"item": item, "kind": recipe["kind"], "runs": 0.0})
         step["runs"] += runs
         for ingredient, per_run, is_group in recipe["in"]:
@@ -224,6 +258,11 @@ def expand_targets(
 
     for item, qty in targets.items():
         walk(int(item), float(qty), ())
+    while batches:
+        _, made = batches.popitem()
+        item = max(made, key=lambda i: made[i][0])
+        runs, recipe, path = made[item]
+        craft(item, recipe, runs, path)
 
     return {
         "items": {str(k): round(v, 2) for k, v in sorted(goals.items(), key=lambda x: -x[1])},

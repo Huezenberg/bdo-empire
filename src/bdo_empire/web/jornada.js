@@ -7,8 +7,10 @@ let J = null; // the open journey: its name, plano, and what the server sent wit
 let salvando = Promise.resolve(), esperaSalvar;
 
 /* ---------- pieces that other screens use too ---------- */
+// the 2: windows of the first versions kept "there is no icon" for a week, under the old address
+const enderecoIcone = item => `/icone/${item}.webp?2`;
 function icone(item) {
-  const i = el('img', { src: `/icone/${item}.webp`, alt: '', width: '40', height: '40', loading: 'lazy' });
+  const i = el('img', { src: enderecoIcone(item), alt: '', width: '40', height: '40', loading: 'lazy' });
   i.addEventListener('error', () => { i.style.visibility = 'hidden'; });
   return i;
 }
@@ -263,12 +265,13 @@ async function verMateriais() {
   try {
     const todos = await api('materiais', { itens: Object.keys(J.plano.backpack), comprar: [] });
     for (const m of alvo) {
-      const { nodes: mats = [], npc = [] } = todos[m.dataset.mats] || {};
+      const { nodes: mats = [], npc = [], saber = '' } = todos[m.dataset.mats] || {};
       const compra = npc.length ? ` Compre no NPC: ${vendedores(npc)}.` : '';
       const nomes = mats.slice(0, 4).map(x => `${x.nome} (${x.nodes})`).join(', ');
       m.textContent = J.plano.buy.includes(Number(m.dataset.mats)) ? 'Comprado pronto, não ocupa nodes.'
         : mats.length ? `${mats.length === 1 ? 'Material' : `${mats.length} materiais`} de node: ${nomes}${mats.length > 4 ? ` e mais ${mats.length - 4}` : ''}.${compra}`
         : compra ? `Não precisa de node.${compra}` : 'Nenhum node dá esse item nem os materiais dele.';
+      if (saber && !J.plano.buy.includes(Number(m.dataset.mats))) m.textContent += ' ' + saber;
     }
   } catch (e) { for (const m of alvo) m.textContent = frase(e); }
 }

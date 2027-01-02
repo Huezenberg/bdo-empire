@@ -222,8 +222,12 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then TAG=latest; fi
           SHA=$(sha256sum output/bdo-empire-instalador.exe | cut -d' ' -f1)
+          # the app reads this file to know the newest version (updates.py)
+          printf '{"versao": "%s", "sha256": "%s", "bytes": %s, "url": "%s"}\n' "$APP_VERSION" "$SHA" \
+            "$(stat -c %s output/bdo-empire-instalador.exe)" \
+            "https://github.com/Huezenberg/bdo-empire/releases/download/$TAG/bdo-empire-instalador.exe" > versao.json
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" output/bdo-empire-instalador.exe bdo-empire-windows.zip --target "$GITHUB_SHA" \
+          gh release create "$TAG" output/bdo-empire-instalador.exe bdo-empire-windows.zip versao.json --target "$GITHUB_SHA" \
             --title "BDO Empire $APP_VERSION ($TAG)" --notes "Baixe **bdo-empire-instalador.exe** e abra. Se o Windows ou o antivírus avisar, siga o [guia de instalação](https://github.com/Huezenberg/bdo-empire/blob/main/INSTALAR.md).
 
           SHA256 do instalador: \`$SHA\`

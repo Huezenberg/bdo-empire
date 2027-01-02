@@ -32,6 +32,8 @@ E, em **Utilidades**:
 
 - **Lucro líquido**: quanto sobra de uma venda depois do imposto e do custo.
 - **Lista de compras**: os ingredientes de cada receita, com o preço do NPC ou do mercado.
+  Molho e Pasta de Soja contam a partir da Soja, porque saem da oficina Jarro: o mesmo lote dá
+  40 pastas e 20 molhos.
 - **Ciclos de culinária**: divide a durabilidade do utensílio em ciclos que cabem no seu peso.
 
 A janela usa o WebView2 da Microsoft, que já vem no Windows 11. Se faltar no Windows 10,
@@ -82,6 +84,7 @@ Em **Jornadas**, clique em **Nova jornada**, dê um nome e siga as 7 etapas:
    O foco vale para a profissão inteira: o cálculo prefere os materiais que mais receitas usam,
    sem garantir nenhum. Os itens que você marcar viram metas e vêm antes do foco.
 2. **Ritmo**: quanto dos nodes de cada item, de pouco até TODOS.
+   Nos Gukbaps, mostra também com quem pegar o conhecimento antes de cozinhar.
 3. **Caravana** (opcional): caixas de comércio mais rentáveis para o seu nível.
 4. **Império**: quantos pontos de contribuição usar e o tempo de cálculo. O limite vale para tudo:
    nodes, alojamentos e armazéns. O Workerman mostra o mesmo total.

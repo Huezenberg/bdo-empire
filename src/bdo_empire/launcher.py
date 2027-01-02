@@ -27,7 +27,7 @@ def selftest() -> None:
     data = ds.path()
     assert data.is_dir(), f"data folder missing: {data}"
     assert ds.is_file("plantzone_drops.json"), "bundled plantzone_drops.json missing"
-    for name in ("nodes_pt", "npcs_pt", "skills_pt", "cultivos", "calculated_prices"):
+    for name in ("nodes_pt", "npcs_pt", "skills_pt", "cultivos", "calculated_prices", "receitas_extras"):
         assert ds.is_file(f"{name}.json"), f"bundled {name}.json missing"
     from bdo_empire import app, character, journey_plan, optimize_job, report_page  # noqa: F401
     from bdo_empire.deco import assets_dir
@@ -46,6 +46,9 @@ def selftest() -> None:
     ):
         assert (web_dir() / page).is_file(), f"page missing: {page}"
     assert (assets_dir() / "guia.html").is_file(), "guide template missing"
+    from bdo_empire.wizard_data import SHIPPED_ICONS
+
+    assert (SHIPPED_ICONS / "821489.webp").is_file(), "shipped icons missing"
     from PIL import features
 
     assert features.check("webp"), "no WebP support for the icons"

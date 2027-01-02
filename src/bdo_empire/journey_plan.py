@@ -109,13 +109,17 @@ def materials_of(item: int, buy: set[int] = frozenset()) -> list[int]:
 
 
 def materials(items: list, buy: list) -> dict:
-    counts = game()["node_counts"]
+    from bdo_empire import data_store as ds
+    from bdo_empire.craft_goals import EXTRAS_FILE
+
+    counts, know = game()["node_counts"], ds.read_json(EXTRAS_FILE)["know"]
     out = {}
     for i in items:
         mats, npc = needs_of(int(i), set(buy))
         out[str(i)] = {
             "nodes": [{"nome": name(m), "nodes": counts.get(m, 0)} for m in mats],
             "npc": sellers(npc),
+            "saber": know.get(int(i), ""),
         }
     return out
 

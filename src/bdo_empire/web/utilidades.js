@@ -153,7 +153,7 @@ function desenhoCerca(c) {
   for (const p of c.plantas) {
     const x = (vaga % colunas) * lado, y = Math.floor(vaga / colunas) * lado, w = Math.min(p.ocupa, colunas) * lado, m = p.ocupa > 1 ? 30 : 26;
     svg.append(forma('rect', { x: x + 2, y: y + 2, width: w - 4, height: lado - 4, class: 'canteiro ' + p.semente }),
-      forma('image', { href: `/icone/${c.item}.webp`, x: x + w / 2 - m / 2, y: y + lado / 2 - m / 2, width: m, height: m }));
+      forma('image', { href: enderecoIcone(c.item), x: x + w / 2 - m / 2, y: y + lado / 2 - m / 2, width: m, height: m }));
     vaga += p.ocupa;
   }
   return svg;
@@ -276,6 +276,7 @@ async function calcularCompras() {
 }
 const pouco = l => l.stock != null && l.stock < l.qty;
 const ONDE = { npc: 'NPC', market: 'Mercado', unknown: 'Sem preço' };
+const onde = l => l.quem ? `${ONDE[l.source]} (${l.quem})` : ONDE[l.source];
 function mostrarCompras() {
   const { buy, nodes, total } = L.lista, faltam = nodes.filter(n => !n.covered);
   const porNasMetas = acao(`Pôr os ${faltam.length} que faltam na jornada`, async () => {
@@ -290,7 +291,7 @@ function mostrarCompras() {
   }, { class: 'botao' });
   $('#lista-compras').replaceChildren(
     el('section', {}, el('div', { class: 'com-acoes' }, el('h2', {}, 'Comprar'), el('div', { class: 'acoes' }, el('strong', { class: 'total-compras' }, `${nf(total)} de prata`), acao('Salvar em planilha', salvarPlanilha))),
-      tabela(['Item', 'Quantidade', 'Onde', 'Preço de cada', 'Total'], buy.map(l => [l.nome, { n: nf(l.qty) }, pouco(l) ? el('span', { class: 'perda' }, l.stock ? `Mercado, só ${nf(l.stock)} à venda` : 'Mercado, em falta') : ONDE[l.source], { n: l.unit ? nf(l.unit) : '–' }, { n: l.unit ? nf(l.cost) : '–' }]))),
+      tabela(['Item', 'Quantidade', 'Onde', 'Preço de cada', 'Total'], buy.map(l => [l.nome, { n: nf(l.qty) }, pouco(l) ? el('span', { class: 'perda' }, l.stock ? `Mercado, só ${nf(l.stock)} à venda` : 'Mercado, em falta') : onde(l), { n: l.unit ? nf(l.unit) : '–' }, { n: l.unit ? nf(l.cost) : '–' }]))),
     ...(nodes.length ? [el('section', {}, el('h2', {}, 'Materiais que os nodes dão'),
       tabela(['Material', 'Quantidade', 'NPC vende', ...(L.jornada ? [`Em ${L.jornada}`] : [])], nodes.map(n => [n.nome, { n: nf(n.qty) }, n.npc_price ? `Sim, por ${nf(n.npc_price)}${n.quem ? ` (${n.quem})` : ''}` : 'Não',
         ...(L.jornada ? [el('span', { class: n.covered ? 'ganho' : 'perda' }, n.covered ? 'Nas metas' : 'Fora das metas')] : [])])),
@@ -298,7 +299,7 @@ function mostrarCompras() {
 }
 function salvarPlanilha() {
   const { buy, nodes, total } = L.lista, c = t => `"${String(t).replace(/"/g, '""')}"`;
-  const linhas = [['Item', 'Quantidade', 'Onde', 'Preço de cada', 'Total'], ...buy.map(l => [l.nome, Math.round(l.qty), ONDE[l.source], l.unit || '', l.unit ? l.cost : '']),
+  const linhas = [['Item', 'Quantidade', 'Onde', 'Preço de cada', 'Total'], ...buy.map(l => [l.nome, Math.round(l.qty), onde(l), l.unit || '', l.unit ? l.cost : '']),
     ['TOTAL', '', '', '', total], [], ['Material de node', 'Quantidade'], ...nodes.map(n => [n.nome, Math.round(n.qty)])];
   const a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff' + linhas.map(l => l.map(c).join(';')).join('\r\n')], { type: 'text/csv' })), download: 'lista_de_compras.csv' });
   a.click();
