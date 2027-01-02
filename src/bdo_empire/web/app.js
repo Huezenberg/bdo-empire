@@ -113,11 +113,9 @@ function desenhar() {
   travarEspacos();
 }
 /** Beds bought for each town: they cost no CP, so the empire has to know about them. */
-const COMPRAS = { alojamentos: 'Pérolas', alojamentos_milhagem: 'Milhagem', alojamentos_legacy: 'Legacy' };
+const COMPRAS = { alojamentos: 'Pérolas', alojamentos_milhagem: 'Milhagem' };
 const FONTES = {
-  sa: 'https://x.com/BDO_SA_BR/status/1918771344956662180',
-  2025: 'https://www.inven.co.kr/board/black/4123/16057',
-  2026: 'https://www.inven.co.kr/board/black/4123/16907',
+  sa2027: 'https://www.sa.playblackdesert.com/News/Notice/Detail?groupContentNo=9115&countryType=pt-BR',
 };
 const fonte = (qual, texto) => el('a', { href: FONTES[qual], target: '_blank', rel: 'noopener' }, texto);
 const cidades = () => OP.alojamentos.flatMap(r => r.cidades);
@@ -126,10 +124,9 @@ function alojamentos() {
     el('p', { class: 'dica' }, 'Vagas extras para trabalhadores. Não gastam CP, então mudam o melhor império. Não conte a vaga grátis da cidade nem as das casas.'),
     el('div', { class: 'acoes folga' },
       encher('Tenho todas de pérola', c => ({ alojamentos: c.perolas })),
-      encher('Limpar tudo', () => ({ alojamentos: '', alojamentos_milhagem: '', alojamentos_legacy: '' })),
-      passarParaLegacy()),
+      encher('Limpar tudo', () => ({ alojamentos: '', alojamentos_milhagem: '' }))),
     el('p', { class: 'dica' }, '“Tenho todas de pérola” põe 5 em cada cidade, o limite da loja por família. Se você tem outro número, digite.'),
-    legacy(),
+    milhagem(),
     el('dl', { class: 'soma-vagas', role: 'status' },
       ...[...Object.entries(COMPRAS), ['total', 'Total']].map(([k, t]) => el('div', {}, el('dt', {}, t), el('dd', { 'data-soma': k })))),
     el('div', { class: 'regioes' }, ...OP.alojamentos.map(r => el('table', { class: 'vagas' },
@@ -171,26 +168,11 @@ function travarEspacos() {
     if (c.checked) i.value = '';
   }
 }
-/** What the Legacy column is for, and what is known about the yearly change of the shop. */
-function legacy() {
-  return el('details', { class: 'explica' }, el('summary', {}, 'O que é Legacy e o que muda em 31/12'),
-    el('p', {}, el('strong', {}, 'Milhagem'), ' é o que você comprou na loja da temporada atual, de 2026. ', el('strong', {}, 'Legacy'), ' é o que comprou com milhagem em temporadas que já fecharam. As vagas compradas continuam suas, e a soma é a mesma nas duas colunas.'),
-    el('p', {}, el('strong', {}, 'Virada de 31/12/2025: '), 'a primeira temporada foi de 30/04/2025 a 31/12/2025, e a milhagem não usada foi zerada (', fonte('sa', 'aviso do BDO SA'), ', ', fonte(2025, 'nota coreana de 2025'), '). Na loja de 2026, a caixa que escolhe um alojamento passou de 1 para 2 por família. O alojamento avulso de cada cidade continuou em 1, e quem comprou antes da reformulação da loja não compra de novo (', fonte(2026, 'nota coreana de 2026'), ').'),
-    el('p', {}, el('strong', {}, 'Virada de 31/12/2026: '), 'a nota de 2026 diz que a milhagem zera todo ano. Ainda não há anúncio dos limites de 2027. Depois da virada, clique em “Passar milhagem para Legacy” e use a coluna Milhagem só para o que comprar em 2027.'));
-}
-/** After the shop's yearly change: what was this season's becomes Legacy. */
-function passarParaLegacy() {
-  const b = el('button', { type: 'button' }, 'Passar milhagem para Legacy');
-  b.addEventListener('click', () => {
-    for (const c of cidades()) {
-      const [de, para] = ['milhagem', 'legacy'].map(k => $(`[data-campo="alojamentos_${k}.${c.id}"]`)), n = ler(de.value), ja = ler(para.value);
-      if (!n || Number.isNaN(ja)) continue; // blank, zero or not a number: stays where it is
-      para.value = nf(n + (ja || 0));
-      de.value = '';
-    }
-    $('#alojamentos input').dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  return b;
+/** What the mileage shop sells, and what its yearly change does to the beds already bought. */
+function milhagem() {
+  return el('details', { class: 'explica' }, el('summary', {}, 'O que dá para comprar com milhagem'),
+    el('p', {}, 'A loja de 2027 vende uma vaga avulsa em nove cidades: Velia, Heidel, Calpheon, Altinova, Valência, Graná, Duvencrune, Odraxia e Vila Eil. Cada uma só pode ser comprada uma vez por família. O Baú Resplandecente de Alojamento do Trabalhador à La Carte tem limite de 2 por família (', fonte('sa2027', 'loja de 2027 do BDO SA'), ').'),
+    el('p', {}, el('strong', {}, 'O limite não volta na virada do ano. '), 'Só o saldo de milhagem zera. As vagas que você comprou continuam suas, e quem já comprou não compra de novo. Some aqui as de todos os anos.'));
 }
 function encher(texto, quantas) {
   const b = el('button', { type: 'button' }, texto);

@@ -187,6 +187,8 @@ def load() -> dict | None:
     saved = progress.load(PROFILE)
     if saved is None:
         return None
+    if isinstance(saved, dict):
+        saved = lodging.merge_legacy(saved)
     try:
         return clean(saved)
     except Invalid as e:

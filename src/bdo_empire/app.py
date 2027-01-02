@@ -16,7 +16,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from bdo_empire import journeys, optimize_job, progress, updates, workerman_server
+from bdo_empire import character, journeys, lodging, optimize_job, progress, updates, workerman_server
 
 TITLE = "BDO Empire"
 GROUND = "#0c0b09"  # deco.INK: no white flash while the first page loads
@@ -214,6 +214,17 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
         print("WebView2 não está instalado")
         return 2
     journeys.migrate()
+    if progress.load(character.PROFILE) is None:
+        # what a player of 2.0.62 has saved: the update can't lose or repeat a single bed
+        progress.save(
+            character.PROFILE,
+            {
+                "cp": 300,
+                "alojamentos": {"5": 5},
+                "alojamentos_milhagem": {"32": 1},
+                lodging.LEGACY: {"5": 1, "77": 2},
+            },
+        )
     workerman_server.start()
     window = _create_window(workerman_server.app_url())
     notes: list[str] = []
@@ -244,6 +255,12 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
             wait("Início", "!document.querySelector('#tela-inicio').hidden")
             workerman_server.show_screen("personagem", None)
             wait("Meu personagem", "!!document.querySelector('#alojamentos input')")
+            beds = lodging.total(character.load() or {})
+            wait(
+                "Alojamentos de um perfil antigo",
+                "[...document.querySelectorAll('[data-soma]')].map(e => e.textContent).join() === '5,4,9'",
+                10,
+            )
             journey = journeys.create("Teste")
             workerman_server.show_screen("jornada", journey)
             wait("Mochila", "document.querySelectorAll('#etapa .foco').length === 4", 200)
@@ -275,6 +292,10 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
                 )
                 window.evaluate_js("BDO.etapa('Resultado')")
                 wait("Resultado", "!!document.querySelector('#etapa .resultado .unicos')")
+                result = (journeys.path(journey) / f"{progress.RESULT}.json").read_text("utf-8")
+                used = json.loads(result).get("alojamentos")
+                if used != beds:
+                    raise ValueError(f"o cálculo usou os alojamentos {used}, e não {beds}")
             for screen, ready in (
                 ("cercas", "#tela-cercas #tipos-cerca input"),
                 ("compras", "#tela-compras #compras-busca"),
@@ -303,6 +324,12 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
                 cp = f"{store}._s.get('user').totalCP"
                 note(f"CP no Workerman: {window.evaluate_js(cp)} de 60")
                 wait("CP do Workerman dentro do pedido", f"{cp} > 0 && {cp} <= 60", 10)
+                p2w = f"Object.entries({store}._s.get('user').lodgingP2W).filter(([, n]) => n)"
+                wait(
+                    "Alojamentos no Workerman",
+                    f"JSON.stringify(Object.fromEntries({p2w})) === '{json.dumps(beds, separators=(',', ':'))}'",
+                    10,
+                )
             workerman_server.show_screen("guia", None)
             shown = "#barra-guia" if optimize else "#sem-guia"
             wait("Guia", f"!document.querySelector('{shown}').hidden")
