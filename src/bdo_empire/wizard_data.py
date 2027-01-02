@@ -23,6 +23,7 @@ from bdo_empire.craft_goals import (
 CODEX = "https://bdocodex.com"
 CATALOG_FILE = "catalog_pt.json"
 ICONS_DIR = "icons"
+SHIPPED_ICONS = Path(__file__).parent / "assets" / "icones"
 
 # Finished consumables only: a recipe kind, the icon folders bdocodex uses for them,
 # and at least one ingredient (at any depth) that worker nodes can bring.
@@ -93,6 +94,9 @@ def load_catalog(refresh: bool = False) -> dict[str, dict]:
 
 def icon_path(item: int | str, catalog: dict) -> Path | None:
     """Local icon file for an item, downloaded once. None when there is no icon."""
+    shipped = SHIPPED_ICONS / f"{item}.webp"  # from the patch notes, where bdocodex has none yet
+    if shipped.is_file():
+        return shipped
     folder = ds.path().joinpath(ICONS_DIR)
     target = folder.joinpath(f"{item}.webp")
     if target.is_file():

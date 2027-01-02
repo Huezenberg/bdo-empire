@@ -280,8 +280,13 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):  # keep the console quiet
         pass
 
+    def send_response(self, code, message=None):
+        self._code = code
+        super().send_response(code, message)
+
     def end_headers(self):
-        kept = self.path.startswith(ICONS) or "/icons/" in self.path
+        # an icon that is missing today may exist tomorrow: only what was found is kept
+        kept = self._code == 200 and (self.path.startswith(ICONS) or "/icons/" in self.path)
         self.send_header("Cache-Control", "max-age=604800" if kept else "no-cache")
         super().end_headers()
 

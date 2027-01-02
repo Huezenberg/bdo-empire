@@ -7,8 +7,10 @@ let J = null; // the open journey: its name, plano, and what the server sent wit
 let salvando = Promise.resolve(), esperaSalvar;
 
 /* ---------- pieces that other screens use too ---------- */
+// the 2: windows of the first versions kept "there is no icon" for a week, under the old address
+const enderecoIcone = item => `/icone/${item}.webp?2`;
 function icone(item) {
-  const i = el('img', { src: `/icone/${item}.webp`, alt: '', width: '40', height: '40', loading: 'lazy' });
+  const i = el('img', { src: enderecoIcone(item), alt: '', width: '40', height: '40', loading: 'lazy' });
   i.addEventListener('error', () => { i.style.visibility = 'hidden'; });
   return i;
 }

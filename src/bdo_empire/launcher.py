@@ -46,6 +46,9 @@ def selftest() -> None:
     ):
         assert (web_dir() / page).is_file(), f"page missing: {page}"
     assert (assets_dir() / "guia.html").is_file(), "guide template missing"
+    from bdo_empire.wizard_data import SHIPPED_ICONS
+
+    assert (SHIPPED_ICONS / "821489.webp").is_file(), "shipped icons missing"
     from PIL import features
 
     assert features.check("webp"), "no WebP support for the icons"

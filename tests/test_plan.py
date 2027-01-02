@@ -222,6 +222,13 @@ class PlanTest(unittest.TestCase):
             self.assertIn(i, game["categories"]["culinaria"])
             self.assertIn("conhecimento", journey_plan.materials([i], [])[str(i)]["saber"])
 
+    def test_the_new_gukbaps_have_icons_without_the_internet(self):
+        with mock.patch.object(wizard_data, "fetch_bytes", side_effect=OSError):
+            for item in (*range(821483, 821486), *range(821489, 821495), 821498, 821499):
+                icon = wizard_data.icon_path(item, {})
+                self.assertIsNotNone(icon, item)
+                self.assertEqual(icon.read_bytes()[:4], b"RIFF")
+
     def test_the_gukbaps_shopping_list(self):
         recipes = craft_goals.load_recipes()["recipes"]
         with mock.patch("bdo_empire.empire_run._arsha", return_value={"7905": (46600, 0)}):
