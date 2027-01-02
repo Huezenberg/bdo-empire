@@ -3,10 +3,13 @@
 import hashlib
 import io
 import json
+import socket
+import ssl
 import tempfile
 import time
 import unittest
 from unittest import mock
+from urllib import error
 
 from bdo_empire import updates
 
@@ -41,7 +44,7 @@ class UpdatesTest(unittest.TestCase):
             "current": lambda: "2.0.51",
             "installed": lambda: True,
             "close_window": None,
-            "_open": lambda url, _timeout: io.BytesIO(self.answers[url]),
+            "_open": self.answer,
         }.items():
             patch = mock.patch.object(updates, name, value)
             patch.start()
@@ -49,6 +52,12 @@ class UpdatesTest(unittest.TestCase):
         patch = mock.patch.object(updates.tempfile, "gettempdir", lambda: tmp.name)
         patch.start()
         self.addCleanup(patch.stop)
+
+    def answer(self, url, _timeout):
+        found = self.answers.get(url) or error.HTTPError(url, 404, "Not Found", None, None)
+        if isinstance(found, Exception):
+            raise found
+        return io.BytesIO(found)
 
     def publish(self, **changes):
         self.answers[updates.LATEST] = json.dumps(release(**changes)).encode()
@@ -78,6 +87,40 @@ class UpdatesTest(unittest.TestCase):
             updates._found = None
             self.publish(**bad)
             with self.assertRaises(ValueError):
+                updates.check()
+
+    def test_reads_the_file_of_the_release_when_the_api_refuses(self):
+        self.answers[updates.LATEST] = error.HTTPError("", 403, "rate limit exceeded", None, None)
+        ours = {
+            "versao": "2.0.70",
+            "sha256": hashlib.sha256(FILE).hexdigest(),
+            "bytes": len(FILE),
+            "url": updates.FILES + "latest/" + updates.INSTALLER,
+        }
+        self.answers[updates.VERSION_FILE] = json.dumps(ours).encode()
+        self.assertEqual(updates.check()["publicada"], "2.0.70")
+        updates.download()
+        self.assertEqual(self.wait()["estado"], "pronto")
+
+    def test_the_api_answers_when_the_file_is_bad(self):
+        for bad in (b"<html>", b"[]", b"{}", TimeoutError()):
+            updates._found = None
+            self.answers[updates.VERSION_FILE] = bad
+            self.assertEqual(updates.check()["publicada"], "2.0.60", bad)
+
+    def test_says_what_went_wrong(self):
+        for problem, text in (
+            (error.HTTPError("", 403, "", None, None), "limitou"),
+            (error.HTTPError("", 502, "", None, None), "erro 502"),
+            (error.URLError(socket.gaierror(11001, "x")), "DNS"),
+            (error.URLError(ssl.SSLCertVerificationError(1, "x")), "antivírus"),
+            (error.URLError(TimeoutError()), "demorou"),
+            (TimeoutError(), "demorou"),
+            (error.URLError(ConnectionRefusedError()), "ConnectionRefusedError"),
+            (b"<html>login</html>", "login"),
+        ):
+            self.answers[updates.LATEST] = self.answers[updates.VERSION_FILE] = problem
+            with self.assertRaisesRegex(ValueError, text):
                 updates.check()
 
     def test_downloads_checks_and_opens(self):

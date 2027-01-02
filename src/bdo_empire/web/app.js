@@ -618,8 +618,10 @@ async function copiarDiscord() {
 let V = null; // what the last look at GitHub found
 async function procurarVersao(quieto = false) {
   const b = $('#procurar-versao');
-  b.disabled = true;
-  if (!quieto) avisar('#versao-texto', 'Procurando no GitHub...');
+  if (!quieto) { // the search at the start may be slow, and a click meanwhile must not be lost
+    b.disabled = true;
+    avisar('#versao-texto', 'Procurando no GitHub...');
+  }
   try {
     V = await api('atualizacao-procurar', {});
     avisar('#versao-texto', !V.atual ? `Este programa roda direto do código. A versão publicada é a ${V.publicada}.`
@@ -630,8 +632,13 @@ async function procurarVersao(quieto = false) {
     baixar.hidden = !(V.nova && V.instalado);
     baixar.textContent = `Baixar e atualizar (${V.mb} MB)`;
     $('#pagina-versao').hidden = !V.nova || V.instalado;
-  } catch (e) { if (!quieto) avisar('#versao-texto', frase(e), true); }
-  b.disabled = false;
+  } catch (e) {
+    if (!quieto) {
+      avisar('#versao-texto', `${frase(e)} Você também pode baixar pela página do GitHub, no navegador.`, true);
+      $('#pagina-versao').hidden = false;
+    }
+  }
+  if (!quieto) b.disabled = false;
 }
 async function baixarVersao() {
   const b = $('#baixar-versao'), procurar = $('#procurar-versao');

@@ -1,8 +1,11 @@
 # updates.py
 """Is there a newer version on GitHub, and getting it.
 
-The published version is the newest release of the repository. Its installer is downloaded
-to the temporary folder and only opened when its SHA-256 is the one GitHub lists for it.
+The published version is the newest release of the repository. The build puts a small file
+with its number in the release; GitHub's API tells the same, but it answers only 60 questions
+an hour to each internet address, which many homes may share, so it is the second choice.
+The installer is downloaded to the temporary folder and only opened when its SHA-256 is the
+one the release lists for it.
 Nothing about the player is sent.
 """
 
@@ -10,21 +13,25 @@ import hashlib
 import json
 import os
 import re
+import socket
+import ssl
 import sys
 import tempfile
 import threading
 import time
 from collections.abc import Callable
+from http.client import HTTPException
 from pathlib import Path
-from urllib import request
+from urllib import error, request
 
 REPO = "Huezenberg/bdo-empire"
 LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 FILES = f"https://github.com/{REPO}/releases/download/"
 PAGE = f"https://github.com/{REPO}/releases/latest"
 INSTALLER = "bdo-empire-instalador.exe"
+VERSION_FILE = f"{PAGE}/download/versao.json"  # written by build-windows.yml
 MAX_SIZE = 300_000_000  # bytes; the installer has about 40 MB
-FRESH = 600  # seconds an answer is good for: GitHub allows few questions an hour
+FRESH = 600  # seconds an answer is good for
 
 # closes the app's window, so the installer can replace its files; None without a window
 close_window: Callable[[], None] | None = None
@@ -55,8 +62,6 @@ def _numbers(text: str) -> tuple[int, ...] | None:
 
 
 def _open(url: str, timeout: float):
-    import ssl
-
     import certifi
 
     context = ssl.create_default_context()  # Windows' own list: antivirus programs add theirs to it
@@ -65,32 +70,68 @@ def _open(url: str, timeout: float):
     return request.urlopen(asked, timeout=timeout, context=context)
 
 
+def _why(e: Exception) -> str:
+    """What stopped the conversation with GitHub, and what the player can do about it."""
+    if isinstance(e, error.HTTPError):
+        if e.code in (403, 429):
+            return "o GitHub limitou as consultas da sua internet, tente de novo em uma hora"
+        return f"o GitHub respondeu com o erro {e.code}, tente de novo mais tarde"
+    cause = e.reason if isinstance(e, error.URLError) else e
+    if isinstance(cause, ssl.SSLCertVerificationError):
+        return "a conexão segura com o GitHub foi recusada, veja a data do computador e o antivírus"
+    if isinstance(cause, socket.gaierror):
+        return "não encontrei o GitHub pela sua internet, veja a conexão, a VPN ou o DNS"
+    if isinstance(cause, TimeoutError):
+        return "o GitHub demorou demais para responder, veja a conexão, a VPN ou o antivírus"
+    return f"a conexão com o GitHub falhou ({type(cause).__name__}), veja a conexão, a VPN ou o antivírus"
+
+
+def _from_file() -> dict:
+    with _open(VERSION_FILE, 10) as answer:
+        data = json.load(answer)
+    return {"name": data["versao"], "digest": f"sha256:{data['sha256']}", "size": data["bytes"], "url": data["url"]}
+
+
+def _from_api() -> dict:
+    with _open(LATEST, 10) as answer:
+        data = json.load(answer)
+    asset = next((a for a in data.get("assets") or [] if a.get("name") == INSTALLER), {})
+    name = data.get("name") if _numbers(data.get("name")) else data.get("tag_name")
+    return {"name": name, "digest": asset.get("digest"), "size": asset.get("size"), "url": asset.get("browser_download_url")}
+
+
+def _checked(found: dict) -> dict:
+    numbers, address = _numbers(found["name"]), found["url"] or ""
+    if not numbers or not address:
+        raise ValueError("a versão publicada no GitHub está incompleta, tente de novo mais tarde")
+    kind, _, digest = (found["digest"] or "").partition(":")
+    if kind != "sha256" or not re.fullmatch(r"[0-9a-f]{64}", digest) or not address.startswith(FILES):
+        raise ValueError("a versão publicada no GitHub não pôde ser conferida")
+    return {
+        "versao": ".".join(map(str, numbers)),
+        "url": address,
+        "sha256": digest,
+        "bytes": int(found["size"] or 0),
+    }
+
+
 def _release() -> dict:
     """The published version: number, and its installer's address, size and SHA-256."""
     global _found
     if _found and time.time() - _found[0] < FRESH:
         return _found[1]
-    try:
-        with _open(LATEST, 15) as answer:
-            data = json.load(answer)
-        numbers = _numbers(data.get("name") or "") or _numbers(data.get("tag_name") or "")
-        asset = next((a for a in data.get("assets") or [] if a.get("name") == INSTALLER), None)
-    except (OSError, ValueError, AttributeError) as e:
-        raise ValueError("não consegui falar com o GitHub, tente de novo daqui a pouco") from e
-    if not numbers or not asset:
-        raise ValueError("a versão publicada no GitHub está incompleta, tente de novo mais tarde")
-    kind, _, digest = (asset.get("digest") or "").partition(":")
-    address = asset.get("browser_download_url") or ""
-    if kind != "sha256" or not re.fullmatch(r"[0-9a-f]{64}", digest) or not address.startswith(FILES):
-        raise ValueError("a versão publicada no GitHub não pôde ser conferida")
-    release = {
-        "versao": ".".join(map(str, numbers)),
-        "url": address,
-        "sha256": digest,
-        "bytes": int(asset.get("size") or 0),
-    }
-    _found = (time.time(), release)
-    return release
+    for ask in (_from_file, _from_api):
+        try:
+            release = _checked(ask())
+        except (OSError, HTTPException) as e:
+            problem = _why(e)
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            # json's own errors are in English and a page of a network's login is not JSON
+            problem = str(e) if type(e) is ValueError else "a resposta não veio do GitHub, veja se a sua internet pede login"
+        else:
+            _found = (time.time(), release)
+            return release
+    raise ValueError(problem)
 
 
 def check(_data=None) -> dict:
@@ -137,7 +178,7 @@ def _download(release: dict) -> None:
             raise ValueError("o arquivo chegou diferente do publicado, tente de novo")
         os.replace(part, target)
         _job.update(estado="pronto")
-    except (OSError, ValueError) as e:
+    except (OSError, HTTPException, ValueError) as e:
         part.unlink(missing_ok=True)
         text = str(e) if type(e) is ValueError else "o download parou no meio, tente de novo"
         _job.update(estado="falhou", erro=text)
