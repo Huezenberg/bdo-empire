@@ -35,6 +35,9 @@ E, em **Utilidades**:
   Molho e Pasta de Soja contam a partir da Soja, porque saem da oficina Jarro: o mesmo lote dá
   40 pastas e 20 molhos.
 - **Ciclos de culinária**: divide a durabilidade do utensílio em ciclos que cabem no seu peso.
+- **Base de itens**: compara os itens, receitas, ícones e preços de NPC do seu PC com os atuais.
+  No modo Automático, o programa pega o que é novo uma vez por dia, ao abrir. Em Só avisar, você
+  escolhe. Dá para manter um item como está, remover o que só existe no seu PC e desfazer.
 
 A janela usa o WebView2 da Microsoft, que já vem no Windows 11. Se faltar no Windows 10,
 o instalador o adiciona. Na versão portátil sem WebView2, as telas abrem no navegador.

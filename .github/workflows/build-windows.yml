@@ -127,6 +127,7 @@ jobs:
           --hidden-import bdo_empire.craft_goals
           --hidden-import bdo_empire.trade_crates
           --hidden-import bdo_empire.shopping
+          --hidden-import bdo_empire.item_base
           --hidden-import bdo_empire.logo
           src/bdo_empire/launcher.py
 

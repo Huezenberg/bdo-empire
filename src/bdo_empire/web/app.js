@@ -1,6 +1,6 @@
 'use strict';
 const $ = (s, el = document) => el.querySelector(s);
-const TELAS = ['inicio', 'personagem', 'jornada', 'cercas', 'workerman', 'guia', 'lucro', 'compras', 'culinaria'];
+const TELAS = ['inicio', 'personagem', 'jornada', 'cercas', 'workerman', 'guia', 'lucro', 'compras', 'culinaria', 'base'];
 const SERVIDORES = {
   sa: 'América do Sul', na: 'América do Norte', eu: 'Europa', sea: 'Sudeste Asiático', kr: 'Coreia',
   jp: 'Japão', tw: 'Taiwan', th: 'Tailândia', mena: 'Oriente Médio e Turquia', ru: 'Rússia',
@@ -689,7 +689,7 @@ async function retomar(aberta) {
 /* ---------- menu ---------- */
 const ABRIR = {
   inicio: () => {}, personagem: abrirPersonagem, jornada: abrirJornada, cercas: () => abrirCercas(), workerman: abrirWorkerman, guia: abrirGuia,
-  lucro: abrirLucro, compras: () => abrirCompras(), culinaria: abrirCulinaria,
+  lucro: abrirLucro, compras: () => abrirCompras(), culinaria: abrirCulinaria, base: () => abrirBase(),
 };
 let atual;
 async function mostrar(tela, jornada = null) {

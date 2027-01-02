@@ -10,6 +10,7 @@
 <script src="jornada.js" defer></script>
 <script src="armazens.js" defer></script>
 <script src="utilidades.js" defer></script>
+<script src="base.js" defer></script>
 <script src="inicio.js" defer></script>
 </head>
 <body>
@@ -23,6 +24,7 @@
   <symbol id="i-cercas" viewBox="0 0 24 24"><path d="M4 21V7l2-3 2 3v14M10 21V7l2-3 2 3v14M16 21V7l2-3 2 3v14M2 11h20M2 17h20"/></symbol>
   <symbol id="i-compras" viewBox="0 0 24 24"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6"/></symbol>
   <symbol id="i-culinaria" viewBox="0 0 24 24"><path d="M4 11h16v4a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6zM2 11h20M9 7c0-2 2-2 2-4M14 7c0-2 2-2 2-4"/></symbol>
+  <symbol id="i-base" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="2.5"/><path d="M4 5.5v13c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-13M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/></symbol>
   <symbol id="i-nova" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
 </svg>
@@ -41,6 +43,7 @@
     <li><a href="#lucro" title="Lucro líquido"><svg><use href="#i-lucro"/></svg><span>Lucro líquido</span></a></li>
     <li><a href="#compras" title="Lista de compras"><svg><use href="#i-compras"/></svg><span>Lista de compras</span></a></li>
     <li><a href="#culinaria" title="Ciclos de culinária"><svg><use href="#i-culinaria"/></svg><span>Ciclos de culinária</span></a></li>
+    <li><a href="#base" title="Base de itens"><svg><use href="#i-base"/></svg><span>Base de itens</span><b id="base-conta" class="conta" title="Itens para atualizar" hidden></b></a></li>
   </ul>
   <button type="button" class="recolher" id="recolher" aria-expanded="true"><svg><use href="#i-menu"/></svg><span>Recolher menu</span></button>
 </nav>
@@ -259,6 +262,41 @@
       <p class="aviso" id="compras-aviso" role="status"></p>
     </div>
     <div id="lista-compras"></div>
+  </section>
+
+  <section id="tela-base" class="tela rola" hidden aria-labelledby="h-base">
+    <header class="topo">
+      <h1 id="h-base">Base de itens</h1>
+      <p>Os itens, receitas, ícones e preços de NPC que o programa usa, comparados com os atuais do jogo.</p>
+    </header>
+    <div class="base">
+      <div class="campo" role="radiogroup" aria-labelledby="base-modo-titulo">
+        <span class="rotulo" id="base-modo-titulo">Atualização dos itens</span>
+        <div class="opcoes" id="base-modos"></div>
+        <p class="dica" id="base-modo-dica"></p>
+      </div>
+      <div class="lados">
+        <section class="placa" aria-labelledby="h-base-aqui"><h2 id="h-base-aqui">No seu PC</h2><dl id="base-aqui"></dl></section>
+        <section class="placa" aria-labelledby="h-base-publicada"><h2 id="h-base-publicada">Atual</h2><dl id="base-publicada"></dl></section>
+      </div>
+      <div class="acoes folga">
+        <button type="button" id="base-procurar">Procurar agora</button>
+        <button type="button" class="cheio" id="base-tudo" hidden></button>
+        <button type="button" id="base-desfazer" hidden>Desfazer a última</button>
+      </div>
+      <p class="aviso" id="base-aviso" role="status"></p>
+      <section id="base-comparar" aria-label="Diferenças" hidden>
+        <div class="opcoes" id="base-listas" role="radiogroup" aria-label="Qual lista"></div>
+        <div class="filtro">
+          <div class="campo"><label for="base-busca">Buscar item</label><input id="base-busca" type="search" placeholder="ex.: gukbap"></div>
+          <label class="marcar"><input type="checkbox" id="base-usados" checked>Só os que o programa usa</label>
+        </div>
+        <p class="dica" id="base-quantos" role="status"></p>
+        <div class="acoes" id="base-acoes"></div>
+        <ul id="base-itens"></ul>
+        <button type="button" id="base-mais" hidden>Mostrar mais</button>
+      </section>
+    </div>
   </section>
 
   <section id="tela-culinaria" class="tela quadro" hidden aria-label="Ciclos de culinária"></section>

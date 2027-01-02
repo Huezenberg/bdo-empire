@@ -523,7 +523,7 @@ ${perfilOk()?"":`<div class="note warn"><div>Primeira vez aqui? <a href="#perfil
 
   $("sumRend").innerHTML=Number.isFinite(C.outRec)?`Cada receita rende <b>${nf(C.yn,2)}</b> ${esc(item(C.p0.id).nome)}${C.p1?` + <b>${nf(C.ys,2)}</b> ${esc(item(C.p1.id).nome)}`:""}. Ritmo: <b>${nf(C.seg,2)} s</b> por cozimento.`:"Preencha o rendimento.";
   $("sumW").innerHTML=`Uma receita consome <b>${nf(C.inRec,3)} LT</b> e vira <b>${Number.isFinite(C.outRec)?nf(C.outRec,3):"–"} LT</b> de comida.`;
-  $("fonte").textContent=DB.atualizado?`Base: ${DB.receitas.length} receitas do ${DB.fonte}, atualizada em ${new Date(DB.atualizado).toLocaleDateString("pt-BR")}. Para atualizar, rode atualizar.bat na pasta da calculadora.`:"";
+  $("fonte").textContent=DB.atualizado?`Base: ${DB.receitas.length} receitas do ${DB.fonte}, atualizada em ${new Date(DB.atualizado).toLocaleDateString("pt-BR")}. Para atualizar, abra Base de itens no menu.`:"";
 
   const ok=!C.falta.length&&[C.nMax,C.pior,C.seg].every(Number.isFinite)&&C.pior>0&&C.D>0;
   const sel=$("ciclos"),opts=ok&&C.nMax>0?Array.from({length:6},(_,i)=>C.cMin+i):[];

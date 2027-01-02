@@ -70,6 +70,13 @@ def game() -> dict:
         return _game
 
 
+def forget_game() -> None:
+    """The items changed: read them again at the next use."""
+    global _game
+    with _lock:
+        _game = None
+
+
 def name(item) -> str:
     return game()["catalog"].get(str(item), {}).get("name") or f"Item {item}"
 
