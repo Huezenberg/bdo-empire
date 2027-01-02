@@ -253,6 +253,14 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
         frame = "document.querySelector('#tela-workerman iframe')"
         try:
             wait("Início", "!document.querySelector('#tela-inicio').hidden")
+            window.evaluate_js("document.querySelector('#procurar-versao').click()")
+            # GitHub may refuse a build machine: then the page has to say why and offer the download
+            wait(
+                "Procurar atualização",
+                "!$('#procurar-versao').disabled && (/publicada|disponível/.test($('#versao-texto').textContent)"
+                " || ($('#versao-texto').textContent.length > 20 && !$('#pagina-versao').hidden))",
+            )
+            note(f"atualização: {window.evaluate_js('$(`#versao-texto`).textContent')}")
             workerman_server.show_screen("personagem", None)
             wait("Meu personagem", "!!document.querySelector('#alojamentos input')")
             beds = lodging.total(character.load() or {})
@@ -264,6 +272,18 @@ def window_test(log: str | None = None, optimize: bool = True) -> int:
             journey = journeys.create("Teste")
             workerman_server.show_screen("jornada", journey)
             wait("Mochila", "document.querySelectorAll('#etapa .foco').length === 4", 200)
+            window.evaluate_js(
+                "$('#busca-mochila').value = 'gukbap';"
+                "$('#busca-mochila').dispatchEvent(new Event('input', {bubbles: true}))"
+            )
+            # the ones of the 31/12/2026 patch, whose icons come inside the program
+            wait(
+                "Ícones dos Gukbaps novos",
+                "(i => i.length === 9 && i.every(b => {const m = b.querySelector('img');"
+                " m.loading = 'eager'; return m.naturalWidth > 0}))"
+                "([...document.querySelectorAll('#etapa .item')].filter(b => b.dataset.item >= 821483"
+                " && b.dataset.item <= 821494))",
+            )
             window.evaluate_js("document.querySelector('#etapa .foco[data-foco=culinaria]').click()")
             window.evaluate_js(
                 "[...document.querySelectorAll('#etapa .itens .item')].slice(0, 2).forEach(b => b.click())"
