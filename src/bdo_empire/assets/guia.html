@@ -403,7 +403,7 @@ function renderPage(focusId){
         <span class="mmeta"><b>${lodg.length}</b> alojamento · <b>${stor.length}</b> armazém</span>
         <span class="mmeta"><b>${c.cpHouses}</b> CP</span><span class="chev"></span></button>
       <div class="mbody">
-        <p class="note">Compre na ordem da lista: casas com requisito exigem a anterior. ${c.workers ? `Os ${c.workers} workers de ${esc(c.pt)} cabem em ${vagas} vagas das casas + ${c.p2w} de pérola + 1 vaga grátis da cidade.` : 'Esta cidade não tem workers próprios: as casas aqui são armazém para workers de outras cidades.'}
+        <p class="note">Compre na ordem da lista: casas com requisito exigem a anterior. ${c.workers ? `Os ${c.workers} workers de ${esc(c.pt)} cabem em ${vagas} vagas das casas + ${c.p2w} ${c.p2w === 1 ? 'comprada' : 'compradas'} + 1 vaga grátis da cidade.` : 'Esta cidade não tem workers próprios: as casas aqui são armazém para workers de outras cidades.'}
         ${c.storesFor.length ? ` Recebe a produção de: ${c.storesFor.map(esc).join(', ')}.` : ''}</p>
         <table class="houses"><thead><tr><th></th><th>Casa</th><th>Usar como</th><th class="num">Vagas</th><th class="num">CP</th><th>Requisito</th></tr></thead><tbody>
         ${c.houses.map(x => `<tr><td><label class="check"><input type="checkbox" data-k="h${x.hk}" ${isDone('h'+x.hk)?'checked':''} aria-label="Comprei ${esc(x.pt)}"></label></td>
@@ -481,7 +481,7 @@ function slotsBox(c){
   const i = slotsInfo(c);
   return `<div class="slots ${i.k}"><label>Vagas de alojamento que tenho hoje em ${esc(c.pt)}
     <input type="number" min="0" max="99" inputmode="numeric" data-slots="${c.tk}" value="${S.slots?.[c.tk] ?? ''}"></label>
-    <span>O plano usa <b>${c.slotsPlan}</b> vagas: ${c.lodgingHouses ?? 0} das casas + ${c.p2w} de pérola + 1 grátis da cidade. ${c.slotsPlan <= c.workers ? '' : c.lodgingHouses ? `As casas dão ${c.slotsPlan - c.workers} a mais que os ${c.workers} workers porque não existe combinação menor.` : c.p2w ? `${c.slotsPlan - c.workers === 1 ? 'Sobra 1 vaga' : `Sobram ${c.slotsPlan - c.workers} vagas`}, sem gastar CP com casas de alojamento.` : ''}</span>
+    <span>O plano usa <b>${c.slotsPlan}</b> vagas: ${c.lodgingHouses ?? 0} das casas + ${c.p2w} ${c.p2w === 1 ? 'comprada' : 'compradas'} + 1 grátis da cidade. ${c.slotsPlan <= c.workers ? '' : c.lodgingHouses ? `As casas dão ${c.slotsPlan - c.workers} a mais que os ${c.workers} workers porque não existe combinação menor.` : c.p2w ? `${c.slotsPlan - c.workers === 1 ? 'Sobra 1 vaga' : `Sobram ${c.slotsPlan - c.workers} vagas`}, sem gastar CP com casas de alojamento.` : ''}</span>
     ${i.txt ? `<p class="stxt">${esc(i.txt)}</p>` : ''}</div>`;
 }
 function bindSlots(root){
